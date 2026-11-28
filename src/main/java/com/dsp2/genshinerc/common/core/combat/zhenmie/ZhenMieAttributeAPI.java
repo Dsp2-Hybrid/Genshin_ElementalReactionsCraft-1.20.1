@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.common.core.combat.zhenmie;
+﻿package com.dsp2.genshinerc.common.core.combat.zhenmie;
 
 import com.dsp2.genshinerc.common.registry.ModAttributes;
 import net.minecraft.world.entity.LivingEntity;
@@ -59,6 +59,12 @@ public final class ZhenMieAttributeAPI {
     public static double penetrationMultiplier(LivingEntity e) {
         double value = Math.max(0.0, penetration(e));
         return Math.min(0.85, value / (value + 100.0));
+    }
+
+    public static double knockupMultiplier(LivingEntity e) {
+        double force = Math.max(0.0, impactForce(e) + staggerForce(e) * 0.5);
+        double resistance = Math.max(0.0, impactResistance(e) + staggerResistance(e) * 0.5);
+        return Math.max(0.1, 1.0 + (force - resistance) / 100.0);
     }
 
     public static double damageMultiplierAgainstStaggered(LivingEntity attacker, LivingEntity defender) {

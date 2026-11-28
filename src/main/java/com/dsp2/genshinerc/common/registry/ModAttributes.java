@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.common.registry;
+﻿package com.dsp2.genshinerc.common.registry;
 
 import com.dsp2.genshinerc.GenshinERC;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -35,6 +35,13 @@ public final class ModAttributes {
     public static final RegistryObject<Attribute> ZHEN_MIE_BREAK_RESISTANCE = zhenMie("zhen_mie_break_resistance");
     public static final RegistryObject<Attribute> ZHEN_MIE_CRUSH_RESISTANCE = zhenMie("zhen_mie_crush_resistance");
     public static final RegistryObject<Attribute> ZHEN_MIE_CRIT_FORCE = zhenMie("zhen_mie_crit_force");
+    
+    // ====== 新增的震灭体系属性 ======
+    public static final RegistryObject<Attribute> ZHEN_MIE_IMPACT_FORCE = zhenMie("zhen_mie_impact_force");
+    public static final RegistryObject<Attribute> ZHEN_MIE_IMPACT_RESISTANCE = zhenMie("zhen_mie_impact_resistance");
+    public static final RegistryObject<Attribute> ZHEN_MIE_STAGGER_RESISTANCE = zhenMie("zhen_mie_stagger_resistance");
+    public static final RegistryObject<Attribute> ZHEN_MIE_PENETRATION = zhenMie("zhen_mie_penetration");
+    public static final RegistryObject<Attribute> ZHEN_MIE_STAGGER_FORCE = zhenMie("zhen_mie_stagger_force");
 
     public static final RegistryObject<Attribute> BASE_ATTACK = REGISTRY.register("base_attack",
             () -> new RangedAttribute("attribute.name." + GenshinERC.MODID + ".base_attack", 0.0, 0.0, 10000.0).setSyncable(true));
@@ -95,7 +102,10 @@ public final class ModAttributes {
                     ELEMENTAL_TOUGHNESS_GEO, ELEMENTAL_TOUGHNESS_PHYSICAL,
                     CRIT_RATE, CRIT_DAMAGE,
                     ZHEN_MIE_BREAK_POWER, ZHEN_MIE_CRUSH_POWER, ZHEN_MIE_RESOLVE,
-                    ZHEN_MIE_BREAK_RESISTANCE, ZHEN_MIE_CRUSH_RESISTANCE, ZHEN_MIE_CRIT_FORCE)).toList();
+                    ZHEN_MIE_BREAK_RESISTANCE, ZHEN_MIE_CRUSH_RESISTANCE, ZHEN_MIE_CRIT_FORCE,
+                    // ====== 新增的震灭体系属性 ======
+                    ZHEN_MIE_IMPACT_FORCE, ZHEN_MIE_IMPACT_RESISTANCE, ZHEN_MIE_STAGGER_RESISTANCE,
+                    ZHEN_MIE_PENETRATION, ZHEN_MIE_STAGGER_FORCE)).toList();
 
     private ModAttributes() {}
 

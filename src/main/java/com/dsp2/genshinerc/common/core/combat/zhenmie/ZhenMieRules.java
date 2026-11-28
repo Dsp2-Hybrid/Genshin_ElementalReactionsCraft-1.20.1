@@ -164,4 +164,8 @@ public final class ZhenMieRules {
         float proximity = (Mth.clamp(meetingPoint, 0.75f, 1f) - 0.75f) / 0.25f;
         return (float) ((0.28 + proximity * 0.42) * critForceMultiplier(force));
     }
+
+    public static float knockupHorizontal(float clashPoint, double force) {
+        return (float) Math.max(0.0, clashPoint * force * 0.1);
+    }
 }
