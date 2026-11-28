@@ -60,7 +60,7 @@ public final class ClientZhenMieState {
     void update(long nowMs, BarConfig cfg) {
         zhen.update(nowMs, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
         mie.update(nowMs, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
-        if (clash != null && nowMs >= staggerEndMs) clash = null;
+        if (clash != null && nowMs >= staggerEndMs && !flash.active()) clash = null;
 
         flash.update(nowMs, Mth.clamp(mieTarget, 0f, 1f));
     }

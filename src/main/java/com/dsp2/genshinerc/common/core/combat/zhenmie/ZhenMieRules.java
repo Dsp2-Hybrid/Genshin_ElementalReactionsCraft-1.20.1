@@ -7,21 +7,15 @@ public final class ZhenMieRules {
     public static final float KNOCKDOWN_MIN_POINT = 0.50f;
     public static final float KNOCKUP_MIN_POINT = 0.75f;
     public static final float MIE_KEPT_AFTER_CLASH = 0.50f;
-
     public static final int ZHEN_DECAY_DELAY_TICKS = 60;
     public static final float ZHEN_DECAY_PER_TICK = 1.0f;
     public static final int MIE_DECAY_DELAY_TICKS = 140;
     public static final float MIE_DECAY_PER_TICK = 0.4f;
     public static final int DECAY_SYNC_INTERVAL = 4;
-
     public static final int STAGGER_MEMORY_STEP = 120;
     public static final int DIRECT_IMPACT_IMMUNITY_TICKS = 12;
     public static final int COMMON_IMMUNITY_TICKS = 80;
     public static final int COMMON_IMMUNITY_FADE_TICKS = 100;
-
-    public static final float STAGGER_VULNERABILITY_MIN = 0.50f;
-    public static final float STAGGER_VULNERABILITY_MAX = 0.50f;
-
     public static final float SUPPRESSION_MIN = 0.02f;
     public static final float SUPPRESSION_MAX = 8.0f;
     public static final float SUPPRESSION_UP_DIVISOR = 20.0f;
@@ -30,9 +24,7 @@ public final class ZhenMieRules {
     private ZhenMieRules() {}
 
     public static float vulnerability(float meetingPoint) {
-        float point = Mth.clamp(meetingPoint, 0f, 1f);
-        float weight = Mth.clamp(1f - point * 0.35f, 0.65f, 1f);
-        return Mth.lerp(weight, STAGGER_VULNERABILITY_MIN, STAGGER_VULNERABILITY_MAX);
+        return 0.50f;
     }
 
     public static float resistanceMultiplier(double resistance) {
@@ -43,45 +35,43 @@ public final class ZhenMieRules {
 
     public static float powerMultiplier(double power) {
         if (!Double.isFinite(power) || power <= 0.0) return 1f;
-        double soft = Math.sqrt(Math.max(0.0, power));
-        double hard = Math.log1p(Math.max(0.0, power)) * 0.18;
-        return (float) Mth.clamp(1.0 + soft * 0.72 + hard, 1.0, 6.0);
+        double value = Math.sqrt(power) * 0.72 + Math.log1p(power) * 0.18;
+        return (float) Mth.clamp(1.0 + value, 1.0, 6.0);
     }
 
     public static float resolveMultiplier(double resolve, double force) {
-        float resolveValue = Mth.clamp((float) resolve, 0f, 1f);
-        float forceValue = Mth.clamp((float) force, 0f, 1f);
-        return resistanceMultiplier(resolveValue + forceValue * 0.25f);
+        double value = Math.max(0.0, resolve) + Math.max(0.0, force) * 0.25;
+        return resistanceMultiplier(Math.min(1.0, value));
     }
 
     public static float critForceMultiplier(double force) {
         if (!Double.isFinite(force) || force <= 0.0) return 1f;
-        double value = Math.sqrt(force);
-        return (float) Mth.clamp(1.0 + value * 0.85, 1.0, 5.0);
+        return (float) Mth.clamp(1.0 + Math.sqrt(force) * 0.85, 1.0, 5.0);
     }
 
     public static float impactImmunityMultiplier(long now, long directUntil, long commonUntil) {
         if (now < directUntil) return 0f;
         if (now >= commonUntil) return 1f;
-
-        long duration = Math.max(1L, commonUntil - directUntil);
-        float progress = Mth.clamp((now - directUntil) / (float) duration, 0f, 1f);
+        float progress = Mth.clamp((now - directUntil) / (float) Math.max(1L, commonUntil - directUntil), 0f, 1f);
         return progress * progress;
     }
 
     public static float commonImmunityMultiplier(long now, long commonUntil, long fadeUntil) {
         if (now < commonUntil) return 0f;
         if (now >= fadeUntil) return 1f;
-
-        long duration = Math.max(1L, fadeUntil - commonUntil);
-        float progress = Mth.clamp((now - commonUntil) / (float) duration, 0f, 1f);
+        float progress = Mth.clamp((now - commonUntil) / (float) Math.max(1L, fadeUntil - commonUntil), 0f, 1f);
         return progress * progress;
     }
 
     public static int staggerTicks(ClashResult result, int recentClashes) {
-        int base = Math.round(result.stunSeconds() * 20f);
-        float repeated = (float) Math.pow(0.60, Math.max(0, recentClashes));
-        return Math.max(7, Math.round(base * repeated));
+        return Math.max(7, Math.round(result.stunSeconds() * 20f * (float) Math.pow(0.60, Math.max(0, recentClashes))));
+    }
+
+    public static int staggerTicks(ClashResult result, int recentClashes, double resolve, double force, float meetingPoint) {
+        float meetingScale = 1f + Mth.clamp(meetingPoint, 0f, 1f) * 0.35f;
+        float resolveScale = (float) Mth.clamp(1.0 - Math.max(0.0, resolve) * 0.08, 0.15, 1.0);
+        float forceScale = (float) Mth.clamp(1.0 + Math.max(0.0, force) * 0.04, 1.0, 3.0);
+        return Math.max(1, Math.round(staggerTicks(result, recentClashes) * meetingScale * resolveScale * forceScale));
     }
 
     public static ClashResult classify(float meetingPoint) {
@@ -100,9 +90,8 @@ public final class ZhenMieRules {
     }
 
     public static float maxCapacity(float maxHealth, int level) {
-        float health = Math.max(1f, maxHealth);
-        float levelFactor = 1f + Math.max(0, Math.min(120, level)) * 0.0125f;
-        return 40.0f * (float) Math.sqrt(health / 6.0) * levelFactor;
+        return 40.0f * (float) Math.sqrt(Math.max(1f, maxHealth) / 6.0)
+                * (1f + Math.max(0, Math.min(120, level)) * 0.0125f);
     }
 
     public static float suppression(int attackerLevel, int defenderLevel) {
@@ -154,41 +143,25 @@ public final class ZhenMieRules {
         };
     }
 
-    public static Delta forDefense(
-            AttackIntensity intensity,
-            DefenseOutcome outcome,
-            int attackerLevel,
-            int defenderLevel,
-            float damage,
-            float capacity) {
+    public static Delta forDefense(AttackIntensity intensity, DefenseOutcome outcome, int attackerLevel,
+                                   int defenderLevel, float damage, float capacity) {
         Delta base = forDefense(intensity, outcome);
-        float damageFactor = damageFactor(damage);
-
-        float zhen = base.zhen() * damageFactor;
-        float mie = base.mie() * damageFactor;
-
+        float factor = damageFactor(damage);
+        float zhen = base.zhen() * factor;
+        float mie = base.mie() * factor;
         float limit = Math.max(0f, capacity) * hitFractionLimit(intensity);
         float total = zhen + mie;
-
         if (limit > 0f && total > limit) {
             float scale = limit / total;
             zhen *= scale;
             mie *= scale;
         }
-
-        float levelSuppression = suppression(attackerLevel, defenderLevel);
-        return new Delta(zhen * levelSuppression, mie * levelSuppression);
+        float levelScale = suppression(attackerLevel, defenderLevel);
+        return new Delta(zhen * levelScale, mie * levelScale);
     }
 
     public static float knockupHeight(float meetingPoint, double force) {
-        float point = Mth.clamp(meetingPoint, 0.75f, 1f);
-        float proximity = (point - 0.75f) / 0.25f;
-        return (float) (0.28 + proximity * 0.42 * critForceMultiplier(force));
-    }
-
-    public static float knockupHorizontal(float meetingPoint, double force) {
-        float point = Mth.clamp(meetingPoint, 0.75f, 1f);
-        float proximity = (point - 0.75f) / 0.25f;
-        return (float) (0.12 + proximity * 0.24 * critForceMultiplier(force));
+        float proximity = (Mth.clamp(meetingPoint, 0.75f, 1f) - 0.75f) / 0.25f;
+        return (float) ((0.28 + proximity * 0.42) * critForceMultiplier(force));
     }
 }

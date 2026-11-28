@@ -32,9 +32,9 @@ public final class ClashFlash {
         float dt = Mth.clamp((now - lastMs) / 1000f, 0f, 0.1f);
         lastMs = now;
         float to = Mth.clamp(1f - mieTarget, 0f, 1f);
-        if (to > EPS) {
-            left = Math.min(to, left + dt / SLIDE_SECONDS);
-            if (left >= to - EPS) reset();
+        if (to > EPS || type != null) {
+            left = Math.min(Math.max(to, 0.0f), left + dt / SLIDE_SECONDS);
+            if (left >= to - EPS && to > EPS && now - startMs > 300L) reset();
         } else if (now - startMs >= NO_TARGET_TIMEOUT_MS) {
             reset();
         }

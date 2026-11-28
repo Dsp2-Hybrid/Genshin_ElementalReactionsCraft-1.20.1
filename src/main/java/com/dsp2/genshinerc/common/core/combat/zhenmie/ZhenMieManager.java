@@ -38,6 +38,8 @@ public final class ZhenMieManager {
         long staggerUntil;
         long resistanceUntil;
         long knockdownAt;
+        boolean pendingKnockdown;
+        int pendingStaggerTicks;
         int recentClashes;
 
         boolean idle() {
@@ -138,6 +140,51 @@ public final class ZhenMieManager {
     }
 
     private static void onClash(LivingEntity entity, State s, ClashResult result) {
+        long now = entity.level().getGameTime();
+        recoverResistance(s, now);
+
+        int ticks = ZhenMieRules.staggerTicks(
+                result,
+                s.recentClashes,
+                ZhenMieAttributeAPI.resolve(entity),
+                ZhenMieAttributeAPI.staggerForce(entity),
+                s.clashPoint);
+
+        boolean first = s.recentClashes == 0;
+        s.recentClashes = Math.min(4, s.recentClashes + 1);
+        s.staggerUntil = now + ticks;
+        s.resistanceUntil = s.staggerUntil + ZhenMieRules.STAGGER_MEMORY_STEP;
+        s.knockdownAt = 0L;
+        s.pendingKnockdown = false;
+        s.pendingStaggerTicks = 0;
+        com.dsp2.genshinerc.common.core.element.FrozenControl.refresh(entity);
+
+        boolean needsKnockdown = result != ClashResult.LONG_STAGGER;
+        boolean launched = false;
+
+        if (needsKnockdown && s.clashPoint >= ZhenMieRules.KNOCKUP_MIN_POINT
+                && !com.dsp2.genshinerc.common.core.combat.shield.ShieldManager.protectsFromImpact(entity)
+                && !ZhenMieImpactAPI.isImmune(entity)) {
+            double force = ZhenMieAttributeAPI.impactForce(entity)
+                    + ZhenMieAttributeAPI.critForce(entity)
+                    + ZhenMieAttributeAPI.staggerForce(entity);
+            float height = ZhenMieRules.knockupHeight(s.clashPoint, force);
+            float horizontal = ZhenMieRules.knockupHorizontal(s.clashPoint, force);
+            launched = ZhenMieImpactAPI.applyKnockup(entity, height, horizontal, entity.getLookAngle());
+        }
+
+        if (launched) {
+            s.pendingKnockdown = true;
+            s.pendingStaggerTicks = ticks;
+            s.staggerUntil = now + ticks + 40L;
+        } else if (needsKnockdown) {
+            EfCombatBridge.applyStunDirect(entity,
+                    yesman.epicfight.world.damagesource.StunType.KNOCKDOWN,
+                    ticks / 20f);
+        } else {
+            EfCombatBridge.applyStunDirect(entity, result.stunType(), ticks / 20f);
+        }
+
         if (entity.level() instanceof ServerLevel level) {
             var center = entity.getBoundingBox().getCenter();
             level.sendParticles(ParticleTypes.CRIT, center.x, center.y, center.z, 18, 0.35, 0.45, 0.35, 0.12);
@@ -145,26 +192,6 @@ public final class ZhenMieManager {
             level.sendParticles(ParticleTypes.FLASH, center.x, center.y, center.z, 1, 0.15, 0.15, 0.15, 0);
             level.playSound(null, entity.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.PLAYERS, 0.85f, 0.75f);
             level.playSound(null, entity.blockPosition(), SoundEvents.LIGHTNING_BOLT_IMPACT, SoundSource.PLAYERS, 0.45f, 1.2f);
-        }
-        long now = entity.level().getGameTime();
-        recoverResistance(s, now);
-        int ticks = ZhenMieRules.staggerTicks(result, s.recentClashes);
-        boolean first = s.recentClashes == 0;
-        s.recentClashes = Math.min(4, s.recentClashes + 1);
-        s.staggerUntil = now + ticks;
-        s.resistanceUntil = s.staggerUntil + ZhenMieRules.STAGGER_MEMORY_STEP;
-        s.knockdownAt = 0L;
-        com.dsp2.genshinerc.common.core.element.FrozenControl.refresh(entity);
-
-        if (result == ClashResult.KNOCKDOWN && s.clashPoint >= ZhenMieRules.KNOCKUP_MIN_POINT) {
-            double lift = 0.28 + 0.42 * Math.max(0f, Math.min(1f, (s.clashPoint - 0.75f) / 0.25f));
-            entity.push(0.0, lift, 0.0);
-            entity.hurtMarked = true;
-            s.knockdownAt = now + 12L;
-            EfCombatBridge.applyStun(entity, yesman.epicfight.world.damagesource.StunType.SHORT, 0.45f);
-        } else {
-            EfCombatBridge.applyStun(entity, first ? result.stunType() : yesman.epicfight.world.damagesource.StunType.SHORT,
-                    ticks / 20f);
         }
     }
 
@@ -210,6 +237,19 @@ public final class ZhenMieManager {
             int oldResistance = s.recentClashes;
             recoverResistance(s, time);
             if (oldResistance != s.recentClashes) DIRTY.add(e);
+            if (s.pendingKnockdown && e.onGround()) {
+                s.pendingKnockdown = false;
+                int pendingTicks = Math.max(1, s.pendingStaggerTicks);
+                s.pendingStaggerTicks = 0;
+                s.staggerUntil = time + pendingTicks;
+                s.resistanceUntil = s.staggerUntil + ZhenMieRules.STAGGER_MEMORY_STEP;
+                if (e.isAlive()) {
+                    EfCombatBridge.applyStunDirect(e,
+                            yesman.epicfight.world.damagesource.StunType.KNOCKDOWN,
+                            pendingTicks / 20f);
+                }
+                DIRTY.add(e);
+            }
             if (s.knockdownAt != 0L && time >= s.knockdownAt) {
                 s.knockdownAt = 0L;
                 if (e.isAlive()) {
@@ -307,6 +347,8 @@ public final class ZhenMieManager {
             tag.putLong("staggerUntil", s.staggerUntil);
             tag.putLong("resistanceUntil", s.resistanceUntil);
             tag.putLong("knockdownAt", s.knockdownAt);
+            tag.putBoolean("pendingKnockdown", s.pendingKnockdown);
+            tag.putInt("pendingStaggerTicks", s.pendingStaggerTicks);
             tag.putInt("recentClashes", s.recentClashes);
             tag.putFloat("clashPoint", s.clashPoint);
             nbt.put(NBT_KEY, tag);
@@ -327,6 +369,8 @@ public final class ZhenMieManager {
             s.staggerUntil = Math.min(now + 60L, tag.getLong("staggerUntil"));
             if (s.staggerUntil <= now) s.staggerUntil = 0L;
             s.knockdownAt = Math.min(now + 60L, tag.getLong("knockdownAt"));
+            s.pendingKnockdown = tag.getBoolean("pendingKnockdown");
+            s.pendingStaggerTicks = Math.max(0, tag.getInt("pendingStaggerTicks"));
             if (s.knockdownAt <= now) s.knockdownAt = 0L;
             s.resistanceUntil = Math.min(now + 60L + ZhenMieRules.STAGGER_MEMORY_STEP, tag.getLong("resistanceUntil"));
             s.recentClashes = Mth.clamp(tag.getInt("recentClashes"), 0, 4);
