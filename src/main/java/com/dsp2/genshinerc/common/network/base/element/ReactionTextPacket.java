@@ -12,7 +12,6 @@ import org.jetbrains.annotations.Nullable;
 import java.util.function.Supplier;
 
 public record ReactionTextPacket(int entityId, Reaction reaction, @Nullable ElementType first, @Nullable ElementType second) {
-
     public static void encode(ReactionTextPacket msg, FriendlyByteBuf buf) {
         buf.writeVarInt(msg.entityId);
         buf.writeEnum(msg.reaction);
@@ -21,19 +20,22 @@ public record ReactionTextPacket(int entityId, Reaction reaction, @Nullable Elem
     }
 
     public static ReactionTextPacket decode(FriendlyByteBuf buf) {
-        int id = buf.readVarInt();
-        Reaction reaction = buf.readEnum(Reaction.class);
-        return new ReactionTextPacket(id, reaction, element(buf.readVarInt()), element(buf.readVarInt()));
+        return new ReactionTextPacket(buf.readVarInt(), buf.readEnum(Reaction.class),
+                element(buf.readVarInt()), element(buf.readVarInt()));
     }
 
     @Nullable
-    private static ElementType element(int v) {
+    private static ElementType element(int value) {
         ElementType[] all = ElementType.values();
-        return v <= 0 || v > all.length ? null : all[v - 1];
+        return value <= 0 || value > all.length ? null : all[value - 1];
     }
 
-    public static void handle(ReactionTextPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () ->
-                ReactionTextTracker.add(msg.entityId, msg.reaction, msg.first, msg.second));
+    public static void handle(ReactionTextPacket msg, Supplier<NetworkEvent.Context> supplier) {
+        NetworkEvent.Context context = supplier.get();
+        if (context.getSender() == null) {
+            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> ReactionTextTracker.add(msg.entityId, msg.reaction, msg.first, msg.second)));
+        }
+        context.setPacketHandled(true);
     }
 }

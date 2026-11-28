@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.hud.bar.shield;
 
+import com.dsp2.genshinerc.client.render.hud.HudDraw;
 import com.dsp2.genshinerc.client.render.hud.bar.anim.AnimatedBarValue;
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
 import com.dsp2.genshinerc.client.render.hud.bar.element.ElementHudRenderer;
@@ -12,152 +13,165 @@ import org.jetbrains.annotations.Nullable;
 import java.util.List;
 
 public final class ClientShieldState {
+    private static final long PERMANENT = Long.MAX_VALUE;
+    private static final long HIT_RISE_MS = 42L;
+    private static final long HIT_FALL_MS = 420L;
+    private static final long BREAK_MS = 260L;
+
     public final AnimatedBarValue bar = new AnimatedBarValue();
+    private final ShieldBarMotion motion = new ShieldBarMotion();
+
     float max;
     ShieldKind kind = ShieldKind.SPECIAL;
     @Nullable ElementType element;
     List<SyncShieldPacket.Entry> entries = List.of();
-    private long warningEndMs = Long.MAX_VALUE;
+    private float amount;
+    private float shellBreakRatio;
+    private long warningEnd = PERMANENT;
+    private long warningWindow = 4000L;
+    private long lastSync = -1L;
+    private int lastTicks = -1;
+    private long flashAt = -1L;
+    private long breakAt = -1L;
+    private float flashFrom;
 
-    public void apply(SyncShieldPacket msg, long nowMs, BarConfig cfg) {
-        entries = msg.shields();
+    public void apply(SyncShieldPacket msg, long now, BarConfig cfg) {
+        entries = List.copyOf(msg.shields());
         SyncShieldPacket.Entry top = null;
-
         for (SyncShieldPacket.Entry entry : entries) {
-            if (top == null || entry.amount() > top.amount()) {
-                top = entry;
-            }
+            if (entry.amount() > 0f && (top == null || entry.amount() > top.amount())) top = entry;
         }
 
+        boolean hadShield = amount > 0f;
+        boolean expired = hadShield && warningEnd != PERMANENT && warningEnd - now <= 300L;
         if (top != null) {
-            max = top.max();
+            boolean different = !hadShield || kind != top.kind() || element != top.element();
+            updateDeadline(top, now, different);
             kind = top.kind();
             element = top.element();
-            warningEndMs = top.ticksLeft() < 0
-                    ? Long.MAX_VALUE
-                    : nowMs + top.ticksLeft() * 50L;
+            max = top.max();
+            amount = top.amount();
+            breakAt = -1L;
+            motion.set(amount, now);
         } else {
-            max = 0f;
-            kind = ShieldKind.SPECIAL;
-            element = null;
-            warningEndMs = Long.MAX_VALUE;
+            if (hadShield && msg.hit()) {
+                shellBreakRatio = Mth.clamp(amount / Math.max(max, 0.001f), 0f, 1f);
+                breakAt = now;
+            }
+            amount = 0f;
+            warningEnd = PERMANENT;
+            lastTicks = -1;
+            lastSync = -1L;
+            if (expired && !msg.hit()) motion.snap(0f, now);
+            else motion.set(0f, now);
         }
 
-        bar.set(
-                top == null ? 0f : top.amount(),
-                nowMs,
-                cfg.subBarWhiteHoldTime,
-                true);
-
+        bar.set(amount, now, cfg.subBarWhiteHoldTime, true);
         if (msg.hit()) {
-            bar.flash(nowMs);
+            flashFrom = hitFlash(now);
+            flashAt = now;
+            bar.flash(now);
         }
     }
 
-    public List<SyncShieldPacket.Entry> entries() {
-        return entries;
-    }
-
-    public float largestAmount() {
-        float value = 0f;
-
-        for (SyncShieldPacket.Entry entry : entries) {
-            value = Math.max(value, entry.amount());
+    private void updateDeadline(SyncShieldPacket.Entry top, long now, boolean different) {
+        int ticks = top.ticksLeft();
+        if (ticks < 0) {
+            warningEnd = PERMANENT;
+        } else {
+            long nextEnd = now + ticks * 50L;
+            long nextWindow = top.durationTicks() > 0 ? Math.max(50L, top.durationTicks() * 50L / 4L) : 4000L;
+            boolean refreshed = lastTicks >= 0 && (ticks > lastTicks ||
+                    (ticks == lastTicks && now - lastSync >= 100L && nextEnd - warningEnd > 120L));
+            if (different || warningEnd == PERMANENT || refreshed || nextWindow != warningWindow) {
+                warningEnd = nextEnd;
+            } else {
+                long error = nextEnd - warningEnd;
+                if (Math.abs(error) >= 100L) {
+                    long correction = Math.min(Math.abs(error) - 90L, Math.max(1L, (now - lastSync) / 6L));
+                    warningEnd += error < 0L ? -correction : correction;
+                }
+            }
+            warningWindow = nextWindow;
         }
-
-        return value;
+        lastTicks = ticks;
+        lastSync = now;
     }
 
-    public float maxAmount() {
-        return max;
-    }
-
-    public ShieldKind kind() {
-        return kind;
-    }
+    public List<SyncShieldPacket.Entry> entries() { return entries; }
+    public float largestAmount() { return amount; }
+    public float maxAmount() { return amount > 0f ? max : 0f; }
+    public ShieldKind kind() { return kind; }
+    public float amount() { return amount; }
+    public float initial() { return maxAmount(); }
 
     public int color(BarConfig cfg, float hpMax, int layer) {
         if (kind == ShieldKind.ELEMENTAL && element != null) {
-            int baseColor = ElementHudRenderer.elementColor(element);
-
-            if (layer <= 0) {
-                return baseColor;
-            }
-
-            float mix = layer == 1
-                    ? cfg.shieldLayer2WhiteMix
-                    : cfg.shieldLayer3WhiteMix;
-
-            int red = (int) Mth.lerp(
-                    mix,
-                    (baseColor >> 16) & 0xFF,
-                    255);
-
-            int green = (int) Mth.lerp(
-                    mix,
-                    (baseColor >> 8) & 0xFF,
-                    255);
-
-            int blue = (int) Mth.lerp(
-                    mix,
-                    baseColor & 0xFF,
-                    255);
-
-            return (red << 16) | (green << 8) | blue;
+            int base = ElementHudRenderer.elementColor(element);
+            if (layer <= 0) return base;
+            return HudDraw.lerpRgb(base, 0xFFFFFF, layer == 1 ? cfg.shieldLayer2WhiteMix : cfg.shieldLayer3WhiteMix);
         }
-
         return switch (layer) {
-            case 0 -> 150 << 16 | 150 << 8 | 150;
-            case 1 -> 180 << 16 | 180 << 8 | 180;
-            default -> 210 << 16 | 210 << 8 | 210;
+            case 0 -> 0x969696;
+            case 1 -> 0xB4B4B4;
+            default -> 0xD2D2D2;
         };
     }
 
-    public float warningAlpha(long nowMs) {
-        if (warningEndMs == Long.MAX_VALUE) {
-            return 1f;
-        }
-
-        long remainingMs = warningEndMs - nowMs;
-
-        if (remainingMs >= 4000L) {
-            return 1f;
-        }
-
-        float progress = Mth.clamp(
-                1f - remainingMs / 4000f,
-                0f,
-                1f);
-
-        double frequency = 0.65 + progress * 2.1;
-        double wave = (
-                Math.sin(nowMs / 1000.0 * frequency * Math.PI * 2.0)
-                        + 1.0) * 0.5;
-
-        double shaped = wave * wave * (3.0 - 2.0 * wave);
-
-        return (float) Mth.clamp(
-                0.25 + shaped * 0.75,
-                0.25,
-                1.0);
+    public ShieldBarMotion.Frame frame(long now, float hpMax, BarConfig cfg) {
+        bar.update(now, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
+        return motion.sample(now, hpMax, 3);
     }
 
-    public float warningProgress(long nowMs) {
-        if (warningEndMs == Long.MAX_VALUE) {
-            return 0f;
+    public boolean barVisible(long now) {
+        return amount > 0f || motion.busy(now);
+    }
+
+    public boolean discardable(long now) {
+        return !barVisible(now) && shellFade(now) <= 0f && hitFlash(now) <= 0f;
+    }
+
+    public float warningProgress(long now) {
+        if (warningEnd == PERMANENT) return 0f;
+        return Mth.clamp(1f - (warningEnd - now) / (float) warningWindow, 0f, 1f);
+    }
+
+    public float warningAlpha(long now) {
+        if (warningEnd == PERMANENT) return 1f;
+        long remaining = warningEnd - now;
+        if (remaining <= 0L) return 0f;
+        if (remaining >= warningWindow) return 1f;
+
+        double progress = 1.0 - remaining / (double) warningWindow;
+        double elapsed = (warningWindow - remaining) / 1000.0;
+        double cycles = elapsed * (0.18 + 0.5 * (0.54 - 0.18) * progress);
+        float wave = (float) (0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0));
+        float envelope = 1f - 0.75f * smooth((float) progress);
+        float tail = smooth(Mth.clamp(remaining / (float) Math.min(180L, warningWindow), 0f, 1f));
+        return envelope * wave * tail;
+    }
+
+    public float hitFlash(long now) {
+        if (flashAt < 0L) return 0f;
+        long elapsed = Math.max(0L, now - flashAt);
+        if (elapsed <= HIT_RISE_MS) {
+            return Mth.lerp(smooth(elapsed / (float) HIT_RISE_MS), flashFrom, 1f);
         }
-
-        return Mth.clamp(
-                1f - (warningEndMs - nowMs) / 4000f,
-                0f,
-                1f);
+        float t = Mth.clamp((elapsed - HIT_RISE_MS) / (float) HIT_FALL_MS, 0f, 1f);
+        return 1f - smooth(t);
     }
 
-    public float amount() {
-        return bar.main();
+    public float shellFade(long now) {
+        if (amount > 0f) return warningAlpha(now);
+        if (breakAt < 0L) return 0f;
+        return 1f - smooth(Mth.clamp((now - breakAt) / (float) BREAK_MS, 0f, 1f));
     }
 
-    public float initial() {
-        return max;
+    public float shellStrength() {
+        return amount > 0f ? Mth.clamp(amount / Math.max(max, 0.001f), 0f, 1f) : shellBreakRatio;
+    }
+
+    private static float smooth(float t) {
+        return t * t * (3f - 2f * t);
     }
 }

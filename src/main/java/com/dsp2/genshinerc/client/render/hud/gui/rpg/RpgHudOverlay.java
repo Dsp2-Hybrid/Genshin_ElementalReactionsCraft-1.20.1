@@ -81,9 +81,7 @@ public final class RpgHudOverlay {
     private static final RpgPalette.Tween C_HP = new RpgPalette.Tween();
 
     private static final WhiteOverlay ZH_W = new WhiteOverlay(), MI_W = new WhiteOverlay();
-    private static final WhiteOverlay SHIELD_O1 = new WhiteOverlay(), SHIELD_O2 = new WhiteOverlay(), SHIELD_O3 = new WhiteOverlay();
     private static float zhLast = 0f, miLast = 0f;
-    private static float lastL1 = 0f, lastL2 = 0f, lastL3 = 0f;
 
     private static float lastOutlineHp = Float.NaN;
     private static long outlineHoldUntil;
@@ -151,8 +149,6 @@ public final class RpgHudOverlay {
         B_HEALTH.reset(); B_STAMINA.reset();
         N_HP.reset(); N_SHIELD.reset(); T_ABS.reset(); T_XP.reset(); XP.reset(); C_HP.reset();
         ZH_W.reset(); MI_W.reset(); zhLast = miLast = 0f;
-        SHIELD_O1.reset(); SHIELD_O2.reset(); SHIELD_O3.reset();
-        lastL1 = lastL2 = lastL3 = 0f;
         lastOutlineHp = Float.NaN; outlineHoldUntil = 0L;
         RpgStatBars.reset();
         deathStart = -1L;
@@ -285,109 +281,44 @@ public final class RpgHudOverlay {
             abs.seg(g, abs.i.core(), b, main, extra, argb(a, WHITE));
         }
 
-        t.forEachWhite((ws0, ws1, wa) -> st.seg(g, st.i.white(), b, ws0, ws1, argb(shieldAlpha * wa, WHITE)));
+        t.forEachWhite((ws0, ws1, wa) -> st.seg(g, st.i.white(), b, ws0, ws1, argb(a * wa, WHITE)));
 
         float sa = t.smallAlpha(now, cfg) * SMALL_WHITE_START;
-        if (sa > 0.01f) st.seg(g, st.i.white(), b, 0f, Math.max(main, extra), argb(shieldAlpha * sa, WHITE));
+        if (sa > 0.01f) st.seg(g, st.i.white(), b, 0f, Math.max(main, extra), argb(a * sa, WHITE));
     }
 
     private static void drawShield(GuiGraphics g, BarConfig cfg, long now, float a, boolean preview) {
-        LocalPlayer lp = Minecraft.getInstance().player;
-        if (lp == null) return;
-        ClientShieldState ss = ClientCombatBars.shield(lp.getId());
-        final float shieldAlpha = a * (ss == null ? 1f : ss.warningAlpha(now));
-        float hpMax = (float) lp.getMaxHealth();
+        LocalPlayer player = Minecraft.getInstance().player;
+        if (player == null) return;
+        ClientShieldState state = ClientCombatBars.shield(player.getId());
+        boolean active = state != null && state.barVisible(now);
+        if (!preview && !active) return;
 
-        if (!preview && (ss == null || (ss.amount() <= 0.001f && !SHIELD_O1.busy() && !SHIELD_O2.busy() && !SHIELD_O3.busy()))) return;
-
-        Box absBox = RpgHudElement.SHIELD.get(cfg).abs();
-
-        float currentShield = ss != null ? ss.amount() : 0f;
-        float maxShield = hpMax * 3f;
-
-        float main3 = (currentShield / maxShield) * 3f;
-
-        float l1 = Mth.clamp(main3, 0f, 1f);
-        float l2 = Mth.clamp(main3 - 1f, 0f, 1f);
-        float l3 = Mth.clamp(main3 - 2f, 0f, 1f);
-
-        if (Math.abs(l1 - lastL1) > 0.001f) {
-            SHIELD_O1.trigger(lastL1, l1, now);
-            lastL1 = l1;
-        }
-        if (Math.abs(l2 - lastL2) > 0.001f) {
-            SHIELD_O2.trigger(lastL2, l2, now);
-            lastL2 = l2;
-        }
-        if (Math.abs(l3 - lastL3) > 0.001f) {
-            SHIELD_O3.trigger(lastL3, l3, now);
-            lastL3 = l3;
+        Box box = RpgHudElement.SHIELD.get(cfg).abs();
+        if (!active) {
+            HudGeom.rect(g, box.x(), box.y(), box.x2(), box.y2(), argb(a, 0x404040));
+            return;
         }
 
-        SHIELD_O1.update(now, l1, cfg);
-        SHIELD_O2.update(now, l2, cfg);
-        SHIELD_O3.update(now, l3, cfg);
+        float hp = player.getMaxHealth();
+        if (hp <= 0f) return;
+        var frame = state.frame(now, hp, cfg);
+        final float opacity = a * state.warningAlpha(now);
+        if (opacity <= 0.004f) return;
 
-        int bgColor = (ss != null && ss.kind() == ShieldKind.ELEMENTAL)
-                ? HudDraw.scaleRgb(ss.color(cfg, hpMax, 0), 0.3f)
-                : 0xFF404040;
-        HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), argb(shieldAlpha, bgColor));
+        int[] colors = {state.color(cfg, hp, 0), state.color(cfg, hp, 1), state.color(cfg, hp, 2)};
+        int background = state.kind() == ShieldKind.ELEMENTAL ? HudDraw.scaleRgb(colors[0], 0.3f) : 0x404040;
+        frame.paint(background, colors, state.hitFlash(now) * 0.65f,
+                (lo, hi, rgb) -> HudGeom.rect(g, box.x() + box.w() * lo, box.y(),
+                        box.x() + box.w() * hi, box.y2(), argb(opacity, rgb)));
 
-        if (ss != null) {
-            float shieldWarning = ss.warningAlpha(now);
-            a *= shieldWarning;
-            if (l1 > 0.001f) {
-                HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x() + absBox.w() * l1, absBox.y2(), argb(shieldAlpha, ss.color(cfg, hpMax, 0)));
-            }
-            if (l2 > 0.001f) {
-                HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x() + absBox.w() * l2, absBox.y2(), argb(shieldAlpha, ss.color(cfg, hpMax, 1)));
-            }
-            if (l3 > 0.001f) {
-                HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x() + absBox.w() * l3, absBox.y2(), argb(shieldAlpha, ss.color(cfg, hpMax, 2)));
-            }
-
-            float sa = ss.bar.whiteness(now, cfg.subBarFlashTime);
-            if (sa > 0.01f) {
-                HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x() + absBox.w() * l1, absBox.y2(), argb(shieldAlpha * sa, WHITE));
-            }
-        }
-
-        SHIELD_O1.emit((lo, hi, wa) -> HudGeom.rect(g, absBox.x() + absBox.w() * lo, absBox.y(), absBox.x() + absBox.w() * hi, absBox.y2(), argb(shieldAlpha * wa, WHITE)));
-        SHIELD_O2.emit((lo, hi, wa) -> HudGeom.rect(g, absBox.x() + absBox.w() * lo, absBox.y(), absBox.x() + absBox.w() * hi, absBox.y2(), argb(shieldAlpha * wa, WHITE)));
-        SHIELD_O3.emit((lo, hi, wa) -> HudGeom.rect(g, absBox.x() + absBox.w() * lo, absBox.y(), absBox.x() + absBox.w() * hi, absBox.y2(), argb(shieldAlpha * wa, WHITE)));
-
-        if (ss != null) {
-            float shownVal = N_SHIELD.shown();
-            float pop = N_SHIELD.scale(now);
-            float ta = shieldAlpha * N_SHIELD.alpha();
-
-            String numStr;
-            if (shownVal < 1000f) {
-                numStr = String.format(Locale.ROOT, "%.1f", shownVal);
-            } else {
-                numStr = String.format(Locale.ROOT, "%.0f", shownVal);
-            }
-
-            int baseColor;
-            if (l2 > 0.01f) {
-                baseColor = ss.color(cfg, hpMax, 0);
-            } else {
-                baseColor = ss.color(cfg, hpMax, 1);
-            }
-            
-            int cr = (baseColor >> 16) & 0xFF;
-            int cg = (baseColor >> 8) & 0xFF;
-            int cb = baseColor & 0xFF;
-
-            cr = Math.min(255, Math.round(cr + (255 - cr) * 0.4f));
-            cg = Math.min(255, Math.round(cg + (255 - cg) * 0.4f));
-            cb = Math.min(255, Math.round(cb + (255 - cb) * 0.4f));
-            
-            int numColor = (cr << 16) | (cg << 8) | cb;
-
-            text(g, Component.literal(numStr), absBox.cx(), absBox.cy(), 0.6f * pop, numColor, ta, true);
-        }
+        float shown = N_SHIELD.shown();
+        String label = formatNum(shown);
+        int rgb = HudDraw.lerpRgb(frame.solid() > 1.01f ? colors[0] : colors[1], WHITE, 0.4f);
+        text(g, Component.literal(label), box.cx(), box.cy(), 0.6f * N_SHIELD.scale(now),
+                rgb, opacity * N_SHIELD.alpha(), true);
     }
+
 
     private static void drawZhenMie(GuiGraphics g, LocalPlayer p, long now, BarConfig cfg, float a, int sh) {
         ClientZhenMieState z = ClientCombatBars.zhenMie(p.getId());
@@ -511,7 +442,7 @@ public final class RpgHudOverlay {
                 int sx2 = (int)(ox + (absBox.x() + absBox.w() * hi) * cfg.rpgHudScale);
                 int sy2 = (int)(oy + absBox.y2() * cfg.rpgHudScale);
                 g.enableScissor(sx1, sy1, sx2, sy2);
-                GuiQuad.blit(g, flashTex, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), 0f, 0f, 1f, 1f, argb(shieldAlpha * wa, WHITE));
+                GuiQuad.blit(g, flashTex, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), 0f, 0f, 1f, 1f, argb(a * wa, WHITE));
                 g.disableScissor();
             });
 
@@ -521,7 +452,7 @@ public final class RpgHudOverlay {
                 int sx2 = (int)(ox + (absBox.x() + absBox.w() * (1f - lo)) * cfg.rpgHudScale);
                 int sy2 = (int)(oy + absBox.y2() * cfg.rpgHudScale);
                 g.enableScissor(sx1, sy1, sx2, sy2);
-                GuiQuad.blit(g, flashTex, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), 0f, 0f, 1f, 1f, argb(shieldAlpha * wa, WHITE));
+                GuiQuad.blit(g, flashTex, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), 0f, 0f, 1f, 1f, argb(a * wa, WHITE));
                 g.disableScissor();
             });
 

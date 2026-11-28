@@ -16,41 +16,56 @@ import java.util.function.Supplier;
 public record SyncShieldPacket(int entityId, boolean hit, List<Entry> shields) {
     private static final int MAX_ENTRIES = 32;
 
-    public record Entry(ShieldKind kind, @Nullable ElementType element, float amount, float max, int ticksLeft) {}
+    public record Entry(ShieldKind kind, @Nullable ElementType element, float amount, float max, int ticksLeft,
+                        int durationTicks) {
+        public Entry(ShieldKind kind, @Nullable ElementType element, float amount, float max, int ticksLeft) {
+            this(kind, element, amount, max, ticksLeft, 0);
+        }
+    }
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeVarInt(entityId);
         buf.writeBoolean(hit);
         buf.writeVarInt(shields.size());
-        for (Entry e : shields) {
-            buf.writeEnum(e.kind());
-            buf.writeVarInt(e.element() == null ? -1 : e.element().ordinal());
-            buf.writeFloat(e.amount());
-            buf.writeFloat(e.max());
-            buf.writeVarInt(e.ticksLeft());
+        for (Entry entry : shields) {
+            buf.writeEnum(entry.kind());
+            buf.writeVarInt(entry.element() == null ? -1 : entry.element().ordinal());
+            buf.writeFloat(entry.amount());
+            buf.writeFloat(entry.max());
+            buf.writeVarInt(entry.ticksLeft());
         }
+        for (Entry entry : shields) buf.writeVarInt(entry.durationTicks());
     }
 
     public static SyncShieldPacket decode(FriendlyByteBuf buf) {
         int id = buf.readVarInt();
         boolean hit = buf.readBoolean();
-        int n = buf.readVarInt();
-        if (n < 0 || n > MAX_ENTRIES) throw new IllegalArgumentException("Bad shield count " + n);
+        int size = buf.readVarInt();
+        if (size < 0 || size > MAX_ENTRIES) throw new IllegalArgumentException("Bad shield count " + size);
         ElementType[] types = ElementType.values();
-        List<Entry> list = new ArrayList<>(n);
-        for (int i = 0; i < n; i++) {
+        List<Entry> entries = new ArrayList<>(size);
+        for (int i = 0; i < size; i++) {
             ShieldKind kind = buf.readEnum(ShieldKind.class);
-            int ord = buf.readVarInt();
-            ElementType element = ord >= 0 && ord < types.length ? types[ord] : null;
-            float amount = buf.readFloat();
-            float max = buf.readFloat();
-            int ticksLeft = buf.readVarInt();
-            list.add(new Entry(kind, element, amount, max, ticksLeft));
+            int ordinal = buf.readVarInt();
+            ElementType element = ordinal >= 0 && ordinal < types.length ? types[ordinal] : null;
+            entries.add(new Entry(kind, element, buf.readFloat(), buf.readFloat(), buf.readVarInt()));
         }
-        return new SyncShieldPacket(id, hit, list);
+        if (buf.isReadable()) {
+            for (int i = 0; i < size; i++) {
+                Entry old = entries.get(i);
+                entries.set(i, new Entry(old.kind(), old.element(), old.amount(), old.max(), old.ticksLeft(),
+                        buf.readVarInt()));
+            }
+        }
+        return new SyncShieldPacket(id, hit, entries);
     }
 
-    public static void handle(SyncShieldPacket msg, Supplier<NetworkEvent.Context> ctx) {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientCombatBars.applyShield(msg));
+    public static void handle(SyncShieldPacket msg, Supplier<NetworkEvent.Context> supplier) {
+        NetworkEvent.Context context = supplier.get();
+        if (context.getSender() == null) {
+            context.enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                    () -> () -> ClientCombatBars.applyShield(msg)));
+        }
+        context.setPacketHandled(true);
     }
 }

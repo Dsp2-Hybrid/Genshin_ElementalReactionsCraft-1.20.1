@@ -67,9 +67,9 @@ public class DamageTracker {
             }
         }
 
-        double densityScale = 1.0 + sameEntityCount * 0.08;
-        double dynamicSpacing = Math.max(0.42,
-                Math.min(1.25, Math.max(cfg.particleMinSpacing, 0.55) * densityScale));
+        double dynamicSpacing = Math.max(
+                0.22,
+                Math.min(cfg.particleMinSpacing, 0.72) / (1.0 + sameEntityCount * 0.16));
 
         if (last != null) {
             double dx = basePos.x - last.x;
@@ -86,7 +86,7 @@ public class DamageTracker {
         }
 
         double goldenAngle = 2.399963229728653;
-        double radial = dynamicSpacing * (0.7 + Math.sqrt(sameEntityCount + 1.0) * 0.72);
+        double radial = dynamicSpacing * Math.sqrt(sameEntityCount + 1.0);
         double angle = sameEntityCount * goldenAngle;
         basePos.x += Math.cos(angle) * radial;
         basePos.z += Math.sin(angle) * radial;
@@ -155,7 +155,7 @@ public class DamageTracker {
                 pos.x, pos.y, pos.z, velCopy.x, velCopy.y, velCopy.z,
                 Component.literal(text), color, color2, cfg.velocityMultiplier, cfg.gravityStrength,
                 life, scale, cfg.drawShadow, kill, cfg);
-        if (ScreenDamage.enabled()) ScreenDamage.add(particle);
+        if (ScreenDamage.enabled()) ScreenDamage.add(particle, info.customText != null);
         else PARTICLES.add(particle);
     }
 

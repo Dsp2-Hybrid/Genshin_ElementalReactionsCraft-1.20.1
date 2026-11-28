@@ -8,6 +8,7 @@ import com.dsp2.genshinerc.common.network.base.combat.SyncZhenMiePacket;
 import net.minecraft.Util;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
+import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
@@ -24,6 +25,7 @@ public final class ClientCombatBars {
     private ClientCombatBars() {}
 
     public static void applyShield(SyncShieldPacket msg) {
+        if (!msg.hit() && msg.shields().isEmpty() && !SHIELDS.containsKey(msg.entityId())) return;
         SHIELDS.computeIfAbsent(msg.entityId(), k -> new ClientShieldState()).apply(msg, Util.getMillis(), BarConfig.get());
     }
 
@@ -32,8 +34,16 @@ public final class ClientCombatBars {
     }
 
     @Nullable public static ClientZhenMieState zhenMie(int id) { return ZHEN_MIE.get(id); }
-    public static void removeShield(int id)  { SHIELDS.remove(id); }
+    public static void removeShield(int id) { SHIELDS.remove(id); }
     public static void removeZhenMie(int id) { ZHEN_MIE.remove(id); }
+    @Nullable public static ClientShieldState shield(int id) { return SHIELDS.get(id); }
+
+    @SubscribeEvent
+    public static void onTick(TickEvent.ClientTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || SHIELDS.isEmpty()) return;
+        long now = Util.getMillis();
+        SHIELDS.values().removeIf(state -> state.discardable(now));
+    }
 
     @SubscribeEvent
     public static void onLeave(EntityLeaveLevelEvent event) {
@@ -48,6 +58,4 @@ public final class ClientCombatBars {
         SHIELDS.clear();
         ZHEN_MIE.clear();
     }
-
-    public static ClientShieldState shield(int entityId) { return SHIELDS.get(entityId); }
 }

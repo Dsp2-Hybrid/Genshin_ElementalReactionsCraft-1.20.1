@@ -206,6 +206,17 @@ public class TextParticle {
                 Mth.lerp(partial, px, x), Mth.lerp(partial, py, y), Mth.lerp(partial, pz, z));
     }
 
+    float[] screenFootprint(Font font) {
+        double multiplier = Double.isFinite(cfg.screenTextScale) ? cfg.screenTextScale : 1.25;
+        float scale = Math.max(0f, baseScale) * (float) Mth.clamp(multiplier, 0.25, 4.0);
+        float outline = cfg.screenOutlineEnabled ? 1f : 0f;
+        float extraX = Math.max(outline, drawShadow ? Math.abs(shadowOffsetX) : 0f);
+        float extraY = Math.max(outline, drawShadow ? Math.abs(shadowOffsetY) : 0f);
+        return new float[]{Math.max(3f, (font.width(text) * 0.5f + extraX + 1f) * scale + 3f),
+                Math.max(3f, (font.lineHeight * 0.5f + extraY + 1f) * scale + 3f)};
+    }
+
+
     public void renderScreen(PoseStack pose, MultiBufferSource buffers, float partial, float x, float y) {
         float at = Math.min(maxAge, age + partial);
         double extra = Double.isFinite(cfg.screenTextScale) ? cfg.screenTextScale : 1.25;

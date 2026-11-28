@@ -180,6 +180,7 @@ public final class ShieldManager {
             st.putFloat("amount", s.amount());
             st.putFloat("max", s.max());
             st.putInt("ticks", s.ticksLeft());
+            st.putInt("duration", s.durationTicks());
             listTag.add(st);
         }
         CompoundTag tag = new CompoundTag();
@@ -198,7 +199,9 @@ public final class ShieldManager {
                 ShieldKind kind = ShieldKind.valueOf(st.getString("kind"));
                 String elStr = st.getString("aura");
                 ElementType element = elStr.isEmpty() ? null : ElementType.valueOf(elStr);
-                list.add(new ShieldInstance(kind, element, st.getFloat("amount"), st.getFloat("max"), st.getInt("ticks")));
+                int remaining = st.getInt("ticks");
+                int duration = st.contains("duration", Tag.TAG_INT) ? st.getInt("duration") : remaining;
+                list.add(new ShieldInstance(kind, element, st.getFloat("amount"), st.getFloat("max"), remaining, duration));
             }
             if (!list.isEmpty()) { SHIELDS.put(entity, list); DIRTY.add(entity); }
         }
@@ -209,7 +212,8 @@ public final class ShieldManager {
         list.sort((a, b) -> Float.compare(b.amount(), a.amount()));
         List<SyncShieldPacket.Entry> entries = new ArrayList<>();
         for (ShieldInstance s : list) {
-            entries.add(new SyncShieldPacket.Entry(s.kind(), s.element(), s.amount(), s.max(), s.ticksLeft()));
+            entries.add(new SyncShieldPacket.Entry(s.kind(), s.element(), s.amount(), s.max(),
+                    s.ticksLeft(), s.durationTicks()));
         }
         return new SyncShieldPacket(e.getId(), hit, entries);
     }

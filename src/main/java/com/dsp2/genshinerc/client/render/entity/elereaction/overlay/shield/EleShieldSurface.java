@@ -1,102 +1,45 @@
 package com.dsp2.genshinerc.client.render.entity.elereaction.overlay.shield;
 
+import com.dsp2.genshinerc.client.render.hud.HudDraw;
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
-import com.dsp2.genshinerc.client.render.hud.bar.shield.ClientShieldState;
 import net.minecraft.Util;
-import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
-
-import java.util.HashMap;
-import java.util.Map;
 
 public final class EleShieldSurface {
     public record Overlay(float red, float green, float blue, float alpha) {}
 
-    private static final class Blend {
-        float red;
-        float green;
-        float blue;
-        float alpha;
-        long last;
-    }
-
-    private static final Map<Integer, Blend> STATES = new HashMap<>();
+    private static final Overlay EMPTY = new Overlay(0f, 0f, 0f, 0f);
 
     private EleShieldSurface() {}
 
     public static Overlay sample(LivingEntity entity) {
-        int id = entity.getId();
-        ClientShieldState shield = ClientCombatBars.shield(id);
+        var state = ClientCombatBars.shield(entity.getId());
+        if (state == null) return EMPTY;
         long now = Util.getMillis();
-        Blend blend = STATES.computeIfAbsent(id, ignored -> new Blend());
-
-        float targetRed = 0f;
-        float targetGreen = 0f;
-        float targetBlue = 0f;
-        float targetAlpha = 0f;
-
-        if (shield != null && shield.amount() > 0f && shield.initial() > 0f) {
-            int color = shield.color(BarConfig.get(), entity.getMaxHealth(), 0);
-
-            targetRed = ((color >> 16) & 255) / 255f;
-            targetGreen = ((color >> 8) & 255) / 255f;
-            targetBlue = (color & 255) / 255f;
-
-            float ratio = Mth.clamp(
-                    shield.amount() / shield.initial(),
-                    0f,
-                    1f);
-
-            float warning = shield.warningAlpha(now);
-            float flash = shield.bar.whiteness(
-                    now,
-                    BarConfig.get().subBarFlashTime);
-
-            targetAlpha = (0.10f + ratio * 0.34f) * warning;
-            flash = Math.max(flash, 1f - warning);
-
-            targetRed += (1f - targetRed) * flash * 0.72f;
-            targetGreen += (1f - targetGreen) * flash * 0.72f;
-            targetBlue += (1f - targetBlue) * flash * 0.72f;
-        }
-
-        float dt = blend.last == 0L
-                ? 0.05f
-                : Mth.clamp((now - blend.last) / 1000f, 0f, 0.2f);
-
-        blend.last = now;
-
-        float interpolation = 1f - (float) Math.exp(-8f * dt);
-
-        blend.red += (targetRed - blend.red) * interpolation;
-        blend.green += (targetGreen - blend.green) * interpolation;
-        blend.blue += (targetBlue - blend.blue) * interpolation;
-        blend.alpha += (targetAlpha - blend.alpha) * interpolation;
-
-        return new Overlay(
-                Mth.clamp(blend.red, 0f, 1f),
-                Mth.clamp(blend.green, 0f, 1f),
-                Mth.clamp(blend.blue, 0f, 1f),
-                Mth.clamp(blend.alpha, 0f, 0.75f));
+        float fade = state.shellFade(now);
+        if (fade <= 0f) return EMPTY;
+        float hit = state.hitFlash(now);
+        int rgb = HudDraw.lerpRgb(state.color(BarConfig.get(), entity.getMaxHealth(), 0), 0xFFFFFF, hit * 0.9f);
+        return new Overlay(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f,
+                fade * (0.07f + 0.05f * state.shellStrength() + 0.26f * hit));
     }
 
     public static float shellRadius(LivingEntity entity) {
-        return Math.max(entity.getBbWidth(), entity.getBbHeight() * 0.58f) + 0.18f;
+        float width = entity.getBbWidth();
+        float height = entity.getBbHeight();
+        float scaled = 1.15f * Math.max(0.45f, Math.max(width * 0.88f, height * 0.48f));
+        float corner = (float) Math.sqrt(width * width * 0.5f + height * height * 0.52f * 0.52f);
+        return Math.max(scaled, corner + 0.10f);
     }
 
     public static float shellAlpha(LivingEntity entity) {
-        Overlay overlay = sample(entity);
-        return Mth.clamp(overlay.alpha() * 0.88f, 0f, 0.65f);
+        return sample(entity).alpha();
     }
 
     public static int shellColor(LivingEntity entity) {
-        Overlay overlay = sample(entity);
-
-        int red = Mth.clamp((int) (overlay.red() * 255f), 0, 255);
-        int green = Mth.clamp((int) (overlay.green() * 255f), 0, 255);
-        int blue = Mth.clamp((int) (overlay.blue() * 255f), 0, 255);
-
-        return (red << 16) | (green << 8) | blue;
+        Overlay value = sample(entity);
+        return Math.round(value.red() * 255f) << 16 | Math.round(value.green() * 255f) << 8
+                | Math.round(value.blue() * 255f);
     }
 }
