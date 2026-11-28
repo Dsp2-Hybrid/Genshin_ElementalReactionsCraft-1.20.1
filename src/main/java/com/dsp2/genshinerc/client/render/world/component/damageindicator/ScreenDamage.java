@@ -6,6 +6,7 @@ import com.mojang.blaze3d.vertex.Tesselator;
 import net.minecraft.client.*;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.util.Mth;
+import net.minecraft.util.Mth;
 
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.dsp2.genshinerc.client.render.world.component.damageindicator.config.DamageIndicatorConfig;
@@ -95,9 +96,9 @@ public final class ScreenDamage {
                 }
                 int ring = attempt / 6 + 1;
                 int slot = attempt % 6;
-                double angle = slot * Math.PI / 3.0 + (ring % 2) * Math.PI / 6.0;
-                x = originalX + (float) (Math.cos(angle) * 22f * ring);
-                y = originalY + (float) (Math.sin(angle) * 14f * ring);
+                double angle = slot * java.lang.Math.PI / 3.0 + (ring % 2) * java.lang.Math.PI / 6.0;
+                x = originalX + (float) (java.lang.Math.cos(angle) * 22f * ring);
+                y = originalY + (float) (java.lang.Math.sin(angle) * 14f * ring);
                 x = Mth.clamp(x, 8f, gui.guiWidth() - 8f);
                 y = Mth.clamp(y, 8f, gui.guiHeight() - 8f);
             }
