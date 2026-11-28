@@ -1,4 +1,4 @@
-﻿package com.dsp2.genshinerc.common.registry;
+package com.dsp2.genshinerc.common.registry;
 
 import com.dsp2.genshinerc.GenshinERC;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -36,7 +36,6 @@ public final class ModAttributes {
     public static final RegistryObject<Attribute> ZHEN_MIE_CRUSH_RESISTANCE = zhenMie("zhen_mie_crush_resistance");
     public static final RegistryObject<Attribute> ZHEN_MIE_CRIT_FORCE = zhenMie("zhen_mie_crit_force");
     
-    // ====== 新增的震灭体系属性 ======
     public static final RegistryObject<Attribute> ZHEN_MIE_IMPACT_FORCE = zhenMie("zhen_mie_impact_force");
     public static final RegistryObject<Attribute> ZHEN_MIE_IMPACT_RESISTANCE = zhenMie("zhen_mie_impact_resistance");
     public static final RegistryObject<Attribute> ZHEN_MIE_STAGGER_RESISTANCE = zhenMie("zhen_mie_stagger_resistance");
@@ -103,7 +102,6 @@ public final class ModAttributes {
                     CRIT_RATE, CRIT_DAMAGE,
                     ZHEN_MIE_BREAK_POWER, ZHEN_MIE_CRUSH_POWER, ZHEN_MIE_RESOLVE,
                     ZHEN_MIE_BREAK_RESISTANCE, ZHEN_MIE_CRUSH_RESISTANCE, ZHEN_MIE_CRIT_FORCE,
-                    // ====== 新增的震灭体系属性 ======
                     ZHEN_MIE_IMPACT_FORCE, ZHEN_MIE_IMPACT_RESISTANCE, ZHEN_MIE_STAGGER_RESISTANCE,
                     ZHEN_MIE_PENETRATION, ZHEN_MIE_STAGGER_FORCE)).toList();
 

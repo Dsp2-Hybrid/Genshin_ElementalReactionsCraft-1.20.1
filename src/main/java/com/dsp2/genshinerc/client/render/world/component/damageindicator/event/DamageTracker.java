@@ -67,9 +67,9 @@ public class DamageTracker {
             }
         }
 
-        double dynamicSpacing = Math.max(
-                0.22,
-                Math.min(cfg.particleMinSpacing, 0.72) / (1.0 + sameEntityCount * 0.16));
+        double densityScale = 1.0 + sameEntityCount * 0.08;
+        double dynamicSpacing = Math.max(0.42,
+                Math.min(1.25, Math.max(cfg.particleMinSpacing, 0.55) * densityScale));
 
         if (last != null) {
             double dx = basePos.x - last.x;
@@ -86,7 +86,7 @@ public class DamageTracker {
         }
 
         double goldenAngle = 2.399963229728653;
-        double radial = dynamicSpacing * Math.sqrt(sameEntityCount + 1.0);
+        double radial = dynamicSpacing * (0.7 + Math.sqrt(sameEntityCount + 1.0) * 0.72);
         double angle = sameEntityCount * goldenAngle;
         basePos.x += Math.cos(angle) * radial;
         basePos.z += Math.sin(angle) * radial;

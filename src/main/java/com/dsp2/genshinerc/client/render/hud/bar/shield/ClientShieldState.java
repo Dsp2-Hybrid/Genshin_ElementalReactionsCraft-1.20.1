@@ -129,7 +129,7 @@ public final class ClientShieldState {
                 0f,
                 1f);
 
-        double frequency = 0.7 + progress * 6.8;
+        double frequency = 0.65 + progress * 2.1;
         double wave = (
                 Math.sin(nowMs / 1000.0 * frequency * Math.PI * 2.0)
                         + 1.0) * 0.5;
@@ -137,8 +137,8 @@ public final class ClientShieldState {
         double shaped = wave * wave * (3.0 - 2.0 * wave);
 
         return (float) Mth.clamp(
-                0.04 + shaped * 0.96,
-                0.04,
+                0.25 + shaped * 0.75,
+                0.25,
                 1.0);
     }
 

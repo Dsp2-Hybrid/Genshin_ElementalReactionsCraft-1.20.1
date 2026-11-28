@@ -38,20 +38,18 @@ public final class WhiteOverlay {
         
         healing = newValue > oldValue;
         base = oldValue;
-        
         if (healing) {
             start = base;
-            end = newValue;
+            end = base;
         } else {
             start = newValue;
             end = base;
         }
-        
         initStart = start;
-        initEnd = end;
+        initEnd = newValue;
         animStart = now;
         active = true;
-        shrinking = true;
+        shrinking = false;
         alpha = 1f;
     }
 
@@ -70,6 +68,21 @@ public final class WhiteOverlay {
         if (!active) return;
 
         long elapsed = now - animStart;
+        if (!shrinking) {
+            float extendDurationMs = 260f;
+            float p = Math.min(1f, elapsed / extendDurationMs);
+            float eased = BarConfig.interpolate(p, cfg.whiteEasing);
+            if (healing) {
+                end = Mth.lerp(eased, base, initEnd);
+            } else {
+                start = Mth.lerp(eased, initEnd, base);
+            }
+            if (p >= 1f) {
+                shrinking = true;
+                animStart = now;
+            }
+            return;
+        }
         if (shrinking) {
             float durMs = 800f;
             if (elapsed >= (long) durMs) {

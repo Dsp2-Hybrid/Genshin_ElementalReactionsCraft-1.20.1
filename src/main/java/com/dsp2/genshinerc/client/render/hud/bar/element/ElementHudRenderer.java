@@ -83,17 +83,24 @@ public final class ElementHudRenderer {
         float fill = Mth.clamp(gauge / ElementGauge.MAX_GAUGE, 0f, 1f);
         if (fill > 0.001f) {
             if (middleAura) {
-                int segments = 16;
-                float width = barW * fill / segments;
-                float phase = (float) (nowTicks * 0.36);
+                float filledWidth = barW * fill;
+                float baseColorPhase = (float) (0.5 - 0.5 * Math.cos(nowTicks * 0.12));
+                int baseColor = middleAuraBaseColor(aura.type(), baseColorPhase);
+                HudDraw.rect(m, buffers, bx1, barBottom, bx1 + filledWidth, barBottom + barH, z,
+                        baseColor, alpha * 0.88f);
+                float shineWidth = Math.min(filledWidth * 0.34f, Math.max(barW * 0.12f, 0.001f));
+                float travel = (float) ((nowTicks * 0.035) % 1.0);
+                float shineCenter = -shineWidth + (filledWidth + shineWidth * 2f) * travel;
+                int segments = 12;
                 for (int i = 0; i < segments; i++) {
                     float t = (i + 0.5f) / segments;
-                    int animatedColor = middleAuraColor(aura.type(), t + phase);
-                    int finalColor = HudDraw.lerpRgb(animatedColor, 0xFFFFFF, white);
-                    float x0 = bx1 + width * i;
-                    float x1 = i == segments - 1 ? bx1 + barW * fill : x0 + width + 0.002f;
-                    HudDraw.rect(m, buffers, x0, barBottom, x1, barBottom + barH, z,
-                            finalColor, alpha * 0.88f);
+                    float x0 = Math.max(bx1, shineCenter - shineWidth + 2f * shineWidth * i / segments);
+                    float x1 = Math.min(bx1 + filledWidth, shineCenter - shineWidth + 2f * shineWidth * (i + 1) / segments);
+                    if (x1 <= x0) continue;
+                    float intensity = 1f - Math.abs(t * 2f - 1f);
+                    float shineAlpha = 0.24f + 0.58f * intensity;
+                    HudDraw.rect(m, buffers, x0, barBottom, x1, barBottom + barH, z + 0.001f,
+                            0xFFFFFF, alpha * shineAlpha);
                 }
             } else {
                 HudDraw.rect(m, buffers, bx1, barBottom, bx1 + barW * fill, barBottom + barH, z,
@@ -111,30 +118,23 @@ public final class ElementHudRenderer {
         }
     }
 
-    private static int middleAuraColor(ElementType type, float phase) {
-        float t = phase - (float) Math.floor(phase);
-        int[] colors;
-
+    private static int middleAuraBaseColor(ElementType type, float phase) {
+        int first;
+        int second;
         if (type == ElementType.FROZEN) {
-            colors = new int[]{0x82DFFF, 0xEAFBFF, 0x174A9C, 0xFFFFFF};
+            first = 0x82DFFF;
+            second = 0x347FCB;
         } else if (type == ElementType.QUICKEN) {
-            colors = new int[]{0xA9FF55, 0xFFFFFF, 0x3677C8, 0xFFFFFF};
+            first = 0x75C94A;
+            second = 0x8267D8;
         } else {
-            colors = new int[]{0xFF7438, 0xFFFFFF, 0x5BE34C, 0xFFFFFF};
+            first = 0x75C94A;
+            second = 0xEF6738;
         }
-
-        float scaled = t * colors.length;
-        int index = (int) scaled;
-        float local = scaled - index;
-        int first = colors[index % colors.length];
-        int second = colors[(index + 1) % colors.length];
-
-        int red = Mth.lerpInt(local, (first >> 16) & 255, (second >> 16) & 255);
-        int green = Mth.lerpInt(local, (first >> 8) & 255, (second >> 8) & 255);
-        int blue = Mth.lerpInt(local, first & 255, second & 255);
-
-        return (red << 16) | (green << 8) | blue;
+        float smooth = phase * phase * (3f - 2f * phase);
+        return HudDraw.lerpRgb(first, second, smooth);
     }
+
     private static int interpolateColor(int first, int second, float amount) {
         float t = Mth.clamp(amount, 0f, 1f);
         int red = Mth.lerpInt(t, (first >> 16) & 255, (second >> 16) & 255);

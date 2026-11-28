@@ -61,7 +61,7 @@ public final class ElementShieldSphereRenderer {
                     shield.amount() / Math.max(1f, shield.initial()),
                     0.18f,
                     1f);
-            float alpha = (0.17f + colorAlpha * 0.20f)
+            float alpha = (0.105f + colorAlpha * 0.13f)
                     * shield.warningAlpha(now);
             if (alpha < 0.015f) continue;
 
@@ -77,7 +77,7 @@ public final class ElementShieldSphereRenderer {
 
             float radius = Math.max(
                     0.45f,
-                    Math.max(living.getBbWidth() * 0.72f, living.getBbHeight() * 0.42f));
+                    Math.max(living.getBbWidth() * 0.88f, living.getBbHeight() * 0.48f));
 
             PoseStack pose = event.getPoseStack();
             pose.pushPose();
@@ -119,8 +119,15 @@ public final class ElementShieldSphereRenderer {
         float nx = (float) (Math.cos(phi) * Math.cos(theta));
         float ny = (float) Math.sin(phi);
         float nz = (float) (Math.cos(phi) * Math.sin(theta));
+        float rim = (float) Math.pow(1.0 - Math.max(0.0, Math.cos(phi)), 1.5);
+        float edgeBoost = 0.28f + rim * 0.55f;
+        float innerShade = 0.72f + (1f - rim) * 0.16f;
+        red = Mth.clamp(red * innerShade + edgeBoost * 0.16f, 0f, 1f);
+        green = Mth.clamp(green * innerShade + edgeBoost * 0.16f, 0f, 1f);
+        blue = Mth.clamp(blue * innerShade + edgeBoost * 0.16f, 0f, 1f);
+        alpha = Mth.clamp(alpha * (0.76f + rim * 0.85f), 0f, 0.42f);
 
-        consumer.vertex(matrix, nx * radius, ny * radius * 1.35f, nz * radius)
+        consumer.vertex(matrix, nx * radius, ny * radius, nz * radius)
                 .color(red, green, blue, alpha)
                 .uv((float) (theta / (Math.PI * 2.0)),
                         (float) ((phi + Math.PI / 2.0) / Math.PI))

@@ -5,6 +5,7 @@ import com.dsp2.genshinerc.client.render.world.component.damageindicator.event.D
 import com.mojang.blaze3d.vertex.Tesselator;
 import net.minecraft.client.*;
 import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.util.Mth;
 
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.dsp2.genshinerc.client.render.world.component.damageindicator.config.DamageIndicatorConfig;
@@ -67,6 +68,7 @@ public final class ScreenDamage {
         var gui = e.getGuiGraphics();
         gui.flush();
         var buffers = MultiBufferSource.immediate(Tesselator.getInstance().getBuilder());
+        java.util.ArrayList<float[]> occupied = new java.util.ArrayList<>();
         for (TextParticle p : POPUPS) {
             Vec3 delta = p.position(f.partial()).subtract(f.eye());
             Vector4f clip = f.matrix().transform(new Vector4f((float) delta.x, (float) delta.y, (float) delta.z, 1f));
@@ -74,6 +76,36 @@ public final class ScreenDamage {
                     || java.lang.Math.abs(clip.x) > clip.w || java.lang.Math.abs(clip.y) > clip.w) continue;
             float x = (0.5f + 0.5f * clip.x / clip.w) * gui.guiWidth();
             float y = (0.5f - 0.5f * clip.y / clip.w) * gui.guiHeight();
+            float originalX = x;
+            float originalY = y;
+            boolean placed = false;
+            for (int attempt = 0; attempt < 18; attempt++) {
+                boolean overlap = false;
+                for (float[] point : occupied) {
+                    float dx = x - point[0];
+                    float dy = y - point[1];
+                    if (dx * dx / (34f * 34f) + dy * dy / (15f * 15f) < 1f) {
+                        overlap = true;
+                        break;
+                    }
+                }
+                if (!overlap) {
+                    placed = true;
+                    break;
+                }
+                int ring = attempt / 6 + 1;
+                int slot = attempt % 6;
+                double angle = slot * Math.PI / 3.0 + (ring % 2) * Math.PI / 6.0;
+                x = originalX + (float) (Math.cos(angle) * 22f * ring);
+                y = originalY + (float) (Math.sin(angle) * 14f * ring);
+                x = Mth.clamp(x, 8f, gui.guiWidth() - 8f);
+                y = Mth.clamp(y, 8f, gui.guiHeight() - 8f);
+            }
+            if (!placed) {
+                x = Mth.clamp(originalX, 8f, gui.guiWidth() - 8f);
+                y = Mth.clamp(originalY + occupied.size() * 13f, 8f, gui.guiHeight() - 8f);
+            }
+            occupied.add(new float[]{x, y});
             p.renderScreen(gui.pose(), buffers, f.partial(), x, y);
         }
         buffers.endBatch();

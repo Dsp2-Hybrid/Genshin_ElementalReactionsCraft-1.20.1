@@ -1,4 +1,4 @@
-﻿package com.dsp2.genshinerc.common.core.combat.zhenmie;
+package com.dsp2.genshinerc.common.core.combat.zhenmie;
 
 import com.dsp2.genshinerc.common.registry.ModAttributes;
 import net.minecraft.world.entity.LivingEntity;

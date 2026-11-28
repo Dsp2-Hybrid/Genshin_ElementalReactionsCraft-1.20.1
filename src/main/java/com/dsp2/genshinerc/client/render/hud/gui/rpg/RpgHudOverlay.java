@@ -333,6 +333,8 @@ public final class RpgHudOverlay {
         HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), argb(a, bgColor));
 
         if (ss != null) {
+            float shieldWarning = ss.warningAlpha(now);
+            a *= shieldWarning;
             if (l1 > 0.001f) {
                 HudGeom.rect(g, absBox.x(), absBox.y(), absBox.x() + absBox.w() * l1, absBox.y2(), argb(a, ss.color(cfg, hpMax, 0)));
             }

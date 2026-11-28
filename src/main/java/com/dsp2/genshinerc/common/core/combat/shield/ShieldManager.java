@@ -142,6 +142,11 @@ public final class ShieldManager {
                             && shield.ticksLeft() <= 80
                             && shield.ticksLeft() % 5 == 0);
             if (expired || warningSync) DIRTY.add(e);
+            if (!e.level().isClientSide() && hasActive(e) && e.hurtTime > 0) {
+                net.minecraft.world.phys.Vec3 vel = e.getDeltaMovement();
+                e.setDeltaMovement(0.0, vel.y, 0.0);
+                e.hurtMarked = true;
+            }
         }
         for (LivingEntity e : DIRTY) {
             if (e.isRemoved()) continue;
