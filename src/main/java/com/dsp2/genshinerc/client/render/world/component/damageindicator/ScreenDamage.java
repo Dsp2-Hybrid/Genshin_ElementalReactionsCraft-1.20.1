@@ -5,7 +5,6 @@ import com.dsp2.genshinerc.client.render.world.component.damageindicator.event.D
 import com.mojang.blaze3d.vertex.Tesselator;
 import net.minecraft.Util;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.util.Mth;
@@ -24,17 +23,35 @@ import java.util.List;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class ScreenDamage {
-    private static final int LIMIT = 128;
+    private static final int LIMIT = 192;
+    private static final int REACTION_RESERVE = 16;
     private static final int CROWDED_COUNT = 7;
     private static final long BURST_MS = 600L;
+    private static final long BIRTH_RESERVATION_MS = 450L;
 
     private record Frame(Matrix4f matrix, Vec3 eye, float partial) {}
-    private record Point(float x, float y) {}
-    private record Bounds(float x, float y, float halfWidth, float halfHeight) {
-        float overlap(Bounds b) {
-            float w = Math.min(x + halfWidth, b.x + b.halfWidth) - Math.max(x - halfWidth, b.x - b.halfWidth);
-            float h = Math.min(y + halfHeight, b.y + b.halfHeight) - Math.max(y - halfHeight, b.y - b.halfHeight);
-            return w <= 0f || h <= 0f ? 0f : w * h;
+
+    private record Point(float x, float y) {
+        boolean onScreen(int width, int height) {
+            return x >= 0f && x <= width && y >= 0f && y <= height;
+        }
+    }
+
+    private record Bounds(float x, float y, float hw, float hh) {
+        float overlap(Bounds other) {
+            if (other == null) return 0f;
+            float w = Math.min(x + hw, other.x + other.hw) - Math.max(x - hw, other.x - other.hw);
+            float h = Math.min(y + hh, other.y + other.hh) - Math.max(y - hh, other.y - other.hh);
+            return w > 0f && h > 0f ? w * h : 0f;
+        }
+
+        boolean near(Bounds other) {
+            return other != null && Math.abs(x - other.x) <= Math.max(94f, hw + other.hw + 38f)
+                    && Math.abs(y - other.y) <= Math.max(64f, hh + other.hh + 32f);
+        }
+
+        boolean visible(int width, int height) {
+            return x + hw >= 0f && x - hw <= width && y + hh >= 0f && y - hh <= height;
         }
     }
 
@@ -43,15 +60,46 @@ public final class ScreenDamage {
         final boolean reaction;
         final long born;
         final Vec3 origin;
-        Bounds bounds;
+        boolean assigned;
+        float dx;
+        float dy;
+        float hw;
+        float hh;
 
         Popup(TextParticle particle, boolean reaction) {
             this.particle = particle;
             this.reaction = reaction;
-            this.born = Util.getMillis();
-            this.origin = particle.position(1f);
+            born = Util.getMillis();
+            origin = particle.position(1f);
         }
     }
+
+    private static final class Projected {
+        final Popup popup;
+        final Point current;
+        final Point birth;
+        Bounds live;
+        Bounds reserved;
+        boolean raised;
+
+        Projected(Popup popup, Point current, Point birth) {
+            this.popup = popup;
+            this.current = current;
+            this.birth = birth;
+            if (popup.assigned) updateBounds();
+        }
+
+        void updateBounds() {
+            live = bounds(current, popup.dx, popup.dy);
+            reserved = bounds(birth, popup.dx, popup.dy);
+        }
+
+        Bounds bounds(Point point, float dx, float dy) {
+            return point == null ? null : new Bounds(point.x() + dx, point.y() + dy, popup.hw, popup.hh);
+        }
+    }
+
+    private record Offset(float x, float y) {}
 
     private static final List<Popup> POPUPS = new ArrayList<>();
     private static ClientLevel level;
@@ -80,12 +128,7 @@ public final class ScreenDamage {
 
     public static void add(TextParticle particle, boolean reaction) {
         if (!enabled() || level == null) return;
-        if (POPUPS.size() >= LIMIT) {
-            int discard = 0;
-            while (discard < POPUPS.size() && POPUPS.get(discard).reaction) discard++;
-            if (discard == POPUPS.size() && !reaction) return;
-            POPUPS.remove(discard == POPUPS.size() ? 0 : discard);
-        }
+        if (POPUPS.size() >= (reaction ? LIMIT : LIMIT - REACTION_RESERVE)) return;
         POPUPS.add(new Popup(particle, reaction));
     }
 
@@ -115,122 +158,194 @@ public final class ScreenDamage {
         int width = gui.guiWidth();
         int height = gui.guiHeight();
         long now = Util.getMillis();
-        List<Popup> placed = new ArrayList<>(POPUPS.size());
+        List<Projected> projected = new ArrayList<>(POPUPS.size());
+        List<Projected> occupied = new ArrayList<>(POPUPS.size());
         for (Popup popup : POPUPS) {
-            if (popup.bounds != null) placed.add(popup);
+            Point current = project(captured, popup.particle.position(captured.partial()), width, height);
+            Point birth = now - popup.born <= BIRTH_RESERVATION_MS
+                    ? project(captured, popup.origin, width, height) : null;
+            Projected item = new Projected(popup, current, birth);
+            projected.add(item);
+            if (popup.assigned && (item.live != null || item.reserved != null)) occupied.add(item);
         }
-        for (int pass = 0; pass < 2; pass++) {
-            boolean reaction = pass == 0;
-            for (Popup popup : POPUPS) {
-                if (popup.reaction != reaction || popup.bounds != null) continue;
-                Point home = project(captured, popup.origin, width, height);
-                if (home == null) continue;
-                popup.bounds = place(popup, home, mc.font, width, height, now, placed);
-                if (popup.bounds != null) placed.add(popup);
-            }
-        }
-        if (placed.isEmpty()) return;
 
+        List<Projected> visible = new ArrayList<>(projected.size());
+        for (Projected item : projected) {
+            Popup popup = item.popup;
+            if (!popup.assigned && item.current != null && item.current.onScreen(width, height)) {
+                float[] footprint = popup.particle.screenFootprint(mc.font);
+                if (Float.isFinite(footprint[0]) && Float.isFinite(footprint[1])) {
+                    popup.hw = footprint[0];
+                    popup.hh = footprint[1];
+                    Offset offset = findOffset(item, occupied, width, height, now);
+                    popup.dx = offset.x();
+                    popup.dy = offset.y();
+                    popup.assigned = true;
+                    item.updateBounds();
+                    occupied.add(item);
+                }
+            }
+            if (item.live != null && item.live.visible(width, height)) visible.add(item);
+        }
+        if (visible.isEmpty()) return;
+
+        boolean hasRaised = markCrowdedReactions(visible, now);
         gui.flush();
         var buffers = MultiBufferSource.immediate(Tesselator.getInstance().getBuilder());
-        for (int pass = 0; pass < 2; pass++) {
-            boolean reaction = pass == 1;
-            for (Popup popup : POPUPS) {
-                if (popup.bounds == null || popup.reaction != reaction) continue;
-                popup.particle.renderScreen(gui.pose(), buffers, captured.partial(), popup.bounds.x(), popup.bounds.y());
+        for (Projected item : visible) {
+            if (!item.raised) {
+                item.popup.particle.renderScreen(gui.pose(), buffers, captured.partial(), item.live.x(), item.live.y());
+            }
+        }
+        buffers.endBatch();
+        if (hasRaised) {
+            for (Projected item : visible) {
+                if (item.raised) {
+                    item.popup.particle.renderScreen(gui.pose(), buffers, captured.partial(), item.live.x(), item.live.y());
+                }
             }
             buffers.endBatch();
         }
     }
 
-    private static Point project(Frame frame, Vec3 origin, int width, int height) {
-        Vec3 delta = origin.subtract(frame.eye());
+    private static Point project(Frame frame, Vec3 position, int width, int height) {
+        Vec3 delta = position.subtract(frame.eye());
         Vector4f clip = frame.matrix().transform(new Vector4f((float) delta.x, (float) delta.y, (float) delta.z, 1f));
-        if (!(clip.w > 0.001f) || Math.abs(clip.z) > clip.w
-                || Math.abs(clip.x) > clip.w || Math.abs(clip.y) > clip.w) return null;
+        if (!(clip.w > 0.001f) || Math.abs(clip.z) > clip.w) return null;
         float x = (0.5f + 0.5f * clip.x / clip.w) * width;
         float y = (0.5f - 0.5f * clip.y / clip.w) * height;
         return Float.isFinite(x) && Float.isFinite(y) ? new Point(x, y) : null;
     }
 
-    private static Bounds place(Popup popup, Point home, Font font, int width, int height, long now, List<Popup> placed) {
-        float[] footprint = popup.particle.screenFootprint(font);
-        float hw = footprint[0];
-        float hh = footprint[1];
-        if (!Float.isFinite(hw) || !Float.isFinite(hh)) return null;
-        float xMin = Math.min(hw + 2f, width * 0.5f);
-        float yMin = Math.min(hh + 2f, height * 0.5f);
-        float xMax = width - xMin;
-        float yMax = height - yMin;
-        float x = Mth.clamp(home.x(), xMin, xMax);
-        float y = Mth.clamp(home.y() + (popup.reaction ? -hh * 0.55f : 0f), yMin, yMax);
-        float stepX = Math.max(12f, Math.min(25f, hw * 0.55f));
-        float stepY = Math.max(8f, Math.min(19f, hh * 0.86f));
-        Bounds best = null;
-        float bestScore = Float.POSITIVE_INFINITY;
+    private static Offset findOffset(Projected item, List<Projected> occupied, int width, int height, long now) {
+        Bounds live = item.bounds(item.current, 0f, 0f);
+        Bounds birth = item.bounds(item.birth, 0f, 0f);
+        float padX = Math.min(live.hw() + 1f, width * 0.5f);
+        float padY = Math.min(live.hh() + 1f, height * 0.5f);
+        Search search = new Search(item, occupied, padX - live.x(), width - padX - live.x(),
+                padY - live.y(), height - padY - live.y());
+        search.tryAt(0f, 0f);
+        if (search.free != null) return search.free;
+
         int nearby = 0;
-        for (Popup other : placed) {
-            Bounds b = other.bounds;
-            if (now - other.born <= BURST_MS && Math.abs(b.x() - x) <= 95f + hw
-                    && Math.abs(b.y() - y) <= 62f + hh) nearby++;
+        for (Projected other : occupied) {
+            if (now - other.popup.born <= BURST_MS
+                    && (live.near(other.live) || (birth != null && birth.near(other.reserved)))) nearby++;
+        }
+        boolean crowded = nearby >= CROWDED_COUNT;
+        float centerX = Mth.clamp(0f, search.minX, search.maxX);
+        float centerY = Mth.clamp(0f, search.minY, search.maxY);
+        float stepX = Mth.clamp(live.hw() * 0.45f, 6f, 12f);
+        float stepY = Mth.clamp(live.hh() * 0.65f, 4f, 8f);
+
+        for (int ring = 1; ring <= (crowded ? 3 : 6); ring++) {
+            for (int slot = 0; slot < 16; slot++) {
+                double angle = slot * Math.PI / 8.0;
+                search.tryAt(centerX + (float) Math.sin(angle) * ring * stepX,
+                        centerY - (float) Math.cos(angle) * ring * stepY);
+            }
+            if (search.free != null) return search.free;
         }
 
-        for (int ring = 0; ring <= 7; ring++) {
-            int slots = ring == 0 ? 1 : 12;
-            Bounds free = null;
-            float freeDistance = Float.POSITIVE_INFINITY;
-            for (int slot = 0; slot < slots; slot++) {
-                double angle = slot * Math.PI * 2.0 / slots;
-                float tx = Mth.clamp(x + (float) Math.sin(angle) * ring * stepX, xMin, xMax);
-                float ty = Mth.clamp(y - (float) Math.cos(angle) * ring * stepY, yMin, yMax);
-                Bounds b = new Bounds(tx, ty, hw, hh);
-                float score = collision(b, placed, popup.reaction);
-                float dx = (tx - x) * 1.12f;
-                float dy = ty - y;
-                float distance = dx * dx + dy * dy;
-                if (score == 0f && distance < freeDistance) {
-                    free = b;
-                    freeDistance = distance;
-                }
-                if (score > 0f && score + distance * 0.06f < bestScore) {
-                    bestScore = score + distance * 0.06f;
-                    best = b;
-                }
+        if (!crowded && occupied.size() <= 16) {
+            List<Float> xs = new ArrayList<>();
+            List<Float> ys = new ArrayList<>();
+            xs.add(centerX);
+            xs.add(search.minX);
+            xs.add(search.maxX);
+            ys.add(centerY);
+            ys.add(search.minY);
+            ys.add(search.maxY);
+            for (Projected other : occupied) {
+                addEdges(xs, ys, live, other.live);
+                addEdges(xs, ys, birth, other.reserved);
             }
-            if (free != null) return free;
-        }
-
-        int stride = Math.max(5, Math.round(Math.max(width, height) / 125f));
-        Bounds free = null;
-        float freeDistance = Float.POSITIVE_INFINITY;
-        for (float sy = yMin; ; sy = Math.min(yMax, sy + stride)) {
-            for (float sx = xMin; ; sx = Math.min(xMax, sx + stride)) {
-                float dx = (sx - x) * 1.12f;
-                float dy = sy - y;
-                float distance = dx * dx + dy * dy;
-                if (distance < freeDistance) {
-                    Bounds b = new Bounds(sx, sy, hw, hh);
-                    if (collision(b, placed, popup.reaction) == 0f) {
-                        free = b;
-                        freeDistance = distance;
-                    }
-                }
-                if (sx >= xMax) break;
+            for (float y : ys) {
+                for (float x : xs) search.tryAt(x, y);
             }
-            if (sy >= yMax) break;
         }
-        if (free != null && (nearby < CROWDED_COUNT || freeDistance < 180f * 180f || best == null)) return free;
-        return nearby >= CROWDED_COUNT ? best : null;
+        return search.free != null ? search.free : search.best;
     }
 
-    private static float collision(Bounds candidate, List<Popup> placed, boolean reaction) {
-        float score = 0f;
-        for (Popup popup : placed) {
-            float overlap = candidate.overlap(popup.bounds);
-            if (overlap <= 0f) continue;
-            if (reaction && popup.reaction) return Float.POSITIVE_INFINITY;
-            score += overlap * (popup.reaction ? 6f : 1f);
+    private static void addEdges(List<Float> xs, List<Float> ys, Bounds from, Bounds other) {
+        if (from == null || other == null) return;
+        float dx = other.x() - from.x();
+        float dy = other.y() - from.y();
+        float hw = from.hw() + other.hw() + 0.05f;
+        float hh = from.hh() + other.hh() + 0.05f;
+        xs.add(dx - hw);
+        xs.add(dx + hw);
+        ys.add(dy - hh);
+        ys.add(dy + hh);
+    }
+
+    private static final class Search {
+        final Projected item;
+        final List<Projected> occupied;
+        final float minX;
+        final float maxX;
+        final float minY;
+        final float maxY;
+        Offset free;
+        Offset best;
+        double freeDistance = Double.POSITIVE_INFINITY;
+        double bestScore = Double.POSITIVE_INFINITY;
+
+        Search(Projected item, List<Projected> occupied, float minX, float maxX, float minY, float maxY) {
+            this.item = item;
+            this.occupied = occupied;
+            this.minX = minX;
+            this.maxX = maxX;
+            this.minY = minY;
+            this.maxY = maxY;
+            best = new Offset(Mth.clamp(0f, minX, maxX), Mth.clamp(0f, minY, maxY));
         }
-        return score;
+
+        void tryAt(float dx, float dy) {
+            dx = Mth.clamp(dx, minX, maxX);
+            dy = Mth.clamp(dy, minY, maxY);
+            double distance = (double) dx * dx * 1.15 + (double) dy * dy;
+            if (distance >= freeDistance) return;
+
+            Bounds live = item.bounds(item.current, dx, dy);
+            Bounds birth = item.bounds(item.birth, dx, dy);
+            double cost = 0.0;
+            for (Projected other : occupied) {
+                float currentOverlap = live.overlap(other.live);
+                float birthOverlap = birth == null ? 0f : birth.overlap(other.reserved);
+                cost += (currentOverlap + birthOverlap * 0.65) * (other.popup.reaction ? 2.5 : 1.0);
+            }
+
+            if (cost == 0.0) {
+                free = new Offset(dx, dy);
+                freeDistance = distance;
+            } else {
+                double score = cost + distance * 0.035;
+                if (score < bestScore) {
+                    best = new Offset(dx, dy);
+                    bestScore = score;
+                }
+            }
+        }
+    }
+
+    private static boolean markCrowdedReactions(List<Projected> visible, long now) {
+        if (visible.size() <= CROWDED_COUNT) return false;
+        boolean raised = false;
+        for (Projected item : visible) {
+            if (!item.popup.reaction) continue;
+            int nearby = 0;
+            boolean intersectsNumber = false;
+            for (Projected other : visible) {
+                if (other == item || !item.live.near(other.live)) continue;
+                if (now - other.popup.born <= BURST_MS) nearby++;
+                if (!other.popup.reaction && item.live.overlap(other.live) > 0f) intersectsNumber = true;
+            }
+            if (nearby >= CROWDED_COUNT && intersectsNumber) {
+                item.raised = true;
+                raised = true;
+            }
+        }
+        return raised;
     }
 }

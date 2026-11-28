@@ -67,6 +67,7 @@ public final class RpgHudOverlay {
     private static final int ABS_RGB = 0xFFB040;
     private static final float DEATH_SHAKE_BOOST = 1.6f, CLASH_ALPHA = 0.85f, CRUSH_FLICKER_HZ = 10f, HP_COLOR_SPEED = 10f;
     private static final float LOW_HP_BLINK = 0.15f, CLASH_MARKER_WIDTH = 0.6f;
+    private static final float SHIELD_LOW_FLASH_MIX = 0.6f;
     private static final long CRUSH_HUE_MS = 600L, KNOCKDOWN_SWAP_MS = 90L;
 
     private static final float SWEEP_WIDTH = 0.18f, SWEEP_ALPHA = 0.45f;
@@ -287,7 +288,7 @@ public final class RpgHudOverlay {
         if (sa > 0.01f) st.seg(g, st.i.white(), b, 0f, Math.max(main, extra), argb(a * sa, WHITE));
     }
 
-    private static void drawShield(GuiGraphics g, BarConfig cfg, long now, float a, boolean preview) {
+        private static void drawShield(GuiGraphics g, BarConfig cfg, long now, float a, boolean preview) {
         LocalPlayer player = Minecraft.getInstance().player;
         if (player == null) return;
         ClientShieldState state = ClientCombatBars.shield(player.getId());
@@ -303,12 +304,20 @@ public final class RpgHudOverlay {
         float hp = player.getMaxHealth();
         if (hp <= 0f) return;
         var frame = state.frame(now, hp, cfg);
-        final float opacity = a * state.warningAlpha(now);
-        if (opacity <= 0.004f) return;
+        if (a <= 0.004f) return;
+
+        final float opacity = a;
+        final float textAlpha = a;
+
+        float warn = state.warningAlpha(now);
+        float lowFlash = 1f - warn;
 
         int[] colors = {state.color(cfg, hp, 0), state.color(cfg, hp, 1), state.color(cfg, hp, 2)};
         int background = state.kind() == ShieldKind.ELEMENTAL ? HudDraw.scaleRgb(colors[0], 0.3f) : 0x404040;
-        frame.paint(background, colors, state.hitFlash(now) * 0.65f,
+
+        float flash = Mth.clamp(
+                state.hitFlash(now) * 0.65f + lowFlash * SHIELD_LOW_FLASH_MIX, 0f, 1f);
+        frame.paint(background, colors, flash,
                 (lo, hi, rgb) -> HudGeom.rect(g, box.x() + box.w() * lo, box.y(),
                         box.x() + box.w() * hi, box.y2(), argb(opacity, rgb)));
 
@@ -316,7 +325,7 @@ public final class RpgHudOverlay {
         String label = formatNum(shown);
         int rgb = HudDraw.lerpRgb(frame.solid() > 1.01f ? colors[0] : colors[1], WHITE, 0.4f);
         text(g, Component.literal(label), box.cx(), box.cy(), 0.6f * N_SHIELD.scale(now),
-                rgb, opacity * N_SHIELD.alpha(), true);
+                rgb, textAlpha * N_SHIELD.alpha(), true);
     }
 
 

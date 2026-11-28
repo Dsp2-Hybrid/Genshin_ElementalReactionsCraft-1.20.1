@@ -14,6 +14,9 @@ import java.util.List;
 
 public final class ClientShieldState {
     private static final long PERMANENT = Long.MAX_VALUE;
+    private static final long WARNING_MS = 4000L;
+    private static final double START_HZ = 0.80;
+    private static final double END_HZ = 3.30;
     private static final long HIT_RISE_MS = 42L;
     private static final long HIT_FALL_MS = 420L;
     private static final long BREAK_MS = 260L;
@@ -28,9 +31,9 @@ public final class ClientShieldState {
     private float amount;
     private float shellBreakRatio;
     private long warningEnd = PERMANENT;
-    private long warningWindow = 4000L;
     private long lastSync = -1L;
     private int lastTicks = -1;
+    private int lastDuration;
     private long flashAt = -1L;
     private long breakAt = -1L;
     private float flashFrom;
@@ -61,6 +64,7 @@ public final class ClientShieldState {
             amount = 0f;
             warningEnd = PERMANENT;
             lastTicks = -1;
+            lastDuration = 0;
             lastSync = -1L;
             if (expired && !msg.hit()) motion.snap(0f, now);
             else motion.set(0f, now);
@@ -76,14 +80,14 @@ public final class ClientShieldState {
 
     private void updateDeadline(SyncShieldPacket.Entry top, long now, boolean different) {
         int ticks = top.ticksLeft();
+        int duration = top.durationTicks();
         if (ticks < 0) {
             warningEnd = PERMANENT;
         } else {
             long nextEnd = now + ticks * 50L;
-            long nextWindow = top.durationTicks() > 0 ? Math.max(50L, top.durationTicks() * 50L / 4L) : 4000L;
-            boolean refreshed = lastTicks >= 0 && (ticks > lastTicks ||
-                    (ticks == lastTicks && now - lastSync >= 100L && nextEnd - warningEnd > 120L));
-            if (different || warningEnd == PERMANENT || refreshed || nextWindow != warningWindow) {
+            boolean refreshed = lastTicks >= 0 && (ticks > lastTicks
+                    || (ticks == lastTicks && now - lastSync >= 100L && nextEnd - warningEnd > 120L));
+            if (different || warningEnd == PERMANENT || refreshed || duration != lastDuration) {
                 warningEnd = nextEnd;
             } else {
                 long error = nextEnd - warningEnd;
@@ -92,9 +96,9 @@ public final class ClientShieldState {
                     warningEnd += error < 0L ? -correction : correction;
                 }
             }
-            warningWindow = nextWindow;
         }
         lastTicks = ticks;
+        lastDuration = duration;
         lastSync = now;
     }
 
@@ -133,21 +137,21 @@ public final class ClientShieldState {
 
     public float warningProgress(long now) {
         if (warningEnd == PERMANENT) return 0f;
-        return Mth.clamp(1f - (warningEnd - now) / (float) warningWindow, 0f, 1f);
+        return Mth.clamp((WARNING_MS - (warningEnd - now)) / (float) WARNING_MS, 0f, 1f);
     }
 
     public float warningAlpha(long now) {
         if (warningEnd == PERMANENT) return 1f;
         long remaining = warningEnd - now;
+        if (remaining >= WARNING_MS) return 1f;
         if (remaining <= 0L) return 0f;
-        if (remaining >= warningWindow) return 1f;
 
-        double progress = 1.0 - remaining / (double) warningWindow;
-        double elapsed = (warningWindow - remaining) / 1000.0;
-        double cycles = elapsed * (0.18 + 0.5 * (0.54 - 0.18) * progress);
+        double elapsed = (WARNING_MS - remaining) / 1000.0;
+        double progress = (WARNING_MS - remaining) / (double) WARNING_MS;
+        double cycles = elapsed * (START_HZ + (END_HZ - START_HZ) * progress * 0.5);
         float wave = (float) (0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0));
         float envelope = 1f - 0.75f * smooth((float) progress);
-        float tail = smooth(Mth.clamp(remaining / (float) Math.min(180L, warningWindow), 0f, 1f));
+        float tail = smooth(Mth.clamp(remaining / 180f, 0f, 1f));
         return envelope * wave * tail;
     }
 
