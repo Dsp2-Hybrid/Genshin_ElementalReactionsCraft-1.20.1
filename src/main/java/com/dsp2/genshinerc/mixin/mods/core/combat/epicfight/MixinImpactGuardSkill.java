@@ -11,8 +11,9 @@ import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
 
 @Mixin(value = ImpactGuardSkill.class, remap = false)
 public abstract class MixinImpactGuardSkill {
-    @Inject(method = "dealEvent", at = @At("HEAD"))
-    private void genshinerc$onGuard(PlayerPatch<?> playerpatch, TakeDamageEvent.Attack event, boolean advanced, CallbackInfo ci) {
-        ZhenMieCombatEvents.onGuard(playerpatch.getOriginal(), event);
+    @Inject(method = "dealEvent", at = @At("RETURN"))
+    private void genshinerc$onGuard(PlayerPatch<?> patch, TakeDamageEvent.Attack event, boolean advanced,
+                                    CallbackInfo ci) {
+        ZhenMieCombatEvents.onGuard(patch.getOriginal(), event);
     }
 }

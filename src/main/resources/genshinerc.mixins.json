@@ -17,9 +17,11 @@
         "mods.core.combat.epicfight.MixinAttackAnimationImbue",
         "mods.core.combat.epicfight.MixinGuardSkill",
         "mods.core.combat.epicfight.MixinImpactGuardSkill",
+        "mods.core.combat.epicfight.MixinParryingSkill",
         "mods.core.combat.epicfight.MixinBattleModeGui",
         "mods.core.combat.epicfight.MixinEfKnockdownDamage",
-        "mods.core.combat.epicfight.MixinEfShieldStun"
+        "mods.core.combat.epicfight.MixinEfShieldStun",
+        "mods.core.combat.epicfight.MixinServerAnimatorControl"
     ],
     "client": [
         "client.render.MixinVanillaEntityOverlayRender",

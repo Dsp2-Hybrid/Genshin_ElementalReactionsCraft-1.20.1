@@ -1,57 +1,210 @@
 package com.dsp2.genshinerc.common.core.combat.epicfight;
 
+import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttackAPI;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttributeAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
-import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieRules;
+import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import com.dsp2.genshinerc.common.core.reaction.Reaction;
+import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import com.dsp2.genshinerc.common.core.reaction.ReactionVFX;
-
-import java.util.Collections;
-import java.util.Set;
-import java.util.WeakHashMap;
+import net.minecraft.util.Mth;
+import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import yesman.epicfight.api.forgeevent.EntityStunEvent;
+import yesman.epicfight.world.damagesource.EpicFightDamageSource;
+import yesman.epicfight.world.damagesource.EpicFightDamageTypeTags;
+import yesman.epicfight.world.damagesource.StunType;
 import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
+
+import java.util.ArrayDeque;
+import java.util.Collections;
+import java.util.Map;
+import java.util.Set;
+import java.util.WeakHashMap;
 
 @Mod.EventBusSubscriber(modid = "genshinerc")
 public final class ZhenMieCombatEvents {
+    private record GuardRoll(long tick, boolean allowed) {}
+    private record GuardScope(LivingEntity defender, DamageSource source) {}
+
+    private static final Map<DamageSource, Map<LivingEntity, GuardRoll>> GUARD_ROLLS = new WeakHashMap<>();
+    private static final Map<DamageSource, Map<LivingEntity, Long>> SHIELD_BLOCKS = new WeakHashMap<>();
     private static final Set<TakeDamageEvent.Attack> BROKEN_GUARDS =
             Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Set<TakeDamageEvent.Attack> SETTLED_GUARDS =
+            Collections.newSetFromMap(new WeakHashMap<>());
+    private static final ThreadLocal<ArrayDeque<GuardScope>> GUARD_SCOPES = new ThreadLocal<>();
 
-    public static void markGuardBreak(TakeDamageEvent.Attack event) {
-        BROKEN_GUARDS.add(event);
-    }
     private ZhenMieCombatEvents() {}
+
+    private static LivingEntity attacker(DamageSource source) {
+        return source.getEntity() instanceof LivingEntity entity ? entity : null;
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onAttack(LivingAttackEvent event) {
+        LivingEntity victim = event.getEntity();
+        if (victim.level().isClientSide()) return;
+        DamageSource source = event.getSource();
+        if (source.getEntity() instanceof LivingEntity attacker && attacker != victim
+                && source.getDirectEntity() == attacker && ZhenMieManager.staggered(attacker)
+                && ReactionDamage.reactionOf(source) == null) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onNativeStun(EntityStunEvent event) {
+        var victim = event.getStunnedEntityPatch().getOriginal();
+        if (!(victim instanceof LivingEntity living) || living.level().isClientSide()) return;
+        DamageSource source = event.getDamageSource();
+        if (ZhenMieManager.staggered(living)
+                || (ShieldManager.protectsFromImpact(living) && event.getStunType() != StunType.KNOCKDOWN)
+                || (source != null && ZhenMieAttackAPI.registered(source) != null)) {
+            event.setCanceled(true);
+        }
+    }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onDamage(LivingDamageEvent event) {
         LivingEntity victim = event.getEntity();
-        if (victim.level().isClientSide() || !(event.getAmount() > 0f)) return;
+        float damage = event.getAmount();
+        if (victim.level().isClientSide() || !Float.isFinite(damage) || damage <= 0f) return;
 
-        event.setAmount(event.getAmount() * ZhenMieManager.incomingMultiplier(victim));
-        var source = event.getSource();
+        DamageSource source = event.getSource();
+        LivingEntity attacker = attacker(source);
+        float amount = (float) Math.min(Float.MAX_VALUE,
+                (double) damage * ZhenMieManager.incomingMultiplier(victim, attacker));
+        event.setAmount(amount);
+
         Reaction reaction = ReactionDamage.reactionOf(source);
         if (reaction != null && reaction != Reaction.SUPERCONDUCT) return;
         if (source.getEntity() == null && reaction == null) return;
+        if (attacker == victim || amount >= victim.getHealth() || inGuardScope(victim, source)
+                || consumeShieldBlock(victim, source)) return;
 
-        LivingEntity attacker = source.getEntity() instanceof LivingEntity living ? living : null;
-        ZhenMieManager.applyDefense(victim, attacker, EfCombatBridge.classify(source),
-                DefenseOutcome.HIT, event.getAmount());
-        if (attacker != null) ZhenMieManager.markCombat(attacker);
+        var profile = ZhenMieAttackAPI.resolve(source);
+        boolean rollStagger = reaction == null && !source.is(EpicFightDamageTypeTags.NO_STUN)
+                && (!(source instanceof EpicFightDamageSource epicSource) || epicSource.getStunType() == StunType.NONE
+                    || ZhenMieAttackAPI.registered(source) != null);
+        ZhenMieManager.applyDefense(victim, attacker, profile, DefenseOutcome.HIT, damage, rollStagger);
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onShieldAttempt(ShieldBlockEvent event) {
+        LivingEntity defender = event.getEntity();
+        if (!defender.level().isClientSide() && !allowsGuard(defender, event.getDamageSource())) {
+            event.setCanceled(true);
+        }
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void onShieldBlock(ShieldBlockEvent event) {
+        LivingEntity defender = event.getEntity();
+        DamageSource source = event.getDamageSource();
+        if (defender.level().isClientSide() || event.getBlockedDamage() <= 0f || source.getEntity() == null
+                || ReactionDamage.reactionOf(source) != null || inGuardScope(defender, source)) return;
+        SHIELD_BLOCKS.computeIfAbsent(source, key -> new WeakHashMap<>())
+                .put(defender, defender.level().getGameTime());
+        LivingEntity attacker = attacker(source);
+        ZhenMieManager.applyDefense(defender, attacker, ZhenMieAttackAPI.resolve(source),
+                DefenseOutcome.BLOCK, event.getBlockedDamage(), false);
+    }
+
+    public static boolean allowsGuard(LivingEntity defender, DamageSource source) {
+        if (FrozenControl.locked(defender)) return false;
+        if (defender.level().isClientSide()) return true;
+        if (source.is(EpicFightDamageTypeTags.UNBLOCKALBE)) return false;
+
+        var registered = ZhenMieAttackAPI.registered(source);
+        if (registered == null) return true;
+        if (!registered.blockable() || registered.blockChance() <= 0f) return false;
+        if (registered.blockChance() >= 1f) return true;
+
+        long now = defender.level().getGameTime();
+        var targets = GUARD_ROLLS.computeIfAbsent(source, key -> new WeakHashMap<>());
+        GuardRoll saved = targets.get(defender);
+        if (saved != null && saved.tick() == now) return saved.allowed();
+
+        double resolve = ZhenMieRules.soft(ZhenMieAttributeAPI.resolve(defender), 22.0);
+        double penetration = ZhenMieAttributeAPI.penetrationMultiplier(attacker(source));
+        double probability = Mth.clamp(registered.blockChance()
+                * (1.0 + 0.30 * resolve - 0.42 * penetration - 0.10 * (registered.severity() - 1.0)),
+                0.0, 1.0);
+        boolean allowed = defender.getRandom().nextFloat() < probability;
+        targets.put(defender, new GuardRoll(now, allowed));
+        return allowed;
+    }
+
+    public static void markGuardBreak(TakeDamageEvent.Attack event) {
+        BROKEN_GUARDS.add(event);
     }
 
     public static void onGuard(LivingEntity defender, TakeDamageEvent.Attack event) {
-        if (ReactionDamage.reactionOf(event.getDamageSource()) != null) return;
-        DefenseOutcome outcome = event.isParried() ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK;
-        LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;
-        float damage = attacker == null ? 1.0f : (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
-        if (!defender.level().isClientSide() && !BROKEN_GUARDS.remove(event)) {
-            ReactionVFX.guard(defender, attacker, outcome == DefenseOutcome.PARRY);
+        DamageSource source = event.getDamageSource();
+        if (defender.level().isClientSide() || ReactionDamage.reactionOf(source) != null
+                || !SETTLED_GUARDS.add(event)) return;
+
+        boolean broken = BROKEN_GUARDS.remove(event);
+        DefenseOutcome outcome = broken ? DefenseOutcome.HIT
+                : event.isParried() ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK;
+        var profile = ZhenMieAttackAPI.resolve(source);
+        LivingEntity attacker = attacker(source);
+        if (!broken) ReactionVFX.guard(defender, attacker, outcome == DefenseOutcome.PARRY);
+        ZhenMieManager.applyDefense(defender, attacker, profile, outcome, event.getDamage(), false);
+    }
+
+    public static void withGuardScope(LivingEntity defender, DamageSource source, Runnable operation) {
+        var scopes = GUARD_SCOPES.get();
+        if (scopes == null) {
+            scopes = new ArrayDeque<>();
+            GUARD_SCOPES.set(scopes);
         }
-        ZhenMieManager.applyDefense(defender, attacker, EfCombatBridge.classify(event.getDamageSource()), outcome, damage);
+        scopes.push(new GuardScope(defender, source));
+        try {
+            operation.run();
+        } finally {
+            scopes.pop();
+            if (scopes.isEmpty()) GUARD_SCOPES.remove();
+        }
+    }
+
+    private static boolean inGuardScope(LivingEntity defender, DamageSource source) {
+        var scopes = GUARD_SCOPES.get();
+        if (scopes == null) return false;
+        for (GuardScope scope : scopes) {
+            DamageSource original = scope.source();
+            if (scope.defender() == defender && (original == source
+                    || (source.is(EpicFightDamageTypeTags.UNBLOCKALBE)
+                    && source.is(EpicFightDamageTypeTags.NO_STUN)
+                    && source.getEntity() == original.getEntity()
+                    && source.getDirectEntity() == original.getDirectEntity()))) return true;
+        }
+        return false;
+    }
+
+    private static boolean consumeShieldBlock(LivingEntity defender, DamageSource source) {
+        var targets = SHIELD_BLOCKS.get(source);
+        if (targets == null) return false;
+        Long tick = targets.remove(defender);
+        if (targets.isEmpty()) SHIELD_BLOCKS.remove(source);
+        return tick != null && tick == defender.level().getGameTime();
+    }
+
+    public static void reset() {
+        GUARD_ROLLS.clear();
+        SHIELD_BLOCKS.clear();
+        BROKEN_GUARDS.clear();
+        SETTLED_GUARDS.clear();
+        GUARD_SCOPES.remove();
     }
 }

@@ -16,62 +16,116 @@ public final class ZhenMieRules {
     public static final int DIRECT_IMPACT_IMMUNITY_TICKS = 12;
     public static final int COMMON_IMMUNITY_TICKS = 80;
     public static final int COMMON_IMMUNITY_FADE_TICKS = 100;
-    public static final float SUPPRESSION_MIN = 0.02f;
-    public static final float SUPPRESSION_MAX = 8.0f;
-    public static final float SUPPRESSION_UP_DIVISOR = 20.0f;
-    public static final float SUPPRESSION_DOWN_DIVISOR = 8.0f;
+    public static final float SUPPRESSION_MIN = 0.38f;
+    public static final float SUPPRESSION_MAX = 1.85f;
+    public static final float SUPPRESSION_UP_DIVISOR = 35.0f;
+    public static final float SUPPRESSION_DOWN_DIVISOR = 30.0f;
+    public static final int MIN_PARALYSIS_TICKS = 64;
+    public static final int MAX_PARALYSIS_TICKS = 156;
+    public static final int MAX_HIT_STAGGER_TICKS = 32;
+    public static final int PARALYSIS_RECOVERY_TICKS = 20;
+    public static final int HIT_STAGGER_RECOVERY_TICKS = 10;
 
     private ZhenMieRules() {}
 
     public static float vulnerability(float meetingPoint) {
-        return 0.50f;
+        return 0.28f + 0.27f * (1f - Mth.clamp(meetingPoint, 0f, 1f));
     }
 
     public static float resistanceMultiplier(double resistance) {
-        float value = Mth.clamp((float) resistance, 0f, 1f);
-        if (value <= 0.75f) return 1f - value;
-        return 0.25f / (1f + (value - 0.75f) * 4f);
+        double value = positive(resistance);
+        if (value <= 0.75) return (float) (1.0 - value);
+        return (float) Math.max(0.08, 0.25 / (1.0 + (value - 0.75) * 2.0));
     }
 
     public static float powerMultiplier(double power) {
-        if (!Double.isFinite(power) || power <= 0.0) return 1f;
-        double value = Math.sqrt(power) * 0.72 + Math.log1p(power) * 0.18;
-        return (float) Mth.clamp(1.0 + value, 1.0, 6.0);
+        return (float) (1.0 + 2.8 * soft(power, 12.0));
     }
 
     public static float resolveMultiplier(double resolve, double force) {
-        double value = Math.max(0.0, resolve) + Math.max(0.0, force) * 0.25;
-        return resistanceMultiplier(Math.min(1.0, value));
+        return (float) (1.0 - 0.60 * soft(positive(resolve) + positive(force) * 0.25, 18.0));
     }
 
     public static float critForceMultiplier(double force) {
-        if (!Double.isFinite(force) || force <= 0.0) return 1f;
-        return (float) Mth.clamp(1.0 + Math.sqrt(force) * 0.85, 1.0, 5.0);
+        return (float) (1.0 + 1.5 * soft(force, 24.0));
+    }
+
+    public static double positive(double value) {
+        return Double.isFinite(value) ? Math.max(0.0, value) : 0.0;
+    }
+
+    public static double soft(double value, double scale) {
+        double x = positive(value);
+        return x / (x + scale);
+    }
+
+    public static double levelPressure(int attackerLevel, int defenderLevel) {
+        return Math.tanh(((double) attackerLevel - defenderLevel) / 45.0);
     }
 
     public static float impactImmunityMultiplier(long now, long directUntil, long commonUntil) {
-        if (now < directUntil) return 0f;
-        if (now >= commonUntil) return 1f;
-        float progress = Mth.clamp((now - directUntil) / (float) Math.max(1L, commonUntil - directUntil), 0f, 1f);
-        return progress * progress;
+        return immunityProgress(now, directUntil, commonUntil);
     }
 
     public static float commonImmunityMultiplier(long now, long commonUntil, long fadeUntil) {
-        if (now < commonUntil) return 0f;
-        if (now >= fadeUntil) return 1f;
-        float progress = Mth.clamp((now - commonUntil) / (float) Math.max(1L, fadeUntil - commonUntil), 0f, 1f);
+        return immunityProgress(now, commonUntil, fadeUntil);
+    }
+
+    private static float immunityProgress(long now, long start, long end) {
+        if (now < start) return 0f;
+        if (now >= end) return 1f;
+        float progress = (now - start) / (float) Math.max(1L, end - start);
         return progress * progress;
     }
 
     public static int staggerTicks(ClashResult result, int recentClashes) {
-        return Math.max(7, Math.round(result.stunSeconds() * 20f * (float) Math.pow(0.60, Math.max(0, recentClashes))));
+        return staggerTicks(result, recentClashes, 0.0, 0.0, representativePoint(result));
     }
 
-    public static int staggerTicks(ClashResult result, int recentClashes, double resolve, double force, float meetingPoint) {
-        float meetingScale = 1f + Mth.clamp(meetingPoint, 0f, 1f) * 0.35f;
-        float resolveScale = (float) Mth.clamp(1.0 - Math.max(0.0, resolve) * 0.08, 0.15, 1.0);
-        float forceScale = (float) Mth.clamp(1.0 + Math.max(0.0, force) * 0.04, 1.0, 3.0);
-        return Math.max(1, Math.round(staggerTicks(result, recentClashes) * meetingScale * resolveScale * forceScale));
+    public static int staggerTicks(ClashResult result, int recentClashes, double resolve, double force,
+                                   float meetingPoint) {
+        return paralysisTicks(result, recentClashes, meetingPoint, 0f, 0.0,
+                soft(force, 22.0), soft(resolve, 22.0), -1f,
+                ZhenMieAttackAPI.defaults(AttackIntensity.LIGHT));
+    }
+
+    public static int paralysisTicks(ClashResult result, int recentClashes, float meetingPoint, float overflow,
+                                     double levelPressure, double force, double resistance, float exposure,
+                                     ZhenMieAttackAPI.Profile profile) {
+        double severity = 1.0 - Mth.clamp(meetingPoint, 0f, 1f);
+        double base = result.stunSeconds() * 20.0 + 10.0 * severity;
+        if (exposure >= 0f) base += 8.0 - 25.0 * (1.0 - Mth.clamp(exposure, 0f, 1f));
+
+        double raw = base * profile.paralysisMultiplier()
+                + 20.0 * profile.extraParalysisSeconds()
+                + 10.0 * (profile.severity() - 1.0)
+                + 13.0 * Mth.clamp(levelPressure, -1.0, 1.0)
+                + 24.0 * Mth.clamp(force, 0.0, 1.0)
+                + 14.0 * Mth.clamp(overflow, 0f, 1f)
+                - 24.0 * Mth.clamp(resistance, 0.0, 1.0)
+                - 6.0 * Mth.clamp(recentClashes, 0, 4);
+        return limitedDuration(raw, MIN_PARALYSIS_TICKS, 76, MAX_PARALYSIS_TICKS);
+    }
+
+    public static int hitStaggerTicks(ZhenMieAttackAPI.Profile profile, double levelPressure,
+                                      double force, double resistance, float damageRatio) {
+        int base = switch (profile.intensity()) {
+            case SILENT -> 5;
+            case LIGHT -> 7;
+            case HEAVY -> 10;
+            case ASSAULT -> 13;
+            case FINISHER -> 16;
+        };
+        double raw = (base + 4.0 * (profile.severity() - 1.0)) * profile.staggerMultiplier()
+                + profile.extraStaggerSeconds() * 20.0 + 7.0 * force
+                + 3.0 * levelPressure + 5.0 * Mth.clamp(damageRatio, 0f, 1f) - 7.0 * resistance;
+        return limitedDuration(raw, 3, 8, MAX_HIT_STAGGER_TICKS);
+    }
+
+    private static int limitedDuration(double raw, int minimum, int knee, int maximum) {
+        double headroom = maximum - knee;
+        double ticks = raw <= knee ? raw : knee - headroom * Math.expm1((knee - raw) / headroom);
+        return Mth.clamp((int) Math.round(ticks), minimum, maximum);
     }
 
     public static ClashResult classify(float meetingPoint) {
@@ -81,30 +135,31 @@ public final class ZhenMieRules {
         return ClashResult.CRUSH;
     }
 
+    private static float representativePoint(ClashResult result) {
+        return switch (result) {
+            case LONG_STAGGER -> 0.95f;
+            case KNOCKDOWN -> 0.70f;
+            case CRUSH -> 0.25f;
+        };
+    }
+
     public record Delta(float zhen, float mie) {
         public static final Delta NONE = new Delta(0f, 0f);
     }
 
-    private static Delta delta(float zhen, float mie) {
-        return new Delta(Math.max(0f, zhen), Math.max(0f, mie));
-    }
-
     public static float maxCapacity(float maxHealth, int level) {
-        return 40.0f * (float) Math.sqrt(Math.max(1f, maxHealth) / 6.0)
-                * (1f + Math.max(0, Math.min(120, level)) * 0.0125f);
+        return 40.0f * (float) Math.sqrt(Math.max(1.0, positive(maxHealth)) / 6.0)
+                * (1f + Mth.clamp(level, 0, 120) * 0.0125f);
     }
 
     public static float suppression(int attackerLevel, int defenderLevel) {
-        int diff = attackerLevel - defenderLevel;
-        double value = diff >= 0
-                ? Math.pow(2.0, diff / SUPPRESSION_UP_DIVISOR)
-                : Math.pow(2.0, diff / SUPPRESSION_DOWN_DIVISOR);
-        return (float) Mth.clamp(value, SUPPRESSION_MIN, SUPPRESSION_MAX);
+        double difference = (double) attackerLevel - defenderLevel;
+        double divisor = difference >= 0.0 ? SUPPRESSION_UP_DIVISOR : SUPPRESSION_DOWN_DIVISOR;
+        return (float) Mth.clamp(Math.pow(2.0, difference / divisor), SUPPRESSION_MIN, SUPPRESSION_MAX);
     }
 
     public static float damageFactor(float damage) {
-        if (!Float.isFinite(damage) || damage <= 0f) return 0.1f;
-        return (float) Math.max(0.1, Math.sqrt(damage / 6.0));
+        return (float) Mth.clamp(Math.sqrt(positive(damage) / 6.0), 0.10, 10.0);
     }
 
     public static float hitFractionLimit(AttackIntensity intensity) {
@@ -120,25 +175,25 @@ public final class ZhenMieRules {
         return switch (outcome) {
             case DODGE -> Delta.NONE;
             case HIT -> switch (intensity) {
-                case SILENT -> delta(0f, 5f);
-                case LIGHT -> delta(0f, 8f);
-                case HEAVY -> delta(0f, 18f);
-                case ASSAULT -> delta(0f, 30f);
-                case FINISHER -> delta(0f, 100f);
+                case SILENT -> new Delta(0f, 5f);
+                case LIGHT -> new Delta(0f, 8f);
+                case HEAVY -> new Delta(0f, 18f);
+                case ASSAULT -> new Delta(0f, 30f);
+                case FINISHER -> new Delta(0f, 100f);
             };
             case BLOCK -> switch (intensity) {
-                case SILENT -> delta(6f, 0f);
-                case LIGHT -> delta(10f, 0f);
-                case HEAVY -> delta(12f, 8f);
-                case ASSAULT -> delta(15f, 15f);
-                case FINISHER -> delta(0f, 60f);
+                case SILENT -> new Delta(6f, 0f);
+                case LIGHT -> new Delta(10f, 0f);
+                case HEAVY -> new Delta(12f, 8f);
+                case ASSAULT -> new Delta(15f, 15f);
+                case FINISHER -> new Delta(0f, 60f);
             };
             case PARRY -> switch (intensity) {
-                case SILENT -> delta(8f, 0f);
-                case LIGHT -> delta(12f, 0f);
-                case HEAVY -> delta(5f, 10f);
-                case ASSAULT -> delta(5f, 18f);
-                case FINISHER -> delta(0f, 40f);
+                case SILENT -> new Delta(8f, 0f);
+                case LIGHT -> new Delta(12f, 0f);
+                case HEAVY -> new Delta(5f, 10f);
+                case ASSAULT -> new Delta(5f, 18f);
+                case FINISHER -> new Delta(0f, 40f);
             };
         };
     }
@@ -146,26 +201,39 @@ public final class ZhenMieRules {
     public static Delta forDefense(AttackIntensity intensity, DefenseOutcome outcome, int attackerLevel,
                                    int defenderLevel, float damage, float capacity) {
         Delta base = forDefense(intensity, outcome);
-        float factor = damageFactor(damage);
-        float zhen = base.zhen() * factor;
-        float mie = base.mie() * factor;
-        float limit = Math.max(0f, capacity) * hitFractionLimit(intensity);
-        float total = zhen + mie;
-        if (limit > 0f && total > limit) {
-            float scale = limit / total;
-            zhen *= scale;
-            mie *= scale;
+        float factor = damageFactor(damage) * suppression(attackerLevel, defenderLevel);
+        return limit(new Delta(base.zhen() * factor, base.mie() * factor),
+                Math.max(0f, capacity) * hitFractionLimit(intensity));
+    }
+
+    public static Delta limit(Delta delta, float maximum) {
+        float total = delta.zhen() + delta.mie();
+        if (total <= maximum) return delta;
+        if (maximum <= 0f || !Float.isFinite(total)) return Delta.NONE;
+        float scale = maximum / total;
+        return new Delta(delta.zhen() * scale, delta.mie() * scale);
+    }
+
+    public static float meetingPoint(float oldZhen, float oldMie, float deltaZhen, float deltaMie, float capacity) {
+        if (capacity <= 0f) return 0f;
+        float low = 0f;
+        float high = 1f;
+        for (int iteration = 0; iteration < 18; iteration++) {
+            float time = (low + high) * 0.5f;
+            float zhen = Mth.clamp(oldZhen + deltaZhen * time, 0f, capacity);
+            float mie = Mth.clamp(oldMie + deltaMie * time, 0f, capacity);
+            if (zhen + mie >= capacity) high = time;
+            else low = time;
         }
-        float levelScale = suppression(attackerLevel, defenderLevel);
-        return new Delta(zhen * levelScale, mie * levelScale);
+        return Mth.clamp((oldZhen + deltaZhen * high) / capacity, 0f, 1f);
     }
 
     public static float knockupHeight(float meetingPoint, double force) {
-        float proximity = (Mth.clamp(meetingPoint, 0.75f, 1f) - 0.75f) / 0.25f;
-        return (float) ((0.28 + proximity * 0.42) * critForceMultiplier(force));
+        float proximity = Mth.clamp((meetingPoint - KNOCKUP_MIN_POINT) / 0.25f, 0f, 1f);
+        return (0.26f + proximity * 0.16f) * critForceMultiplier(force);
     }
 
-    public static float knockupHorizontal(float clashPoint, double force) {
-        return (float) Math.max(0.0, clashPoint * force * 0.1);
+    public static float knockupHorizontal(float meetingPoint, double force) {
+        return (float) (0.22 + 0.46 * Mth.clamp(meetingPoint, 0f, 1f) + 0.65 * soft(force, 24.0));
     }
 }

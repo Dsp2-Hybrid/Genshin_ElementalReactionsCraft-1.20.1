@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.common.core.combat;
 
+import com.dsp2.genshinerc.common.core.combat.epicfight.ZhenMieCombatEvents;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import net.minecraft.server.level.ServerPlayer;
@@ -9,6 +10,7 @@ import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.EntityLeaveLevelEvent;
 import net.minecraftforge.event.entity.player.PlayerEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
@@ -31,7 +33,7 @@ public final class CombatSyncEvents {
         }
     }
 
-    @SubscribeEvent
+    @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onEntityJoin(EntityJoinLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity living) {
             ZhenMieManager.load(living);
@@ -41,7 +43,7 @@ public final class CombatSyncEvents {
     @SubscribeEvent
     public static void onEntityLeave(EntityLeaveLevelEvent event) {
         if (!event.getLevel().isClientSide() && event.getEntity() instanceof LivingEntity living) {
-            ZhenMieManager.save(living);
+            ZhenMieManager.detach(living);
         }
     }
 
@@ -59,13 +61,20 @@ public final class CombatSyncEvents {
 
     @SubscribeEvent
     public static void onClone(PlayerEvent.Clone event) {
-        if (!event.isWasDeath()) return;
-        ZhenMieManager.load(event.getEntity());
+        if (event.isWasDeath()) {
+            event.getEntity().getPersistentData().remove("GenshinZhenMie");
+        } else {
+            ZhenMieManager.save(event.getOriginal());
+            event.getEntity().getPersistentData().put("GenshinZhenMie",
+                    event.getOriginal().getPersistentData().getCompound("GenshinZhenMie").copy());
+            ZhenMieManager.load(event.getEntity());
+        }
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
         ShieldManager.reset();
         ZhenMieManager.reset();
+        ZhenMieCombatEvents.reset();
     }
 }
