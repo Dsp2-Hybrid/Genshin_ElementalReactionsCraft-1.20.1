@@ -97,9 +97,19 @@ public final class ReactionDamage {
         deal(target, attacker, kind, reaction, stats, shieldCost, naturalElectroCharged, 1f);
     }
 
+    static void dealHyperbloom(LivingEntity target, @Nullable Entity attacker,
+                               DendroCoreEntity missile, ElementalStats stats) {
+        deal(target, attacker, DamageKind.DENDRO, Reaction.HYPERBLOOM, stats, 1f, false, 1f, missile);
+    }
+
     private static void deal(LivingEntity target, @Nullable Entity attacker, DamageKind kind, Reaction reaction,
                              ElementalStats stats, float shieldCost, boolean naturalElectroCharged, float damageScale) {
-        if (ElementReactions.isNatural()) return;
+        deal(target, attacker, kind, reaction, stats, shieldCost, naturalElectroCharged, damageScale, attacker);
+    }
+
+    private static void deal(LivingEntity target, @Nullable Entity attacker, DamageKind kind, Reaction reaction,
+                             ElementalStats stats, float shieldCost, boolean naturalElectroCharged,
+                             float damageScale, @Nullable Entity direct) {
         if (!(target.level() instanceof ServerLevel level) || !target.isAlive()) return;
         if (!allow(target, reaction, level.getGameTime())) return;
 
@@ -135,8 +145,8 @@ public final class ReactionDamage {
         } else {
             amount = ElementalMath.transformativeNoEM(coefficient, stats.level());
         }
-        if (reaction == Reaction.SHATTER || reaction == Reaction.OVERLOAD
-                || reaction == Reaction.SWIRL || reaction == Reaction.ELECTRO_CHARGED) {
+        if (reaction == Reaction.SHATTER || reaction == Reaction.OVERLOAD || reaction == Reaction.SWIRL
+                || reaction == Reaction.ELECTRO_CHARGED || reaction == Reaction.HYPERBLOOM) {
             var attribute = kind.resistanceAttribute();
             var instance = attribute == null ? null : target.getAttribute(attribute);
             if (instance != null) amount *= ElementalMath.resistanceMultiplier(instance.getValue());
@@ -148,9 +158,7 @@ public final class ReactionDamage {
         amount = ElementalMath.capReaction(amount, target) * damageScale;
         if (!Double.isFinite(amount) || amount <= 0.0) return;
 
-        Entity cause = attacker;
-        DamageSource source = ElementalDamage.source(level, kind, attacker, cause);
-
+        DamageSource source = ElementalDamage.source(level, kind, direct, attacker);
         float hp = target.getHealth();
         float absorb = target.getAbsorptionAmount();
         net.minecraft.world.phys.Vec3 priorVelocity = target.getDeltaMovement();

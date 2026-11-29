@@ -3,177 +3,169 @@ package com.dsp2.genshinerc.common.core.reaction;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldKind;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.element.ElementType;
+import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
+import net.minecraft.util.Mth;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.player.PlayerEvent;
-import net.minecraftforge.eventbus.api.SubscribeEvent;
-import net.minecraftforge.fml.common.Mod;
+import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
-@Mod.EventBusSubscriber(modid = "genshinerc")
 public final class CrystallizeShardDrop {
     public static final String ELEMENT_KEY = "GenshinERC_CrystalDropElement";
     public static final String AMOUNT_KEY = "GenshinERC_CrystalDropAmount";
     public static final String TICKS_KEY = "GenshinERC_CrystalDropTicks";
     public static final String COLOR_KEY = "GenshinERC_CrystalDropColor";
     public static final String LIFETIME_KEY = "GenshinERC_CrystalDropLifetime";
+    public static final String BORN_TICK_KEY = "GenshinERC_CrystalDropBornTick";
+
+    private static final String LEGACY_ELEMENT = "GenshinERC_CrystallizeElement";
+    private static final String LEGACY_AMOUNT = "GenshinERC_CrystallizeAmount";
+    private static final String LEGACY_TICKS = "GenshinERC_CrystallizeTicks";
+    private static final String LEGACY_COLOR = "GenshinERC_CrystallizeColor";
+    private static final int LIFETIME = 6000;
 
     private CrystallizeShardDrop() {}
 
-    public static void spawnAt(
-            ServerLevel level,
-            Vec3 position,
-            ElementType element,
-            float amount,
-            int ticks) {
-        if (element == null || amount <= 0f || ticks <= 0) {
-            return;
-        }
+    public static void spawnAt(ServerLevel level, Vec3 position, ElementType element, float amount, int ticks) {
+        if (element == null || !Float.isFinite(amount) || amount <= 0f || ticks <= 0) return;
 
         ItemStack stack = new ItemStack(Items.AMETHYST_SHARD);
         CompoundTag tag = stack.getOrCreateTag();
-
         tag.putString(ELEMENT_KEY, element.name());
         tag.putFloat(AMOUNT_KEY, amount);
         tag.putInt(TICKS_KEY, ticks);
         tag.putInt(COLOR_KEY, color(element));
-        tag.putInt(LIFETIME_KEY, 6000);
+        tag.putInt(LIFETIME_KEY, LIFETIME);
+        tag.putLong(BORN_TICK_KEY, level.getGameTime());
 
-        ItemEntity shard = new ItemEntity(
-                level,
-                position.x,
-                position.y + 0.35,
-                position.z,
-                stack);
-
+        ItemEntity shard = new ItemEntity(level, position.x, position.y + 0.35, position.z, stack);
         shard.setPickUpDelay(10);
         shard.setInvulnerable(true);
-        shard.setGlowingTag(true);
         shard.setDeltaMovement(
-                (level.random.nextDouble() - 0.5) * 0.08,
+                (level.random.nextDouble() - 0.5) * 0.10,
                 0.12 + level.random.nextDouble() * 0.06,
-                (level.random.nextDouble() - 0.5) * 0.08);
+                (level.random.nextDouble() - 0.5) * 0.10);
 
-        level.addFreshEntity(shard);
-        ReactionParticles.spawnCrystallizeAura(level, position, element);
+        if (!level.addFreshEntity(shard)) return;
 
-        level.sendParticles(
-                particle(element),
-                position.x,
-                position.y + 0.45,
-                position.z,
-                36,
-                0.30,
-                0.28,
-                0.30,
-                0.08);
-
-        level.sendParticles(
-                net.minecraft.core.particles.ParticleTypes.END_ROD,
-                position.x,
-                position.y + 0.45,
-                position.z,
-                8,
-                0.18,
-                0.20,
-                0.18,
-                0.035);
-
-        level.playSound(
-                null,
-                net.minecraft.core.BlockPos.containing(position),
-                SoundEvents.AMETHYST_BLOCK_RESONATE,
-                SoundSource.PLAYERS,
-                0.60f,
-                1.04f + level.random.nextFloat() * 0.24f);
+        Vec3 at = shard.position().add(0, 0.4, 0);
+        ReactionParticles.spawnCrystallizeAura(level, shard.position(), element);
+        level.sendParticles(dust(color(element), 1.35f), at.x, at.y, at.z, 36, 0.34, 0.37, 0.34, 0.075);
+        level.sendParticles(ParticleTypes.END_ROD, at.x, at.y, at.z, 8, 0.21, 0.28, 0.21, 0.035);
+        level.playSound(null, BlockPos.containing(at), SoundEvents.AMETHYST_BLOCK_RESONATE,
+                SoundSource.PLAYERS, 0.60f, 1.04f + level.random.nextFloat() * 0.24f);
     }
 
-    @SubscribeEvent
-    public static void onPickup(PlayerEvent.ItemPickupEvent event) {
-        Player player = event.getEntity();
-
-        if (player.level().isClientSide()) {
-            return;
-        }
-
-        ItemStack stack = event.getStack();
+    public static boolean isShard(ItemStack stack) {
+        if (!stack.is(Items.AMETHYST_SHARD)) return false;
         CompoundTag tag = stack.getTag();
+        return tag != null && (tag.contains(ELEMENT_KEY) || tag.contains(LEGACY_ELEMENT));
+    }
 
-        if (tag == null || !tag.contains(ELEMENT_KEY)) {
-            return;
-        }
+    public static void initializeExisting(ItemEntity shard) {
+        if (shard.level().isClientSide()) return;
+        if (shard.isCurrentlyGlowing()) shard.setGlowingTag(false);
 
-        ElementType element;
+        ItemStack stack = shard.getItem();
+        CompoundTag current = stack.getTag();
+        if (current == null || current.contains(BORN_TICK_KEY)) return;
 
+        ItemStack updated = stack.copy();
+        CompoundTag tag = updated.getOrCreateTag();
+        tag.putLong(BORN_TICK_KEY, shard.level().getGameTime() - Math.max(0, shard.getAge()));
+        if (tag.getInt(LIFETIME_KEY) <= 0) tag.putInt(LIFETIME_KEY, LIFETIME);
+        shard.setItem(updated);
+    }
+
+    public static void collect(ItemEntity shard, Player player) {
+        if (shard.level().isClientSide() || shard.isRemoved() || !player.isAlive() || player.isSpectator()) return;
+        ItemStack stack = shard.getItem();
+        if (!isShard(stack)) return;
+
+        CompoundTag tag = stack.getTag();
+        if (tag == null) return;
+
+        boolean modern = tag.contains(ELEMENT_KEY);
+        ElementType element = element(tag);
+        float amount = tag.getFloat(modern ? AMOUNT_KEY : LEGACY_AMOUNT);
+        int ticks = tag.getInt(modern ? TICKS_KEY : LEGACY_TICKS);
+        shard.discard();
+
+        if (element == null || !Float.isFinite(amount) || amount <= 0f || ticks <= 0) return;
+        ShieldManager.add(player, ShieldKind.ELEMENTAL, element, amount, ticks);
+        player.level().playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
+                SoundSource.PLAYERS, 0.72f, 1.12f + player.level().random.nextFloat() * 0.24f);
+    }
+
+    private static @Nullable ElementType element(CompoundTag tag) {
         try {
-            element = ElementType.valueOf(tag.getString(ELEMENT_KEY));
-        } catch (IllegalArgumentException exception) {
-            clearTag(tag);
-            stack.setTag(tag);
-            return;
+            return ElementType.valueOf(tag.getString(tag.contains(ELEMENT_KEY) ? ELEMENT_KEY : LEGACY_ELEMENT));
+        } catch (IllegalArgumentException ignored) {
+            return null;
         }
-
-        float amount = tag.getFloat(AMOUNT_KEY);
-        int ticks = tag.getInt(TICKS_KEY);
-
-        if (Float.isFinite(amount) && amount > 0f && ticks > 0) {
-            ShieldManager.add(
-                    player,
-                    ShieldKind.ELEMENTAL,
-                    element,
-                    amount,
-                    ticks);
-
-            player.level().playSound(
-                    null,
-                    player.blockPosition(),
-                    SoundEvents.AMETHYST_BLOCK_CHIME,
-                    SoundSource.PLAYERS,
-                    0.72f,
-                    1.12f + player.level().random.nextFloat() * 0.24f);
-        }
-
-        clearTag(tag);
-        stack.setTag(tag);
     }
 
-    private static void clearTag(CompoundTag tag) {
-        tag.remove(ELEMENT_KEY);
-        tag.remove(AMOUNT_KEY);
-        tag.remove(TICKS_KEY);
-        tag.remove(COLOR_KEY);
-        tag.remove(LIFETIME_KEY);
+    public static int color(ItemStack stack) {
+        CompoundTag tag = stack.getTag();
+        if (tag == null) return 0xFFFFFF;
+        if (tag.contains(COLOR_KEY)) return tag.getInt(COLOR_KEY) & 0xFFFFFF;
+        if (tag.contains(LEGACY_COLOR)) return tag.getInt(LEGACY_COLOR) & 0xFFFFFF;
+        ElementType element = element(tag);
+        return element == null ? 0xFFFFFF : color(element);
     }
 
-    private static DustParticleOptions particle(ElementType element) {
-        int color = color(element);
+    public static float age(ItemEntity shard, float partialTick) {
+        CompoundTag tag = shard.getItem().getTag();
+        if (tag != null && tag.contains(BORN_TICK_KEY)) {
+            return (float) Math.max(0L, shard.level().getGameTime() - tag.getLong(BORN_TICK_KEY)) + partialTick;
+        }
+        return Math.max(0, shard.getAge()) + partialTick;
+    }
 
-        return new DustParticleOptions(
-                new Vector3f(
-                        ((color >> 16) & 255) / 255f,
-                        ((color >> 8) & 255) / 255f,
-                        (color & 255) / 255f),
-                1.0f);
+    public static float life(ItemEntity shard, float partialTick) {
+        CompoundTag tag = shard.getItem().getTag();
+        int duration = tag == null ? LIFETIME : tag.getInt(LIFETIME_KEY);
+        if (duration <= 0) duration = LIFETIME;
+        return 1f - Mth.clamp(age(shard, partialTick) / duration, 0f, 1f);
+    }
+
+    public static float scale(ItemEntity shard, float partialTick) {
+        return 0.82f + 0.18f * life(shard, partialTick);
+    }
+
+    public static float visualCenter(ItemEntity shard, float partialTick) {
+        return 0.48f + Mth.sin(age(shard, partialTick) * 0.12f + shardPhase(shard)) * 0.065f;
+    }
+
+    public static float shardPhase(ItemEntity shard) {
+        return (shard.getUUID().hashCode() & 1023) * ((float) (Math.PI * 2.0) / 1024f);
+    }
+
+    public static DustParticleOptions dust(int rgb, float size) {
+        return new DustParticleOptions(new Vector3f(
+                ((rgb >> 16) & 255) / 255f,
+                ((rgb >> 8) & 255) / 255f,
+                (rgb & 255) / 255f), size);
     }
 
     private static int color(ElementType element) {
         return switch (element) {
-            case PYRO -> 0xFF6936;
+            case PYRO, BURNING -> 0xFF6936;
             case HYDRO -> 0x27C8FF;
             case ELECTRO -> 0xCC66FF;
             case CRYO, FROZEN -> 0xB4FFFE;
             case DENDRO, QUICKEN -> 0x66FF55;
             case ANEMO -> 0x66E0C8;
             case GEO -> 0xE8B84A;
-            default -> 0xFFFFFF;
         };
     }
 }

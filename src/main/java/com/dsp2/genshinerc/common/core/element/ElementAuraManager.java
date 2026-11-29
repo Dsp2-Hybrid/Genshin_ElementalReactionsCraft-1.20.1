@@ -246,8 +246,10 @@ public final class ElementAuraManager {
             CompoundTag t = list.getCompound(i);
             ElementType type;
             try { type = ElementType.valueOf(t.getString("type")); } catch (IllegalArgumentException e) { continue; }
-            Aura a = new Aura(t.getFloat("amount"), t.getFloat("decay"));
-            a.holdBase = t.getFloat("holdBase");
+            float base = t.getFloat("holdBase");
+            float decay = t.getFloat("decay");
+            Aura a = new Aura(t.getFloat("amount"), decay > 0f ? decay : Math.max(0f, base));
+            a.holdBase = base;
             a.age = t.getInt("age");
             auras.put(type, a);
         }

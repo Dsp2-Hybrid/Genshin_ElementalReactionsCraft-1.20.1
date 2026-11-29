@@ -2,6 +2,7 @@ package com.dsp2.genshinerc.common.core.combat.epicfight;
 
 import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
+import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -18,26 +19,21 @@ public final class ZhenMieCombatEvents {
     public static void onDamage(LivingDamageEvent event) {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide() || !(event.getAmount() > 0f)) return;
+
         event.setAmount(event.getAmount() * ZhenMieManager.incomingMultiplier(victim));
-        if (event.getSource().getEntity() == null
-                || com.dsp2.genshinerc.common.core.reaction.ReactionDamage.isOverloadHit()) return;
-        LivingEntity attacker = null;
-        if (event.getSource().getEntity() instanceof LivingEntity livingAttacker) {
-            attacker = livingAttacker;
-        }
-        ZhenMieManager.applyDefense(victim, attacker, EfCombatBridge.classify(event.getSource()), DefenseOutcome.HIT, event.getAmount());
-        if (attacker != null) {
-            ZhenMieManager.markCombat(attacker);
-        }
+        var source = event.getSource();
+        if (source.getEntity() == null && !ReactionDamage.isDealing()) return;
+
+        LivingEntity attacker = source.getEntity() instanceof LivingEntity living ? living : null;
+        ZhenMieManager.applyDefense(victim, attacker, EfCombatBridge.classify(source),
+                DefenseOutcome.HIT, event.getAmount());
+        if (attacker != null) ZhenMieManager.markCombat(attacker);
     }
 
     public static void onGuard(LivingEntity defender, TakeDamageEvent.Attack event) {
         DefenseOutcome outcome = event.isParried() ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK;
-        LivingEntity attacker = null;
-        if (event.getDamageSource().getEntity() instanceof LivingEntity livingAttacker) {
-            attacker = livingAttacker;
-        }
-        float dmg = attacker != null ? (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE) : 1.0f;
-        ZhenMieManager.applyDefense(defender, attacker, EfCombatBridge.classify(event.getDamageSource()), outcome, dmg);
+        LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;
+        float damage = attacker == null ? 1.0f : (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        ZhenMieManager.applyDefense(defender, attacker, EfCombatBridge.classify(event.getDamageSource()), outcome, damage);
     }
 }

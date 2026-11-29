@@ -24,30 +24,31 @@ import java.util.Map;
 import java.util.UUID;
 
 public final class ElementReactions {
+    public enum NaturalSource {
+        WATER, SWAMP_WATER, RAIN, SNOWFALL, POWDER_SNOW, LAVA, FIRE, SOUL_FIRE,
+        NEAR_SWAMP, SNOW_SUPPORT, PLANT
+    }
+
     private static final float EPS = 1.0e-4f;
-    private static final java.util.Map<LivingEntity, Long> EMBER_REFILL_AT = new java.util.WeakHashMap<>();
-    private static final java.util.Map<LivingEntity, Long> CRYSTALLIZE_AT = new java.util.WeakHashMap<>();
-    private static final java.util.Map<LivingEntity, java.util.EnumMap<Reaction, Long>> REACTION_COOLDOWNS =
+    private static final float MIN_NATURAL_SCALE = 0.25f;
+    private static final float PRESSURE_PER_TICK = 0.016f;
+    private static final float RECOVERY_PER_TICK = 0.0125f;
+
+    private static final Map<LivingEntity, Long> CRYSTALLIZE_AT = new java.util.WeakHashMap<>();
+    private static final Map<LivingEntity, java.util.EnumMap<Reaction, Long>> REACTION_COOLDOWNS =
             new java.util.WeakHashMap<>();
-    private static final java.util.Map<LivingEntity, java.util.EnumMap<Reaction, Float>> REACTION_PRESSURE =
+    private static final Map<LivingEntity, java.util.EnumMap<Reaction, Long>> NATURAL_EFFECTS =
+            new java.util.WeakHashMap<>();
+    private static final Map<LivingEntity, java.util.EnumMap<NaturalSource, NaturalPressure>> NATURAL_PRESSURE =
             new java.util.WeakHashMap<>();
 
     private static final class NaturalPressure {
         float scale = 1f;
-        long lastTick = Long.MIN_VALUE;
+        long lastSupply = Long.MIN_VALUE;
+        int interval;
     }
 
-    private static final Map<LivingEntity, java.util.EnumMap<ElementType, NaturalPressure>> NATURAL_PRESSURE =
-            new java.util.WeakHashMap<>();
-
-    private static void consumeEmbers(LivingEntity entity, float amount) {
-        int remaining = entity.getRemainingFireTicks();
-        if (remaining <= 0) return;
-        int loss = Math.min(Math.max(0, remaining / 3), Math.round(18f * amount));
-        if (loss > 0) entity.setRemainingFireTicks(remaining - loss);
-        long now = entity.level().getGameTime();
-        EMBER_REFILL_AT.put(entity, now + Math.min(40, 16 + Math.round(12f * amount)));
-    }
+    private record NaturalResult(ReactionResult reaction, float reactedUnits) {}
     public static float calcAmplify(ElementType trigger, ElementType aura) {
         if (trigger == ElementType.PYRO && aura == ElementType.HYDRO) return 1.5f;
         if (trigger == ElementType.HYDRO && aura == ElementType.PYRO) return 2.0f;
@@ -83,13 +84,11 @@ public final class ElementReactions {
         ReactionDamage.reset();
         ReactionText.reset();
         OverloadImpulse.reset();
-        EMBER_REFILL_AT.clear();
         CRYSTALLIZE_AT.clear();
         REACTION_COOLDOWNS.clear();
-        REACTION_PRESSURE.clear();
+        NATURAL_EFFECTS.clear();
         NATURAL_PRESSURE.clear();
     }
-
     public static float tntGauge(double distance, double radius) {
         if (radius <= 1.0e-4) return TNT_GAUGE_CENTER;
         double t = Math.max(0.0, Math.min(1.0, distance / radius));
@@ -130,52 +129,152 @@ public final class ElementReactions {
     }
 
     public static float natural(LivingEntity target, ElementType type, float units) {
-        if (type == ElementType.PYRO && target.isOnFire() && !target.isInLava()
-                && !target.level().getBlockState(target.blockPosition()).is(net.minecraft.tags.BlockTags.FIRE)) {
-            long now = target.level().getGameTime();
-            long resume = EMBER_REFILL_AT.getOrDefault(target, Long.MIN_VALUE);
-            if (now < resume) {
-                units *= 0.15f;
-            } else {
-                EMBER_REFILL_AT.remove(target);
-            }
-        }
-        long now = target.level().getGameTime();
-        java.util.EnumMap<Reaction, Float> reactionPressures =
-                REACTION_PRESSURE.get(target);
-        java.util.EnumMap<Reaction, Long> reactionCooldowns =
-                REACTION_COOLDOWNS.get(target);
-
-        if (reactionPressures != null) {
-            for (Reaction reaction : Reaction.values()) {
-                float value = reactionPressures.getOrDefault(reaction, 1f);
-                reactionPressures.put(reaction, Math.min(1f, value + 0.0125f));
-            }
-        }
-
-        if (reactionCooldowns != null) {
-            reactionCooldowns.entrySet().removeIf(entry -> entry.getValue() <= now);
-        }
-
-        java.util.EnumMap<ElementType, NaturalPressure> pressures = NATURAL_PRESSURE.computeIfAbsent(
-                target, ignored -> new java.util.EnumMap<>(ElementType.class));
-        NaturalPressure pressure = pressures.computeIfAbsent(type, ignored -> new NaturalPressure());
-        if (pressure.lastTick != Long.MIN_VALUE && now > pressure.lastTick + 4L) {
-            long quietTicks = now - pressure.lastTick - 4L;
-            pressure.scale = Math.min(1f, pressure.scale + Math.min(0.5f, quietTicks * 0.01f));
-        }
-
-        float effectiveUnits = Math.max(0.001f, units * pressure.scale);
-        ReactionResult result = run(target, null, type, effectiveUnits, true, false);
-        if (result.remaining() + EPS < effectiveUnits) {
-            pressure.scale = Math.max(0.15f, pressure.scale - 0.18f);
-        } else {
-            pressure.scale = Math.min(1f, pressure.scale + 0.025f);
-        }
-        pressure.lastTick = now;
-        return result.remaining();
+        return resolveNatural(target, type, units, true).reaction().remaining();
     }
 
+    public static float naturalSupply(LivingEntity target, NaturalSource source,
+                                      ElementType type, float units, int interval) {
+        if (!Float.isFinite(units) || units <= EPS || interval < 1
+                || target.level().isClientSide() || !target.isAlive()) return 0f;
+
+        long now = target.level().getGameTime();
+        NaturalPressure pressure = NATURAL_PRESSURE
+                .computeIfAbsent(target, ignored -> new java.util.EnumMap<>(NaturalSource.class))
+                .computeIfAbsent(source, ignored -> new NaturalPressure());
+
+        if (pressure.lastSupply != Long.MIN_VALUE) {
+            long elapsed = now - pressure.lastSupply;
+            if (elapsed < 0L) {
+                pressure.scale = 1f;
+            } else {
+                long quietTicks = Math.max(0L, elapsed - pressure.interval);
+                pressure.scale = Math.min(1f, pressure.scale + RECOVERY_PER_TICK * Math.min(120L, quietTicks));
+            }
+        }
+
+        float effective = units * pressure.scale;
+        NaturalResult result = resolveNatural(target, type, effective, true);
+        int weight = Math.min(interval, 4);
+        float fraction = Math.max(0f, Math.min(1f, result.reactedUnits() / effective));
+        pressure.scale = fraction > EPS
+                ? Math.max(MIN_NATURAL_SCALE, pressure.scale - PRESSURE_PER_TICK * weight * fraction)
+                : Math.min(1f, pressure.scale + RECOVERY_PER_TICK * weight);
+        pressure.lastSupply = now;
+        pressure.interval = interval;
+        return result.reaction().remaining();
+    }
+
+    private static NaturalResult resolveNatural(LivingEntity target, ElementType trigger,
+                                                 float units, boolean allowElectroCharged) {
+        ReactionResult result = new ReactionResult();
+        result.setRemaining(units);
+        if (target.level().isClientSide() || !target.isAlive() || !Float.isFinite(units) || units <= EPS) {
+            return new NaturalResult(result, 0f);
+        }
+
+        float remaining = units;
+        boolean previous = naturalMode;
+        naturalMode = true;
+        try {
+            for (ElementType aura : ReactionRules.order(trigger)) {
+                if (remaining <= EPS || !target.isAlive()) break;
+                if (ElementAuraManager.amount(target, aura) <= EPS) continue;
+
+                Reaction reaction = ReactionRules.rule(trigger, aura);
+                if (reaction == null || (reaction == Reaction.ELECTRO_CHARGED && !allowElectroCharged)) continue;
+                if (reaction == Reaction.FREEZE && FrozenControl.resistance(target) >= 1.0) continue;
+
+                boolean consumes = reaction.consumes() || reaction == Reaction.BURNING
+                        || reaction == Reaction.ELECTRO_CHARGED || reaction == Reaction.SHATTER;
+                float used = 0f;
+                float input = 0f;
+
+                if (consumes) {
+                    float ratio = trigger == ElementType.PYRO && aura == ElementType.HYDRO
+                            ? 1.5f : ReactionRules.ratio(trigger, aura);
+                    used = ElementAuraManager.consume(target, aura, remaining * ratio, false);
+                    if (used <= 0f) continue;
+                    input = Math.min(remaining, used / ratio);
+                    remaining = Math.max(0f, remaining - input);
+                }
+
+                if (reaction == Reaction.FREEZE) {
+                    float frozen = ElementAuraManager.amount(target, ElementType.FROZEN);
+                    ElementAuraManager.freeze(target, frozen + 2f * Math.min(input, used));
+                    if (!FrozenControl.active(target)) continue;
+                }
+                if (target.isUnderWater() && (reaction == Reaction.SWIRL || reaction == Reaction.CRYSTALLIZE)) continue;
+                if (reaction.once() && result.has(reaction)) continue;
+                if (!allowNaturalEffect(target, reaction)) continue;
+                result.add(reaction);
+
+                switch (reaction) {
+                    case FREEZE -> {
+                        ReactionSoundEvents.playFreeze(target);
+                        ReactionParticles.spawnFreeze(target);
+                    }
+                    case SHATTER -> {
+                        ReactionSoundEvents.playShatter(target);
+                        ReactionParticles.spawnShatter(target);
+                        ReactionDamage.deal(target, null, DamageKind.PHYSICAL, reaction, ElementalStats.NONE);
+                    }
+                    case ELECTRO_CHARGED -> {
+                        ReactionDamage.dealElectroCharged(target, null, ElementalStats.NONE, true);
+                        ReactionSoundEvents.playElectroCharged(target);
+                        ReactionParticles.spawnElectroArea(target, ServerConfig.EC_RADIUS.get());
+                    }
+                    case BURNING -> {
+                        effect(reaction, target, null, ElementalStats.NONE, trigger, aura, used, input, result);
+                        ReactionDamage.deal(target, null, DamageKind.PYRO, reaction, ElementalStats.NONE);
+                    }
+                    default -> effect(reaction, target, null, ElementalStats.NONE, trigger, aura, used, input, result);
+                }
+                ReactionText.send(target, reaction, trigger, aura);
+            }
+        } finally {
+            naturalMode = previous;
+        }
+
+        result.setRemaining(remaining);
+        return new NaturalResult(result, units - remaining);
+    }
+
+    private static int sharedCooldown(Reaction reaction) {
+        return switch (reaction) {
+            case OVERLOAD, SUPERCONDUCT -> 8;
+            case SWIRL -> 6;
+            case ELECTRO_CHARGED -> 10;
+            default -> 0;
+        };
+    }
+
+    private static boolean allowNaturalEffect(LivingEntity target, Reaction reaction) {
+        long now = target.level().getGameTime();
+        if (reaction == Reaction.CRYSTALLIZE && now < CRYSTALLIZE_AT.getOrDefault(target, Long.MIN_VALUE)) {
+            return false;
+        }
+
+        int shared = sharedCooldown(reaction);
+        var combat = REACTION_COOLDOWNS.get(target);
+        if (shared > 0 && combat != null && now < combat.getOrDefault(reaction, Long.MIN_VALUE)) return false;
+
+        var effects = NATURAL_EFFECTS.computeIfAbsent(target, ignored -> new java.util.EnumMap<>(Reaction.class));
+        if (now < effects.getOrDefault(reaction, Long.MIN_VALUE)) return false;
+
+        int interval = switch (reaction) {
+            case MELT, VAPORIZE -> 12;
+            case FREEZE, CRYSTALLIZE, ELECTRO_CHARGED, BLOOM -> 20;
+            case BURNING -> 10;
+            default -> shared > 0 ? shared : 10;
+        };
+        effects.put(reaction, now + interval);
+        if (shared > 0) {
+            REACTION_COOLDOWNS.computeIfAbsent(target, ignored -> new java.util.EnumMap<>(Reaction.class))
+                    .put(reaction, now + shared);
+        }
+        if (reaction == Reaction.CRYSTALLIZE) CRYSTALLIZE_AT.put(target, now + 20L);
+        return true;
+    }
     public static ReactionResult run(LivingEntity target, @Nullable Entity attacker, ElementType trigger, float units, boolean natural, boolean applyWear) {
         return run(target, attacker, trigger, units, natural, applyWear, true);
     }
@@ -188,6 +287,7 @@ public final class ElementReactions {
     public static ReactionResult run(LivingEntity target, @Nullable Entity attacker, ElementType trigger, float units,
                                      boolean natural, boolean applyWear, boolean allowElectroCharged,
                                      boolean allowAuraApplication) {
+        if (natural) return resolveNatural(target, trigger, units, allowElectroCharged).reaction();
         ReactionResult result = new ReactionResult();
         result.setRemaining(units);
         if (target.level().isClientSide() || !target.isAlive() || !Float.isFinite(units) || units <= EPS) return result;
@@ -220,12 +320,6 @@ public final class ElementReactions {
                         REACTION_COOLDOWNS.computeIfAbsent(target, ignored -> new java.util.EnumMap<>(Reaction.class));
                 long reactionCooldown = cooldowns.getOrDefault(reaction, Long.MIN_VALUE);
                 if (reactionNow < reactionCooldown) continue;
-                java.util.EnumMap<Reaction, Float> prePressure = REACTION_PRESSURE.get(target);
-                float currentPressure = prePressure == null ? 1f : prePressure.getOrDefault(reaction, 1f);
-                boolean pressureLimited = reaction == Reaction.OVERLOAD || reaction == Reaction.SUPERCONDUCT
-                        || reaction == Reaction.SWIRL || reaction == Reaction.ELECTRO_CHARGED;
-                if (pressureLimited && currentPressure < 0.12f) continue;
-
                 ElementType swirlElement = aura == ElementType.FROZEN ? ElementType.CRYO : aura;
                 if (reaction == Reaction.SWIRL && swirled.contains(swirlElement)) continue;
 
@@ -242,31 +336,13 @@ public final class ElementReactions {
                     if (reaction == Reaction.CRYSTALLIZE) {
                         CRYSTALLIZE_AT.put(target, target.level().getGameTime() + 20L);
                     }
-                    if (reaction == Reaction.OVERLOAD && aura == ElementType.PYRO) consumeEmbers(target, used);
                 } else if (!before.contains(aura)) continue;
 
                 if (reaction == Reaction.SWIRL) swirled.add(swirlElement);
                 boolean first = result.add(reaction);
                 if (!first && reaction.once()) continue;
-
-                java.util.EnumMap<Reaction, Float> pressures =
-                        REACTION_PRESSURE.computeIfAbsent(target, ignored -> new java.util.EnumMap<>(Reaction.class));
-                float pressure = pressures.getOrDefault(reaction, 1f);
-                if (reaction == Reaction.OVERLOAD
-                        || reaction == Reaction.SUPERCONDUCT
-                        || reaction == Reaction.SWIRL
-                        || reaction == Reaction.ELECTRO_CHARGED) {
-                    if (reaction == Reaction.OVERLOAD || reaction == Reaction.SUPERCONDUCT) {
-                        pressure = Math.max(0.12f, pressure - 0.22f);
-                    } else {
-                        pressure = Math.max(0.18f, pressure - 0.14f);
-                    }
-                    pressures.put(reaction, pressure);
-                    cooldowns.put(reaction, reactionNow + (
-                            reaction == Reaction.ELECTRO_CHARGED ? 10L :
-                            reaction == Reaction.SWIRL ? 6L : 8L));
-                }
-
+                int interval = sharedCooldown(reaction);
+                if (interval > 0) cooldowns.put(reaction, reactionNow + interval);
                 force |= effect(reaction, target, attacker, stats, trigger, aura, used, triggerUsed, result);
 
                 ReactionText.send(target, reaction, trigger, aura);

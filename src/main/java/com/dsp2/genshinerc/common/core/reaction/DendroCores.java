@@ -43,6 +43,6 @@ public final class DendroCores {
     private static List<DendroCoreEntity> nearby(ServerLevel level, Vec3 pos, double radius) {
         double r2 = radius * radius;
         return level.getEntitiesOfClass(DendroCoreEntity.class, new AABB(pos, pos).inflate(radius),
-                c -> !c.isRemoved() && c.position().distanceToSqr(pos) <= r2);
+                c -> !c.isRemoved() && !c.isHoming() && c.position().distanceToSqr(pos) <= r2);
     }
 }

@@ -70,10 +70,8 @@ public final class OverloadImpulse {
             double launchY = up > 0.0 ? Math.max(up * movement * 1.12, 0.25 + 0.17 * movement) : 0.0;
             Vec3 push = (dir != null ? dir : randomDir(t)).scale(side * movement * 1.12).add(0.0, launchY, 0.0);
             COOLDOWN.put(t, now);
-            if (t instanceof net.minecraft.world.entity.animal.IronGolem
-                    || resistance >= 0.9 || launchY <= 0.0 || t.isInWater() || t.isInLava()) {
-                ZhenMieManager.fillMie(t);
-            } else {
+            if (!(t instanceof net.minecraft.world.entity.animal.IronGolem)
+                    && resistance < 0.9 && launchY > 0.0 && !t.isInWater() && !t.isInLava()) {
                 QUEUED.put(t, push);
             }
         }
@@ -101,7 +99,6 @@ public final class OverloadImpulse {
                 return false;
             }
             if (!e.getValue().leftGround()) return air >= 6;
-            ZhenMieManager.fillMie(t);
             if (t.level() instanceof ServerLevel sl)
                 sl.sendParticles(ParticleTypes.EXPLOSION, t.getX(), t.getY(), t.getZ(), 1, 0, 0, 0, 0);
             return true;

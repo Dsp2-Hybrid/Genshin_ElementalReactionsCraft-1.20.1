@@ -1,26 +1,35 @@
 package com.dsp2.genshinerc.common.core.reaction;
 
+import com.dsp2.genshinerc.GenshinERC;
+import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.element.ElementAuraManager;
+import com.dsp2.genshinerc.common.core.element.ElementGauge;
 import com.dsp2.genshinerc.common.core.element.ElementType;
-import net.minecraft.core.BlockPos;
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.Level;
-import net.minecraft.world.level.material.Fluids;
-import net.minecraftforge.event.entity.living.LivingEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
-@Mod.EventBusSubscriber(modid = "genshinerc")
+@Mod.EventBusSubscriber(modid = GenshinERC.MODID)
 public final class EnvironmentalReactions {
     private EnvironmentalReactions() {}
-    @SubscribeEvent
-    public static void onLivingTick(LivingEvent.LivingTickEvent event) {
-        LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide() || entity.tickCount % 10 != 0) return;
-        Level level = entity.level();
-        BlockPos pos = entity.blockPosition();
 
-        if (entity.isOnFire() && level.getFluidState(pos).is(Fluids.WATER) && ElementAuraManager.hasAura(entity, ElementType.PYRO))
-            ElementReactions.trigger(entity, null, ElementType.HYDRO, 2.0f);
+    @SubscribeEvent(priority = EventPriority.NORMAL)
+    public static void onHurt(LivingHurtEvent event) {
+        LivingEntity entity = event.getEntity();
+        if (entity.level().isClientSide() || !entity.isAlive() || entity.isSpectator()
+                || !(event.getAmount() > 0f) || !event.getSource().is(DamageTypes.ON_FIRE)
+                || !ServerConfig.NATURAL_ENABLED.get()) return;
+
+        float rest = ElementReactions.natural(entity, ElementType.PYRO, 0.3f);
+        if (rest <= 1.0e-4f) return;
+        float current = ElementAuraManager.amount(entity, ElementType.PYRO);
+        float amount = Math.min(2.0f, current + rest);
+        if (amount > current) {
+            ElementAuraManager.apply(entity, ElementType.PYRO, amount,
+                    ElementGauge.durationTicksFromUnits(amount / ElementGauge.AURA_TAX));
+        }
     }
 }

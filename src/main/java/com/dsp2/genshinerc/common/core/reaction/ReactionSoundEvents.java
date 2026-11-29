@@ -62,11 +62,9 @@ public final class ReactionSoundEvents {
         ServerLevel l = level(e);
         if (l == null) return;
         Vec3 c = center(e);
-        // 剔除了 REDSTONE_TORCH_BURNOUT，仅保留蜂巢和潮涌
         SoundEvent[] crackles = { SoundEvents.BEEHIVE_WORK, SoundEvents.CONDUIT_AMBIENT_SHORT };
         for (int i = 0; i < 3; i++) {
             SoundEvent ev = crackles[rnd().nextInt(crackles.length)];
-            // 音量提高至 3.2 且随机范围拉大，音调提高至 2.4
             send(l, c.x, c.y, c.z, ev, jitter(3.2f, 0.5f), jitter(2.4f, 0.4f), 10, 4);
         }
         send(l, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_IMPACT, jitter(1.2f, 0.3f), jitter(2.1f, 0.25f), 10, 4);
@@ -74,9 +72,7 @@ public final class ReactionSoundEvents {
 
     public static void playElectroAmbient(ServerLevel l, BlockPos pos) {
         if (l == null) return;
-        // 剔除了 REDSTONE_TORCH_BURNOUT，仅保留蜂巢和潮涌
         SoundEvent[] zaps = { SoundEvents.BEEHIVE_WORK, SoundEvents.CONDUIT_AMBIENT_SHORT };
-        // 音量提高至 2.8，音调提高至 2.3，增强随机化
         play(l, pos, zaps[rnd().nextInt(zaps.length)], jitter(2.8f, 0.5f), jitter(2.3f, 0.4f), 8, 4);
     }
 
