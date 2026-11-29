@@ -11,6 +11,7 @@
         "core.reaction.CreeperPoweredAccessor",
         "core.reaction.MixinCrystallizeItemEntity",
         "core.reaction.MixinCrystallizeHopper",
+        "core.reaction.EntityFireFlagAccessor",
         "core.damage.MixinLivingEntityArmor",
         "core.damage.DamageSourceTypeAccessor",
         "mods.core.combat.epicfight.MixinAttackAnimationImbue",

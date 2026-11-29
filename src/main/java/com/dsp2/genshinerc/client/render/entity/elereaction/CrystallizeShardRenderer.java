@@ -22,6 +22,9 @@ public final class CrystallizeShardRenderer {
     private CrystallizeShardRenderer() {}
 
     public static void render(ItemEntity item, float partialTick, PoseStack poses, MultiBufferSource buffers) {
+        float opacity = CrystallizeShardDrop.opacity(item, partialTick);
+        int alpha = Math.round(255f * opacity);
+        if (alpha == 0) return;
         int rgb = CrystallizeShardDrop.color(item.getItem());
         float age = CrystallizeShardDrop.age(item, partialTick);
         float life = CrystallizeShardDrop.life(item, partialTick);
@@ -56,10 +59,10 @@ public final class CrystallizeShardRenderer {
         Matrix4f model = poses.last().pose();
         for (int i = 0; i < SIDES; i++) {
             int next = (i + 1) % SIDES;
-            face(body, model, top, shoulders[i], shoulders[next], rgb, age, i, life);
-            face(body, model, shoulders[i], waist[i], waist[next], rgb, age, i, life);
-            face(body, model, shoulders[i], waist[next], shoulders[next], rgb, age, i, life);
-            face(body, model, waist[i], bottom, waist[next], rgb, age, i, life);
+            face(body, model, top, shoulders[i], shoulders[next], rgb, age, i, life, alpha);
+            face(body, model, shoulders[i], waist[i], waist[next], rgb, age, i, life, alpha);
+            face(body, model, shoulders[i], waist[next], shoulders[next], rgb, age, i, life, alpha);
+            face(body, model, waist[i], bottom, waist[next], rgb, age, i, life, alpha);
         }
 
         Quaternionf camera = new Quaternionf(Minecraft.getInstance().getEntityRenderDispatcher().cameraOrientation());
@@ -70,32 +73,38 @@ public final class CrystallizeShardRenderer {
         List<Vector3f> hull = convexHull(projected);
         if (hull.size() >= 3) {
             poses.mulPose(camera);
-            edge(buffers.getBuffer(CrystallizeShardRenderTypes.EDGE), poses.last().pose(), hull, rgb, life);
+            edge(buffers.getBuffer(CrystallizeShardRenderTypes.EDGE), poses.last().pose(), hull, rgb, life, opacity);
         }
 
         poses.popPose();
     }
 
     private static void face(VertexConsumer buffer, Matrix4f matrix, Vector3f first, Vector3f second, Vector3f third,
-                             int rgb, float age, int facet, float life) {
+                             int rgb, float age, int facet, float life, int alpha) {
         Vector3f normal = new Vector3f(second).sub(first).cross(new Vector3f(third).sub(first)).normalize();
         Vector3f center = new Vector3f(first).add(second).add(third);
-        if (normal.dot(center) < 0f) normal.negate();
+        if (normal.dot(center) < 0f) {
+            normal.negate();
+            Vector3f swap = second;
+            second = third;
+            third = swap;
+        }
 
         float lighting = (0.49f + 0.40f * Math.max(0f, normal.dot(LIGHT))) * (0.86f + life * 0.14f);
         float reflection = (0.04f + 0.13f * (float) Math.pow(
                 Math.max(0f, Mth.cos(age * 0.055f + facet * 1.0472f)), 5.0)) * life;
         int shaded = tint(rgb, lighting, reflection);
         int highlight = tint(rgb, lighting + 0.12f, reflection + 0.04f);
-        vertex(buffer, matrix, first, highlight, 255);
-        vertex(buffer, matrix, second, shaded, 255);
-        vertex(buffer, matrix, third, shaded, 255);
+        vertex(buffer, matrix, first, highlight, alpha);
+        vertex(buffer, matrix, second, shaded, alpha);
+        vertex(buffer, matrix, third, shaded, alpha);
     }
 
-    private static void edge(VertexConsumer buffer, Matrix4f matrix, List<Vector3f> hull, int rgb, float life) {
+    private static void edge(VertexConsumer buffer, Matrix4f matrix, List<Vector3f> hull,
+                             int rgb, float life, float opacity) {
         int glow = tint(rgb, 1.08f, 0.03f);
-        int innerAlpha = Math.round(170 + 65 * life);
-        int middleAlpha = Math.round(40 + 57 * life);
+        int innerAlpha = Math.round((170f + 65f * life) * opacity);
+        int middleAlpha = Math.round((40f + 57f * life) * opacity);
 
         float centerX = 0f;
         float centerY = 0f;

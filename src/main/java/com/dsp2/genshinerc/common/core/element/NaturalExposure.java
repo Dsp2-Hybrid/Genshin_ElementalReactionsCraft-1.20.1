@@ -36,8 +36,8 @@ public final class NaturalExposure {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide() || !entity.isAlive() || entity.isSpectator()) return;
 
-        if (entity.isInLava() && !entity.fireImmune() && !entity.isOnFire() && !entity.isInWater()
-                && (!(entity instanceof Player player) || !player.getAbilities().invulnerable)) {
+        if (!(entity instanceof Player) && entity.isInLava() && !entity.fireImmune()
+                && !entity.isOnFire() && !entity.isInWater()) {
             entity.setSecondsOnFire(15);
         }
 

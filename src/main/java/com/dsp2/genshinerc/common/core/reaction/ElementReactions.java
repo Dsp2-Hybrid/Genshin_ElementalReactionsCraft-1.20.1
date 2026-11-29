@@ -79,6 +79,7 @@ public final class ElementReactions {
     }
     public static void reset() {
         ElectroChargedTracker.reset();
+        WorldElementFields.reset();
         BurningTracker.reset();
         ResistanceShred.reset();
         ReactionDamage.reset();
@@ -450,23 +451,11 @@ public final class ElementReactions {
         return false;
     }
 
-    public static void probeSuperconduct(ServerLevel level, @Nullable LivingEntity attacker, Vec3 at) {
+    private static final double SUPERCONDUCT_RADIUS = 2.5;
+
+    public static void probeSuperconduct(ServerLevel level, @Nullable Entity attacker, Vec3 at) {
         if (level == null || at == null) return;
-        ElementalStats stats = ElementalStats.of(attacker);
-        double radius = 2.5;
-        ReactionSoundEvents.playSuperconduct(level, net.minecraft.core.BlockPos.containing(at));
-        ReactionParticles.spawnSuperconduct(level, at);
-        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
-                new AABB(at, at).inflate(radius),
-                entity -> entity.isAlive()
-                        && entity.getBoundingBox().getCenter().distanceToSqr(at) <= radius * radius
-                        && (attacker == null || ReactionTargets.isEnemy(attacker, entity)))) {
-            superconduct(target, attacker, stats);
-            ReactionText.send(target, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
-        }
-        if (attacker != null && attacker.isAlive()) {
-            ReactionText.send(attacker, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
-        }
+        superconductArea(level, at, null, attacker, ElementalStats.of(attacker));
     }
 
     public static void probeCrystallize(ServerLevel level, @Nullable LivingEntity attacker,
@@ -483,19 +472,38 @@ public final class ElementReactions {
     }
 
     private static void superconduct(LivingEntity target, @Nullable Entity attacker, ElementalStats stats) {
-        double radius = 2.5;
-        int ticks = Math.round(ServerConfig.SUPERCONDUCT_RES_SECONDS.get().floatValue() * 20f);
-        ReactionDamage.deal(target, attacker, DamageKind.CRYO, Reaction.SUPERCONDUCT, stats);
-        ResistanceShred.apply(target, ModAttributes.PHYSICAL_RESISTANCE, SUPERCONDUCT_SHRED,
-                ServerConfig.SUPERCONDUCT_RES_SHRED.get(), ticks);
-        ReactionSoundEvents.playSuperconduct(target);
-        ReactionParticles.spawnSuperconduct(target);
+        if (!(target.level() instanceof ServerLevel level)) return;
+        superconductArea(level, target.getBoundingBox().getCenter(), target, attacker, stats);
+    }
 
-        for (LivingEntity near : ReactionTargets.nearbyEnemies(target, attacker, radius)) {
-            ReactionDamage.deal(near, attacker, DamageKind.CRYO, Reaction.SUPERCONDUCT, stats);
-            ResistanceShred.apply(near, ModAttributes.PHYSICAL_RESISTANCE, SUPERCONDUCT_SHRED,
-                    ServerConfig.SUPERCONDUCT_RES_SHRED.get(), ticks);
-            ReactionParticles.spawnSuperconduct(near);
+    private static void superconductArea(ServerLevel level, Vec3 center, @Nullable LivingEntity primary,
+                                           @Nullable Entity attacker, ElementalStats stats) {
+        double radius = SUPERCONDUCT_RADIUS;
+        WorldReactionProbe.sphere(level, center, radius, attacker, ElementType.CRYO, 1.0f);
+
+        int ticks = Math.round(ServerConfig.SUPERCONDUCT_RES_SECONDS.get().floatValue() * 20f);
+        double shred = ServerConfig.SUPERCONDUCT_RES_SHRED.get();
+        if (primary == null) {
+            ReactionSoundEvents.playSuperconduct(level, net.minecraft.core.BlockPos.containing(center));
+            ReactionParticles.spawnSuperconduct(level, center);
+        } else {
+            ReactionSoundEvents.playSuperconduct(primary);
+        }
+
+        AABB bounds = new AABB(center, center).inflate(radius);
+        for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
+                entity -> entity.isAlive() && !entity.isSpectator()
+                        && (entity == primary || ReactionTargets.isEnemy(attacker, entity))
+                        && WorldReactionProbe.intersectsSphere(entity.getBoundingBox(), center, radius))) {
+            ReactionDamage.deal(target, attacker, DamageKind.CRYO, Reaction.SUPERCONDUCT, stats);
+            if (!target.isAlive()) continue;
+            ResistanceShred.apply(target, ModAttributes.PHYSICAL_RESISTANCE, SUPERCONDUCT_SHRED, shred, ticks);
+            ReactionParticles.spawnSuperconduct(target);
+            if (target != primary) ReactionText.send(target, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
+        }
+
+        if (primary == null && attacker instanceof LivingEntity living && living.isAlive()) {
+            ReactionText.send(living, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
         }
     }
 
@@ -595,7 +603,7 @@ public final class ElementReactions {
         }
     }
 
-    public static void overloadAt(ServerLevel level, LivingEntity attacker, Vec3 at) {
+    public static void overloadAt(ServerLevel level, @Nullable LivingEntity attacker, Vec3 at) {
         probeExplosion(level, attacker, at,
                 Math.max(1.0f, ServerConfig.OVERLOAD_RADIUS.get().floatValue()),
                 ServerConfig.OVERLOAD_RADIUS.get());

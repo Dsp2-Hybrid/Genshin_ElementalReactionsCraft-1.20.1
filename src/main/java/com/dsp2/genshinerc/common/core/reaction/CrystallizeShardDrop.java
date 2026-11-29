@@ -18,6 +18,12 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.phys.AABB;
+import net.minecraftforge.common.util.FakePlayer;
+
+import java.util.ArrayList;
+import java.util.Comparator;
 
 public final class CrystallizeShardDrop {
     public static final String ELEMENT_KEY = "GenshinERC_CrystalDropElement";
@@ -31,7 +37,12 @@ public final class CrystallizeShardDrop {
     private static final String LEGACY_AMOUNT = "GenshinERC_CrystallizeAmount";
     private static final String LEGACY_TICKS = "GenshinERC_CrystallizeTicks";
     private static final String LEGACY_COLOR = "GenshinERC_CrystallizeColor";
-    private static final int LIFETIME = 6000;
+    private static final String RETIRE_TICK_KEY = "GenshinERC_CrystalDropRetireTick";
+    private static final int LIFETIME = 300;
+    private static final int BLINK_TICKS = 80;
+    private static final int EXCESS_GRACE_TICKS = 40;
+    private static final int ACTIVE_LIMIT = 3;
+    private static final double GROUP_RADIUS = 48.0;
 
     private CrystallizeShardDrop() {}
 
@@ -56,6 +67,7 @@ public final class CrystallizeShardDrop {
                 (level.random.nextDouble() - 0.5) * 0.10);
 
         if (!level.addFreshEntity(shard)) return;
+        retireExcess(level, shard);
 
         Vec3 at = shard.position().add(0, 0.4, 0);
         ReactionParticles.spawnCrystallizeAura(level, shard.position(), element);
@@ -77,19 +89,89 @@ public final class CrystallizeShardDrop {
 
         ItemStack stack = shard.getItem();
         CompoundTag current = stack.getTag();
-        if (current == null || current.contains(BORN_TICK_KEY)) return;
+        if (current == null || (current.contains(BORN_TICK_KEY)
+                && current.getInt(LIFETIME_KEY) == LIFETIME)) return;
 
         ItemStack updated = stack.copy();
         CompoundTag tag = updated.getOrCreateTag();
-        tag.putLong(BORN_TICK_KEY, shard.level().getGameTime() - Math.max(0, shard.getAge()));
-        if (tag.getInt(LIFETIME_KEY) <= 0) tag.putInt(LIFETIME_KEY, LIFETIME);
+        if (!tag.contains(BORN_TICK_KEY)) tag.putLong(BORN_TICK_KEY, birthTick(shard));
+        tag.putInt(LIFETIME_KEY, LIFETIME);
         shard.setItem(updated);
     }
 
+    private static void retireExcess(ServerLevel level, ItemEntity added) {
+        long now = level.getGameTime();
+        var nearby = new ArrayList<>(level.getEntitiesOfClass(ItemEntity.class,
+                added.getBoundingBox().inflate(GROUP_RADIUS),
+                shard -> isShard(shard.getItem()) && !shard.isRemoved() && !expired(shard)
+                        && shard.distanceToSqr(added) <= GROUP_RADIUS * GROUP_RADIUS));
+        if (nearby.size() <= ACTIVE_LIMIT) return;
+
+        nearby.sort(Comparator.comparingLong(CrystallizeShardDrop::birthTick)
+                .thenComparingInt(ItemEntity::getId).reversed());
+
+        for (int i = ACTIVE_LIMIT; i < nearby.size(); i++) {
+            ItemEntity shard = nearby.get(i);
+            initializeExisting(shard);
+            ItemStack replacement = shard.getItem().copy();
+            CompoundTag tag = replacement.getOrCreateTag();
+            long deadline = now + EXCESS_GRACE_TICKS;
+            if (tag.contains(RETIRE_TICK_KEY) && tag.getLong(RETIRE_TICK_KEY) <= deadline) continue;
+            tag.putLong(RETIRE_TICK_KEY, deadline);
+            shard.setItem(replacement);
+        }
+    }
+
+    private static long birthTick(ItemEntity shard) {
+        long now = shard.level().getGameTime();
+        CompoundTag tag = shard.getItem().getTag();
+        return tag != null && tag.contains(BORN_TICK_KEY)
+                ? Math.min(now, tag.getLong(BORN_TICK_KEY))
+                : now - Math.max(0, shard.getAge());
+    }
+
+    private static long deadline(ItemEntity shard) {
+        long deadline = birthTick(shard) + LIFETIME;
+        CompoundTag tag = shard.getItem().getTag();
+        return tag != null && tag.contains(RETIRE_TICK_KEY)
+                ? Math.min(deadline, tag.getLong(RETIRE_TICK_KEY)) : deadline;
+    }
+
+    public static boolean expired(ItemEntity shard) {
+        return shard.level().getGameTime() >= deadline(shard);
+    }
+
+    public static float remaining(ItemEntity shard, float partialTick) {
+        return Math.max(0f, (float) (deadline(shard) - shard.level().getGameTime()) - partialTick);
+    }
+
+    public static float ambientFraction(ItemEntity shard) {
+        return Mth.clamp((remaining(shard, 0f) - 1.0f) / (BLINK_TICKS - 1.0f), 0f, 1f);
+    }
+
+    public static float opacity(ItemEntity shard, float partialTick) {
+        float ticks = remaining(shard, partialTick);
+        if (ticks >= BLINK_TICKS) return 1f;
+        if (ticks <= 0f) return 0f;
+
+        double elapsed = (BLINK_TICKS - ticks) / 20.0;
+        double cycles = 0.6 * elapsed + 0.3 * elapsed * elapsed;
+        double wave = 0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0);
+        float envelope = 0.30f + 0.70f * ticks / BLINK_TICKS;
+        return envelope * (float) wave;
+    }
+
     public static void collect(ItemEntity shard, Player player) {
-        if (shard.level().isClientSide() || shard.isRemoved() || !player.isAlive() || player.isSpectator()) return;
+        if (!(player instanceof ServerPlayer collector) || collector instanceof FakePlayer
+                || !(shard.level() instanceof ServerLevel level) || collector.level() != level
+                || shard.isRemoved() || !collector.isAlive() || collector.isSpectator()) return;
+
         ItemStack stack = shard.getItem();
         if (!isShard(stack)) return;
+        if (expired(shard)) {
+            shard.discard();
+            return;
+        }
 
         CompoundTag tag = stack.getTag();
         if (tag == null) return;
@@ -98,12 +180,12 @@ public final class CrystallizeShardDrop {
         ElementType element = element(tag);
         float amount = tag.getFloat(modern ? AMOUNT_KEY : LEGACY_AMOUNT);
         int ticks = tag.getInt(modern ? TICKS_KEY : LEGACY_TICKS);
+        Vec3 pickupAt = shard.position();
         shard.discard();
 
         if (element == null || !Float.isFinite(amount) || amount <= 0f || ticks <= 0) return;
-        ShieldManager.add(player, ShieldKind.ELEMENTAL, element, amount, ticks);
-        player.level().playSound(null, player.blockPosition(), SoundEvents.AMETHYST_BLOCK_CHIME,
-                SoundSource.PLAYERS, 0.72f, 1.12f + player.level().random.nextFloat() * 0.24f);
+        ShieldManager.add(collector, ShieldKind.ELEMENTAL, element, amount, ticks);
+        ReactionSoundEvents.playCrystallizePickup(level, pickupAt);
     }
 
     private static @Nullable ElementType element(CompoundTag tag) {
@@ -124,18 +206,11 @@ public final class CrystallizeShardDrop {
     }
 
     public static float age(ItemEntity shard, float partialTick) {
-        CompoundTag tag = shard.getItem().getTag();
-        if (tag != null && tag.contains(BORN_TICK_KEY)) {
-            return (float) Math.max(0L, shard.level().getGameTime() - tag.getLong(BORN_TICK_KEY)) + partialTick;
-        }
-        return Math.max(0, shard.getAge()) + partialTick;
+        return Math.max(0f, (float) (shard.level().getGameTime() - birthTick(shard))) + partialTick;
     }
 
     public static float life(ItemEntity shard, float partialTick) {
-        CompoundTag tag = shard.getItem().getTag();
-        int duration = tag == null ? LIFETIME : tag.getInt(LIFETIME_KEY);
-        if (duration <= 0) duration = LIFETIME;
-        return 1f - Mth.clamp(age(shard, partialTick) / duration, 0f, 1f);
+        return 1f - Mth.clamp(age(shard, partialTick) / LIFETIME, 0f, 1f);
     }
 
     public static float scale(ItemEntity shard, float partialTick) {

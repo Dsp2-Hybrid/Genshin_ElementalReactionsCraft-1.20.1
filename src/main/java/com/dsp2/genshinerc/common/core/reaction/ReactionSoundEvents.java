@@ -232,4 +232,10 @@ public final class ReactionSoundEvents {
     public static void playBurning(LivingEntity e) { play(e, SoundEvents.CAMPFIRE_CRACKLE, jitter(0.9f, 0.1f), jitter(1.0f, 0.1f), 14, 8); }
 
     public static void playShieldHit(LivingEntity e) { play(e, SoundEvents.SHIELD_BLOCK, jitter(1.0f, 0.1f), jitter(1.0f, 0.1f), 10, 5); }
+
+    public static void playCrystallizePickup(ServerLevel level, Vec3 at) {
+        float pitch = jitter(1.30f, 0.07f);
+        send(level, at.x, at.y, at.z, SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, pitch, 12, 4);
+        send(level, at.x, at.y, at.z, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.39f, pitch * 1.15f, 10, 3);
+    }
 }

@@ -230,13 +230,7 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         ElementalStats stats = new ElementalStats(ownerLevel, ownerMastery);
         AABB bounds = new AABB(point, point).inflate(IMPACT_RADIUS);
 
-        for (BlockPos pos : BlockPos.betweenClosed(
-                BlockPos.containing(bounds.minX, bounds.minY, bounds.minZ),
-                BlockPos.containing(bounds.maxX, bounds.maxY, bounds.maxZ))) {
-            if (!server.hasChunkAt(pos) || !intersectsSphere(new AABB(pos), point, IMPACT_RADIUS)) continue;
-            var state = server.getBlockState(pos);
-            if (!state.isAir()) ElementBlockProbe.apply(server, pos, state, attacker, ElementType.DENDRO, IMPACT_UNITS);
-        }
+        WorldReactionProbe.sphere(server, point, IMPACT_RADIUS, attacker, ElementType.DENDRO, IMPACT_UNITS);
 
         for (LivingEntity target : server.getEntitiesOfClass(LivingEntity.class, bounds,
                 entity -> HyperbloomFlight.validTarget(entity, attacker, owner)
@@ -290,6 +284,8 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         ElementalStats stats = reaction == Reaction.BLOOM
                 ? new ElementalStats(ownerLevel, ownerMastery) : ElementalStats.of(detonator);
         double radius = ServerConfig.CORE_BLAST_RADIUS.get();
+        ElementType probeElement = reaction == Reaction.BURGEON ? ElementType.PYRO : ElementType.DENDRO;
+        float probeUnits = reaction == Reaction.BURGEON ? WorldReactionProbe.PYRO_BURST_UNITS : IMPACT_UNITS;
         List<LivingEntity> targets = new ArrayList<>(ReactionTargets.nearbyEnemies(this, attacker, radius));
         if (attacker instanceof Player player && player.level() == server && player.distanceToSqr(this) <= radius * radius
                 && !targets.contains(player)) {
@@ -310,6 +306,7 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
             ReactionSoundEvents.playBloomBurst(server, blockPosition());
             ReactionParticles.spawnBloomBurst(server, position());
         }
+        WorldReactionProbe.sphere(server, center(), radius, attacker, probeElement, probeUnits);
         discard();
     }
 }

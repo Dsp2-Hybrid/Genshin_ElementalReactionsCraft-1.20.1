@@ -23,6 +23,14 @@ public final class ReactionDamage {
     private static boolean dealing;
     private static String activeIndicatorKey;
     private static String activePalette;
+    private record ReactionHit(DamageSource source, Reaction reaction) {}
+    private static ReactionHit activeHit;
+
+    @Nullable
+    public static Reaction reactionOf(DamageSource source) {
+        ReactionHit hit = activeHit;
+        return hit != null && hit.source() == source ? hit.reaction() : null;
+    }
 
     public static String indicatorPalette() {
         return activePalette;
@@ -163,6 +171,8 @@ public final class ReactionDamage {
         float absorb = target.getAbsorptionAmount();
         net.minecraft.world.phys.Vec3 priorVelocity = target.getDeltaMovement();
         int invulnerable = target.invulnerableTime;
+        ReactionHit previousHit = activeHit;
+        activeHit = new ReactionHit(source, reaction);
         boolean previous = dealing;
         ShieldImpact previousImpact = shieldImpact;
         shieldImpact = shieldCost > 1f ? new ShieldImpact(target, source, shieldCost) : null;
@@ -180,6 +190,7 @@ public final class ReactionDamage {
                 target.hurtMarked = true;
             }
         } finally {
+            activeHit = previousHit;
             target.invulnerableTime = invulnerable;
             dealing = previous;
             activeIndicatorKey = previousKey;

@@ -9,232 +9,185 @@ import net.minecraft.core.Direction;
 import net.minecraft.core.particles.DustParticleOptions;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import net.minecraft.sounds.SoundEvents;
-import net.minecraft.sounds.SoundSource;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.level.block.BaseFireBlock;
 import net.minecraft.world.level.block.Blocks;
-import net.minecraft.world.level.block.FireBlock;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.Iterator;
-import java.util.List;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.WeakHashMap;
 
 public final class WorldElementFields {
     private static final double WATER_RADIUS = 2.5;
     private static final long WATER_DURATION = 60L;
     private static final long WATER_PERIOD = 20L;
-    private static final Map<ServerLevel, List<WaterZone>> WATER_ZONES = new WeakHashMap<>();
+    private static final Map<ServerLevel, Map<BlockPos, WaterCell>> WATER = new WeakHashMap<>();
+    private static final DustParticleOptions ELECTRO = dust(0xCC66FF, 0.83f);
+    private static final DustParticleOptions HYDRO = dust(0x27C8FF, 0.70f);
 
-    private static final class WaterZone {
-        final BlockPos origin;
-        @Nullable Entity owner;
-        ElementalStats stats;
+    private static final class WaterCell {
+        @Nullable UUID owner;
+        ElementalStats stats = ElementalStats.NONE;
         long expires;
         long nextPulse;
-
-        WaterZone(BlockPos origin, @Nullable Entity owner, long now) {
-            this.origin = origin.immutable();
-            this.owner = owner;
-            this.stats = ElementalStats.of(owner);
-            this.expires = now + WATER_DURATION;
-            this.nextPulse = now;
-        }
+        long lastSeed = Long.MIN_VALUE;
     }
 
     private WorldElementFields() {}
 
+    static void reset() {
+        WATER.clear();
+    }
+
     public static void startElectroWaterZone(ServerLevel level, BlockPos pos, @Nullable Entity attacker) {
+        if (!hasWater(level, pos)) return;
         long now = level.getGameTime();
-        List<WaterZone> zones = WATER_ZONES.computeIfAbsent(level, ignored -> new ArrayList<>());
-        for (WaterZone zone : zones) {
-            if (zone.origin.distSqr(pos) <= 2.25) {
-                if (attacker != null) {
-                    zone.owner = attacker;
-                    zone.stats = ElementalStats.of(attacker);
+        BlockPos seed = pos.immutable();
+        Map<BlockPos, WaterCell> cells = WATER.computeIfAbsent(level, ignored -> new HashMap<>());
+        WaterCell existing = cells.get(seed);
+        if (existing != null && existing.lastSeed == now) return;
+
+        UUID owner = attacker == null ? null : attacker.getUUID();
+        ElementalStats stats = ElementalStats.of(attacker);
+        ArrayDeque<BlockPos> open = new ArrayDeque<>();
+        Set<BlockPos> seen = new HashSet<>();
+        open.add(seed);
+        seen.add(seed);
+
+        while (!open.isEmpty()) {
+            BlockPos at = open.removeFirst();
+            WaterCell cell = cells.computeIfAbsent(at, ignored -> new WaterCell());
+            boolean live = cell.expires > now;
+            if (!live) cell.nextPulse = now;
+            if (owner != null || !live) {
+                cell.owner = owner;
+                cell.stats = stats;
+            }
+            cell.expires = now + WATER_DURATION;
+            if (at.equals(seed)) cell.lastSeed = now;
+
+            for (Direction direction : Direction.values()) {
+                BlockPos next = at.relative(direction);
+                if (seed.distSqr(next) <= WATER_RADIUS * WATER_RADIUS && seen.add(next) && hasWater(level, next)) {
+                    open.addLast(next);
                 }
-                zone.expires = now + WATER_DURATION;
-                return;
             }
         }
-        zones.add(new WaterZone(pos, attacker, now));
+
+        if (existing == null) ReactionSoundEvents.playElectroAmbient(level, seed);
     }
 
     public static void tick() {
-        Iterator<Map.Entry<ServerLevel, List<WaterZone>>> worlds = WATER_ZONES.entrySet().iterator();
-        while (worlds.hasNext()) {
-            Map.Entry<ServerLevel, List<WaterZone>> entry = worlds.next();
-            ServerLevel level = entry.getKey();
-            List<WaterZone> zones = entry.getValue();
+        for (var world : new ArrayList<>(WATER.entrySet())) {
+            ServerLevel level = world.getKey();
+            if (level == null) continue;
+            Map<BlockPos, WaterCell> cells = world.getValue();
             long now = level.getGameTime();
-            Iterator<WaterZone> iterator = zones.iterator();
+            Set<LivingEntity> hitThisTick = new HashSet<>();
 
-            while (iterator.hasNext()) {
-                WaterZone zone = iterator.next();
-                if (now >= zone.expires) {
-                    iterator.remove();
+            for (var entry : new ArrayList<>(cells.entrySet())) {
+                BlockPos pos = entry.getKey();
+                WaterCell cell = entry.getValue();
+                if (now >= cell.expires || !hasWater(level, pos)) {
+                    cells.remove(pos, cell);
                     continue;
                 }
-                emitAmbient(level, zone, now);
-                if (now < zone.nextPulse) continue;
-                zone.nextPulse = now + WATER_PERIOD;
 
-                Entity owner = zone.owner;
-                if (owner != null && (owner.isRemoved() || owner.level() != level)) owner = null;
-                ElementalStats stats = owner == null ? zone.stats : ElementalStats.of(owner);
-                Vec3 center = Vec3.atCenterOf(zone.origin);
-                double radiusSquared = WATER_RADIUS * WATER_RADIUS;
-                AABB bounds = new AABB(center, center).inflate(WATER_RADIUS);
+                double height = level.getFluidState(pos).getHeight(level, pos);
+                if (height <= 0.0) continue;
+                if (((now + pos.asLong()) & 3L) == 0L) emit(level, pos, height, cell.expires - now);
+                if (now < cell.nextPulse) continue;
+                cell.nextPulse = now + WATER_PERIOD;
 
-                for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, bounds,
+                AABB contact = new AABB(pos.getX(), pos.getY(), pos.getZ(),
+                        pos.getX() + 1.0, pos.getY() + height, pos.getZ() + 1.0).inflate(0.025, 0.085, 0.025);
+                AABB nearby = contact.inflate(0.45, 0.30, 0.45);
+                Entity owner = cell.owner == null ? null : level.getEntity(cell.owner);
+                for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, nearby,
                         entity -> entity.isAlive() && !entity.isSpectator()
-                                && entity.getBoundingBox().getCenter().distanceToSqr(center) <= radiusSquared
-                                && (entity.isInWater() || entity.isUnderWater()
-                                || ElementAuraManager.hasAura(entity, ElementType.HYDRO)))) {
+                                && (contact.intersects(entity.getBoundingBox())
+                                    || ElementAuraManager.hasAura(entity, ElementType.HYDRO)))) {
+                    if (!hitThisTick.add(target)) continue;
                     ReactionParticles.spawnElectroArea(target, WATER_RADIUS);
                     ReactionSoundEvents.playElectroCharged(target);
-                    ReactionDamage.dealElectroCharged(target, owner, stats, owner == null);
-                }
-
-                ReactionSoundEvents.playElectroAmbient(level, zone.origin);
-                DustParticleOptions electro = dust(0xCC66FF, 0.95f);
-                DustParticleOptions hydro = dust(0x27C8FF, 0.75f);
-                for (int i = 0; i < 12; i++) {
-                    double angle = level.random.nextDouble() * Math.PI * 2.0;
-                    double distance = 0.35 + level.random.nextDouble() * WATER_RADIUS;
-                    double x = center.x + Math.cos(angle) * distance;
-                    double z = center.z + Math.sin(angle) * distance;
-                    double y = center.y + level.random.nextDouble() * 0.7;
-                    level.sendParticles(i % 2 == 0 ? electro : hydro, x, y, z, 1, 0.06, 0.05, 0.06, 0.015);
-                    if (i % 3 == 0) {
-                        level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 1, 0.02, 0.05, 0.02, 0.02);
-                    }
+                    ReactionDamage.dealElectroCharged(target, owner, cell.stats, cell.owner == null);
                 }
             }
 
-            if (zones.isEmpty()) worlds.remove();
+            if (cells.isEmpty()) WATER.remove(level, cells);
         }
     }
 
-    private static void emitAmbient(ServerLevel level, WaterZone zone, long now) {
-        long remaining = Math.max(0L, zone.expires - now);
+    private static boolean hasWater(ServerLevel level, BlockPos pos) {
+        return !level.isOutsideBuildHeight(pos) && level.isLoaded(pos)
+                && level.getFluidState(pos).is(FluidTags.WATER);
+    }
+
+    private static void emit(ServerLevel level, BlockPos pos, double height, long remaining) {
         double fade = Math.min(1.0, remaining / 16.0);
-        if (fade <= 0.0) return;
-
-        Vec3 center = Vec3.atCenterOf(zone.origin);
-        int count = Math.max(1, (int) Math.ceil(10.0 * fade));
-        DustParticleOptions electro = dust(0xCC66FF, 0.78f);
-        DustParticleOptions hydro = dust(0x27C8FF, 0.66f);
-
-        if (level.random.nextInt(4) == 0) {
-            ReactionSoundEvents.playElectroAmbient(level, zone.origin);
-        }
-
-        for (int i = 0; i < count; i++) {
-            double angle = level.random.nextDouble() * Math.PI * 2.0;
-            double radius = Math.sqrt(level.random.nextDouble()) * WATER_RADIUS;
-            double x = center.x + Math.cos(angle) * radius;
-            double z = center.z + Math.sin(angle) * radius;
-            double y = center.y + 0.12 + level.random.nextDouble() * 0.45;
-
-            level.sendParticles(i % 2 == 0 ? electro : hydro, x, y, z, 1, 0.025, 0.018, 0.025, 0.006);
-            if (i % 3 == 0) {
-                level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 1, 0.015, 0.04, 0.015, 0.018);
-            }
+        if (level.random.nextDouble() >= fade) return;
+        double x = pos.getX() + 0.13 + level.random.nextDouble() * 0.74;
+        double y = pos.getY() + height + 0.025;
+        double z = pos.getZ() + 0.13 + level.random.nextDouble() * 0.74;
+        level.sendParticles(level.random.nextBoolean() ? ELECTRO : HYDRO, x, y, z,
+                2, 0.08, 0.025, 0.08, 0.012);
+        if (level.random.nextInt(3) == 0) {
+            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 1, 0.03, 0.03, 0.03, 0.019);
         }
     }
 
     public static void applySwirlToWorld(LivingEntity center, @Nullable Entity attacker,
                                          ElementType element, float units, double radius) {
-        if (!(center.level() instanceof ServerLevel level) || radius <= 0.0) return;
-        int reach = Math.max(1, (int) Math.ceil(Math.min(radius, 6.0)));
-        BlockPos origin = center.blockPosition();
-        double radiusSquared = radius * radius;
+        if (!(center.level() instanceof ServerLevel level)) return;
+        swirlProbe(level, center.getBoundingBox().getCenter(), radius, attacker, element, units);
+    }
 
-        for (BlockPos cursor : BlockPos.betweenClosed(
-                origin.offset(-reach, -reach, -reach), origin.offset(reach, reach, reach))) {
-            BlockPos pos = cursor.immutable();
-            if (!level.isLoaded(pos)
-                    || Vec3.atCenterOf(pos).distanceToSqr(center.getBoundingBox().getCenter()) > radiusSquared) continue;
-            ElementBlockProbe.apply(level, pos, level.getBlockState(pos), attacker, element, units);
-        }
+    private static void swirlProbe(ServerLevel level, Vec3 center, double radius, @Nullable Entity attacker,
+                                   ElementType element, float units) {
+        float environmentUnits = element == ElementType.PYRO
+                ? Math.max(WorldReactionProbe.PYRO_BURST_UNITS, units) : Math.max(0.1f, units);
+        WorldReactionProbe.sphere(level, center, radius, attacker, element, environmentUnits);
     }
 
     public static void applyProbeToBlock(ServerLevel level, BlockPos pos, @Nullable Entity attacker,
                                          ElementType element, float units) {
-        if (level.isLoaded(pos)) applyToBlock(level, pos.immutable(), level.getBlockState(pos), attacker, element, units);
+        WorldReactionProbe.applyBlock(level, pos, attacker, element, units);
     }
 
     public static void applyLightningToWorld(ServerLevel level, Vec3 at, double radius, @Nullable Entity cause) {
-        LivingEntity living = cause instanceof LivingEntity l ? l : null;
-        int reach = (int) Math.ceil(radius);
-        BlockPos origin = BlockPos.containing(at);
-        boolean superconducted = false;
-        boolean overloaded = false;
-        for (BlockPos cursor : BlockPos.betweenClosed(
-                origin.offset(-reach, -reach, -reach), origin.offset(reach, reach, reach))) {
-            BlockPos pos = cursor.immutable();
-            if (!level.isLoaded(pos) || Vec3.atCenterOf(pos).distanceToSqr(at) > radius * radius) continue;
-            BlockState state = level.getBlockState(pos);
-            if (state.isAir()) continue;
-            boolean fire = state.is(BlockTags.FIRE);
-            if (fire || state.getFluidState().is(FluidTags.LAVA)) {
-                if (!overloaded) {
-                    overloaded = true;
-                    ElementReactions.overloadAt(level, living, Vec3.atCenterOf(pos));
-                }
-                if (fire) level.removeBlock(pos, false);
-                continue;
-            }
-            if (electro(level, pos, state, living, !superconducted)) superconducted = true;
-        }
+        WorldReactionProbe.sphere(level, at, radius, cause, ElementType.ELECTRO, 1.0f);
     }
 
     @Nullable
-    private static ElementType sourceElement(BlockState state) {
-        if (state.is(BlockTags.FIRE)) return ElementType.PYRO;
-        if (state.getFluidState().is(FluidTags.LAVA)) return ElementType.PYRO;
+    static ElementType sourceElement(BlockState state) {
+        if (state.is(BlockTags.FIRE) || state.getFluidState().is(FluidTags.LAVA)) return ElementType.PYRO;
         if (state.getFluidState().is(FluidTags.WATER)) return ElementType.HYDRO;
-        if (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK)) return ElementType.CRYO;
+        if (state.is(Blocks.POWDER_SNOW) || state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK)) {
+            return ElementType.CRYO;
+        }
         return null;
     }
 
-    private static boolean electro(ServerLevel level, BlockPos pos, BlockState state,
-                                   @Nullable LivingEntity attacker, boolean allowSuperconduct) {
-        boolean reacted = false;
-        if (state.getFluidState().is(FluidTags.WATER)) {
-            startElectroWaterZone(level, pos, attacker);
-            ReactionSoundEvents.playElectroAmbient(level, pos);
-        }
-        boolean powder = state.is(Blocks.POWDER_SNOW);
-        boolean loose = state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK);
-        if ((powder || loose) && allowSuperconduct) {
-            Vec3 at = Vec3.atCenterOf(pos);
-            ElementReactions.probeSuperconduct(level, attacker, at);
-            reacted = true;
-        }
-        if (loose) level.removeBlock(pos, false);
-        return reacted;
-    }
-
-    private static boolean swirlBlock(ServerLevel level, BlockPos pos, BlockState state,
-                                      @Nullable Entity attacker, float units) {
+    static boolean swirlBlock(ServerLevel level, BlockPos pos, BlockState state,
+                              @Nullable Entity attacker, float units) {
         ElementType swirled = sourceElement(state);
         if (swirled == null) return false;
-        boolean fire = state.is(BlockTags.FIRE);
-        boolean destructible = fire || state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK);
-        if (fire) spreadFire(level, pos, units);
-        if (destructible) level.removeBlock(pos, false);
+        if (WorldReactionProbe.canModify(level, attacker)
+                && (state.is(BlockTags.FIRE) || state.is(Blocks.SNOW) || state.is(Blocks.SNOW_BLOCK))) {
+            level.removeBlock(pos, false);
+        }
 
         double radius = Math.min(3.0, ServerConfig.SWIRL_RADIUS.get());
         float spread = Math.max(0.5f, Math.min(ServerConfig.SWIRL_SPREAD_UNITS.get().floatValue(), units));
@@ -242,16 +195,7 @@ public final class WorldElementFields {
         ReactionSoundEvents.playSwirl(level, pos, swirled);
         ReactionParticles.spawnSwirlAt(level, at, swirled, radius);
 
-        int reach = (int) Math.ceil(radius);
-        for (BlockPos cursor : BlockPos.betweenClosed(
-                pos.offset(-reach, -reach, -reach), pos.offset(reach, reach, reach))) {
-            BlockPos p = cursor.immutable();
-            if (p.equals(pos) || !level.isLoaded(p) || Vec3.atCenterOf(p).distanceToSqr(at) > radius * radius) continue;
-            BlockState other = level.getBlockState(p);
-            if (other.isAir()) continue;
-            ElementBlockProbe.apply(level, p, other, attacker, swirled, spread);
-        }
-
+        swirlProbe(level, at, radius, attacker, swirled, spread);
         double radiusSq = radius * radius;
         for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class,
                 new AABB(at, at).inflate(radius),
@@ -271,36 +215,6 @@ public final class WorldElementFields {
         }
         return true;
     }
-
-    private static void applyToBlock(ServerLevel level, BlockPos pos, BlockState state,
-                                     @Nullable Entity attacker, ElementType element, float units) {
-        if (element == ElementType.ANEMO) {
-            swirlBlock(level, pos, state, attacker, units);
-            return;
-        }
-        ElementBlockProbe.apply(level, pos, state, attacker, element, units);
-        if (element == ElementType.ELECTRO) electro(level, pos, state, attacker instanceof LivingEntity l ? l : null, true);
-    }
-
-    private static void spreadFire(ServerLevel level, BlockPos source, float units) {
-        level.sendParticles(ParticleTypes.SWEEP_ATTACK, source.getX() + 0.5, source.getY() + 0.5,
-                source.getZ() + 0.5, 2, 0.15, 0.12, 0.15, 0);
-        int placed = 0;
-        int limit = Math.min(3, Math.max(1, (int) Math.ceil(units)));
-        for (Direction direction : Direction.Plane.HORIZONTAL) {
-            if (placed >= limit) break;
-            BlockPos target = source.relative(direction);
-            if (!level.isLoaded(target) || !level.getBlockState(target).isAir()) continue;
-            BlockState support = level.getBlockState(target.below());
-            if (((FireBlock) Blocks.FIRE).getBurnOdds(support) <= 0) continue;
-            BlockState fire = BaseFireBlock.getState(level, target);
-            if (fire.canSurvive(level, target)) {
-                level.setBlockAndUpdate(target, fire);
-                placed++;
-            }
-        }
-    }
-
     private static DustParticleOptions dust(int rgb, float scale) {
         return new DustParticleOptions(new Vector3f(
                 ((rgb >>> 16) & 255) / 255f,

@@ -61,7 +61,7 @@ public abstract class MixinCrystallizeItemEntity {
         }
     }
 
-    @Inject(method = "tick", at = @At("HEAD"))
+    @Inject(method = "tick", at = @At("HEAD"), cancellable = true)
     private void genshinerc$floatShard(CallbackInfo callback) {
         ItemEntity shard = (ItemEntity) (Object) this;
         if (shard.level().isClientSide()) return;
@@ -72,6 +72,11 @@ public abstract class MixinCrystallizeItemEntity {
         }
 
         CrystallizeShardDrop.initializeExisting(shard);
+        if (CrystallizeShardDrop.expired(shard)) {
+            shard.discard();
+            callback.cancel();
+            return;
+        }
         double surface = genshinerc$fluidSurface(shard);
         if (!Double.isFinite(surface)) {
             genshinerc$leaveFluid(shard);

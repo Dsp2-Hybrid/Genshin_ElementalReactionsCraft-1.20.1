@@ -40,20 +40,22 @@ public final class CrystallizeShardClientVisuals {
             if (!(entity instanceof ItemEntity item) || item.isRemoved()
                     || !CrystallizeShardDrop.isShard(item.getItem())) continue;
 
+            if (CrystallizeShardDrop.expired(item)) continue;
             UUID id = item.getUUID();
             int rgb = CrystallizeShardDrop.color(item.getItem());
             float life = CrystallizeShardDrop.life(item, 0f);
             float scale = CrystallizeShardDrop.scale(item, 0f);
             double centerY = item.getY() + CrystallizeShardDrop.visualCenter(item, 0f);
-            float brightness = 0.20f + 0.80f * life;
+            float brightness = (0.20f + 0.80f * life) * CrystallizeShardDrop.opacity(item, 0f);
+            float particleFraction = CrystallizeShardDrop.ambientFraction(item);
             visible.add(id);
 
             AaapTransientLights.Handle handle = LIGHTS.get(id);
-            if (handle == null || !handle.alive()) {
-                handle = AaapTransientLights.attach(lightSpec(rgb, brightness),
+            if ((handle == null || !handle.alive()) && brightness > 0.003f) {
+                handle = AaapTransientLights.attach(lightSpec(rgb, 1f),
                         item.getX(), centerY, item.getZ(), (0.85f + scale * 0.72f) * brightness);
                 if (handle != null) LIGHTS.put(id, handle);
-            } else {
+            } else if (handle != null && handle.alive()) {
                 handle.moveTo(item.getX(), centerY, item.getZ());
                 handle.setSize((0.85f + scale * 0.72f) * brightness);
             }
@@ -62,7 +64,9 @@ public final class CrystallizeShardClientVisuals {
             if ((tick & 1L) != 0L) continue;
 
             var dust = CrystallizeShardDrop.dust(rgb, (0.90f + life * 0.48f) * scale);
-            int count = life > 0.5f ? 5 : 3;
+            float expected = (life > 0.5f ? 5f : 3f) * particleFraction;
+            int count = (int) expected;
+            if (level.random.nextFloat() < expected - count) count++;
             for (int i = 0; i < count; i++) {
                 double angle = level.random.nextDouble() * Math.PI * 2.0;
                 double radius = (0.23 + level.random.nextDouble() * 0.19) * scale;
@@ -72,7 +76,7 @@ public final class CrystallizeShardClientVisuals {
                         item.getZ() + Math.sin(angle) * radius,
                         Math.cos(angle) * 0.008, 0.012 + life * 0.026, Math.sin(angle) * 0.008);
             }
-            if (tick % 10L == 0L) {
+            if (tick % 10L == 0L && level.random.nextFloat() < particleFraction) {
                 level.addParticle(ParticleTypes.END_ROD, item.getX() + (level.random.nextDouble() - 0.5) * 0.45 * scale,
                         centerY + 0.20 * scale, item.getZ() + (level.random.nextDouble() - 0.5) * 0.45 * scale,
                         0.0, 0.015, 0.0);

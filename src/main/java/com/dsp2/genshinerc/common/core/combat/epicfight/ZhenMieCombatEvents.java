@@ -3,6 +3,7 @@ package com.dsp2.genshinerc.common.core.combat.epicfight;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
+import com.dsp2.genshinerc.common.core.reaction.Reaction;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -22,7 +23,9 @@ public final class ZhenMieCombatEvents {
 
         event.setAmount(event.getAmount() * ZhenMieManager.incomingMultiplier(victim));
         var source = event.getSource();
-        if (source.getEntity() == null && !ReactionDamage.isDealing()) return;
+        Reaction reaction = ReactionDamage.reactionOf(source);
+        if (reaction != null && reaction != Reaction.SUPERCONDUCT) return;
+        if (source.getEntity() == null && reaction == null) return;
 
         LivingEntity attacker = source.getEntity() instanceof LivingEntity living ? living : null;
         ZhenMieManager.applyDefense(victim, attacker, EfCombatBridge.classify(source),
@@ -31,6 +34,7 @@ public final class ZhenMieCombatEvents {
     }
 
     public static void onGuard(LivingEntity defender, TakeDamageEvent.Attack event) {
+        if (ReactionDamage.reactionOf(event.getDamageSource()) != null) return;
         DefenseOutcome outcome = event.isParried() ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK;
         LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;
         float damage = attacker == null ? 1.0f : (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
