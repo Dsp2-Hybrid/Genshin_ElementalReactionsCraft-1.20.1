@@ -4,6 +4,7 @@ import com.dsp2.genshinerc.GenshinERC;
 import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource;
 import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.level.Level;
@@ -29,10 +30,13 @@ public final class NaturalPlantSnowExposure {
     private static final int GAIN = 2;
     private static final int LOSS = 5;
     private static final double EPSILON = 1.0e-5;
+    private static final int PERSIST_INTERVAL = 20;
+    private static final String NBT_KEY = "GenshinPlantSnowContact";
 
     private static final class Contact {
         int time;
         int pulseDelay;
+        int persistCounter;
 
         boolean tick(boolean touching) {
             if (!touching) {
@@ -66,7 +70,8 @@ public final class NaturalPlantSnowExposure {
         LivingEntity entity = event.getEntity();
         if (entity.level().isClientSide()) return;
         if (!ServerConfig.NATURAL_ENABLED.get() || !entity.isAlive() || entity.isSpectator()) {
-            CONTACTS.remove(entity);
+            Exposure cached = CONTACTS.remove(entity);
+            if (cached != null) saveExposure(entity, cached);
             return;
         }
 
@@ -75,22 +80,82 @@ public final class NaturalPlantSnowExposure {
         Exposure exposure = CONTACTS.get(entity);
         if (exposure == null) {
             if (!snow && !plant) return;
-            exposure = new Exposure();
+            exposure = loadExposure(entity);
             CONTACTS.put(entity, exposure);
         }
 
         if (exposure.snow.tick(snow)) {
-            NaturalExposure.supplyHalfWaterRate(entity, NaturalSource.SNOW_SUPPORT, ElementType.CRYO, 0.5f);
+            NaturalExposure.supplyHalfWaterRate(entity, NaturalSource.SNOW_SUPPORT, ElementType.CRYO, 1.0f);
         }
         if (exposure.plant.tick(plant)) {
-            NaturalExposure.supplyHalfWaterRate(entity, NaturalSource.PLANT, ElementType.DENDRO, 0.8f);
+            NaturalExposure.supplyHalfWaterRate(entity, NaturalSource.PLANT, ElementType.DENDRO, 1.0f);
         }
-        if (exposure.snow.time == 0 && exposure.plant.time == 0) CONTACTS.remove(entity);
+
+        persistIfNeeded(entity, exposure);
+
+        if (exposure.snow.time == 0 && exposure.plant.time == 0) {
+            CONTACTS.remove(entity);
+            clearNbt(entity);
+        }
     }
 
     @SubscribeEvent
     public static void onServerStopped(ServerStoppedEvent event) {
+        for (Map.Entry<LivingEntity, Exposure> entry : CONTACTS.entrySet()) {
+            saveExposure(entry.getKey(), entry.getValue());
+        }
         CONTACTS.clear();
+    }
+
+    private static Exposure loadExposure(LivingEntity entity) {
+        Exposure exposure = new Exposure();
+        CompoundTag root = entity.getPersistentData();
+        if (root.contains(NBT_KEY)) {
+            CompoundTag tag = root.getCompound(NBT_KEY);
+            readContact(tag, "snow", exposure.snow);
+            readContact(tag, "plant", exposure.plant);
+        }
+        return exposure;
+    }
+
+    private static void readContact(CompoundTag root, String name, Contact contact) {
+        if (!root.contains(name)) return;
+        CompoundTag c = root.getCompound(name);
+        contact.time = c.getInt("time");
+        contact.pulseDelay = c.getInt("pulseDelay");
+        if (contact.time < 0) contact.time = 0;
+        if (contact.time > READY) contact.time = READY;
+        if (contact.pulseDelay < 0) contact.pulseDelay = 0;
+    }
+
+    private static void persistIfNeeded(LivingEntity entity, Exposure exposure) {
+        exposure.snow.persistCounter++;
+        exposure.plant.persistCounter++;
+        if (exposure.snow.persistCounter >= PERSIST_INTERVAL || exposure.plant.persistCounter >= PERSIST_INTERVAL) {
+            if (exposure.snow.persistCounter >= PERSIST_INTERVAL) exposure.snow.persistCounter = 0;
+            if (exposure.plant.persistCounter >= PERSIST_INTERVAL) exposure.plant.persistCounter = 0;
+            saveExposure(entity, exposure);
+        }
+    }
+
+    private static void saveExposure(LivingEntity entity, Exposure exposure) {
+        if (entity.isRemoved()) return;
+        CompoundTag root = entity.getPersistentData();
+        CompoundTag tag = new CompoundTag();
+        writeContact(tag, "snow", exposure.snow);
+        writeContact(tag, "plant", exposure.plant);
+        root.put(NBT_KEY, tag);
+    }
+
+    private static void writeContact(CompoundTag root, String name, Contact contact) {
+        CompoundTag c = new CompoundTag();
+        c.putInt("time", contact.time);
+        c.putInt("pulseDelay", contact.pulseDelay);
+        root.put(name, c);
+    }
+
+    private static void clearNbt(LivingEntity entity) {
+        entity.getPersistentData().remove(NBT_KEY);
     }
 
     private static boolean standingOnSnow(LivingEntity entity) {

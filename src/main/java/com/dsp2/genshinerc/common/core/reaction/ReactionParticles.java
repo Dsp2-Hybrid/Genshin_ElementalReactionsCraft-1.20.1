@@ -235,9 +235,11 @@ public final class ReactionParticles {
     }
     public static void spawnHyperbloomImpact(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnHyperbloomImpact(l, center(e)); }
     public static void spawnHyperbloomImpact(ServerLevel l, Vec3 at) {
-        burst(l, at, ParticleTypes.ELECTRIC_SPARK, 30, 0.45, 0.18);
-        burst(l, at, dust(ElementType.DENDRO, 1.1f), 16, 0.35, 0.08);
-        ring(l, at, ParticleTypes.END_ROD, 12, 0.5, 0.04);
+        burst(l, at, ParticleTypes.ELECTRIC_SPARK, 40, 0.5, 0.22);
+        burst(l, at, dust(ElementType.DENDRO, 1.25f), 24, 0.45, 0.10);
+        burst(l, at, ParticleTypes.GLOW, 12, 0.35, 0.06);
+        ring(l, at, ParticleTypes.END_ROD, 16, 0.55, 0.05);
+        l.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y, at.z, 1, 0, 0, 0, 0);
     }
 
     public static void spawnCatalyze(LivingEntity e) {

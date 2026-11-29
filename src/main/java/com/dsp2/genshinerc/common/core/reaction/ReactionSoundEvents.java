@@ -205,8 +205,17 @@ public final class ReactionSoundEvents {
 
     public static void playHyperbloomTrigger(ServerLevel l, BlockPos pos) { play(l, pos, SoundEvents.RESPAWN_ANCHOR_CHARGE, jitter(1.1f, 0.08f), jitter(1.32f, 0.12f), 12, 6); }
 
-    public static void playHyperbloomImpact(LivingEntity e) { play(e, SoundEvents.LIGHTNING_BOLT_IMPACT, jitter(1.0f, 0.1f), jitter(1.52f, 0.12f), 16, 8); }
-    public static void playHyperbloomImpact(ServerLevel l, BlockPos pos) { play(l, pos, SoundEvents.LIGHTNING_BOLT_IMPACT, jitter(1.0f, 0.1f), jitter(1.52f, 0.12f), 16, 8); }
+    public static void playHyperbloomImpact(LivingEntity e) {
+        ServerLevel l = level(e);
+        if (l == null) return;
+        Vec3 c = center(e);
+        send(l, c.x, c.y, c.z, SoundEvents.WARDEN_SONIC_BOOM, jitter(1.0f, 0.1f), jitter(1.5f, 0.12f), 16, 8);
+    }
+
+    public static void playHyperbloomImpact(ServerLevel l, BlockPos pos) {
+        if (l == null) return;
+        send(l, pos.getX() + 0.5, pos.getY() + 0.5, pos.getZ() + 0.5, SoundEvents.WARDEN_SONIC_BOOM, jitter(1.0f, 0.1f), jitter(1.5f, 0.12f), 16, 8);
+    }
 
     public static void playCatalyze(LivingEntity e) { play(e, SoundEvents.SLIME_SQUISH, jitter(1.2f, 0.1f), jitter(1.2f, 0.12f), 12, 6); }
 

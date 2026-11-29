@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.mixin.client.render;
 
-import com.dsp2.genshinerc.client.render.world.entity.CrystallizeShardRenderer;
+import com.dsp2.genshinerc.client.render.entity.elereaction.CrystallizeShardRenderer;
 import com.dsp2.genshinerc.common.core.reaction.CrystallizeShardDrop;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;

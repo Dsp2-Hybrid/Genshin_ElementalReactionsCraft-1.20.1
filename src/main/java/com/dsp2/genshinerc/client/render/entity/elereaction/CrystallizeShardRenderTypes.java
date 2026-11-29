@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.world.entity;
+package com.dsp2.genshinerc.client.render.entity.elereaction;
 
 import com.dsp2.genshinerc.GenshinERC;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
