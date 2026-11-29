@@ -22,7 +22,7 @@ public final class EntityAuras {
                 aura = new ClientAura(e.type(), nowMs);
                 auras.put(e.type(), aura);
             }
-            aura.sync(e.amount(), e.decayPerTick(), e.peak(), msg.flashed().contains(e.type()),
+            aura.sync(e.amount(), e.decayPerTick(), msg.flashed().contains(e.type()),
                     isNew, nowTicks, nowMs, cfg);
         }
 

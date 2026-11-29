@@ -65,10 +65,10 @@ public final class ZhenMieCombatEvents {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onNativeStun(EntityStunEvent event) {
         var victim = event.getStunnedEntityPatch().getOriginal();
-        if (!(victim instanceof LivingEntity living) || living.level().isClientSide()) return;
+        if (victim == null || victim.level().isClientSide()) return;
         DamageSource source = event.getDamageSource();
-        if (ZhenMieManager.staggered(living)
-                || (ShieldManager.protectsFromImpact(living) && event.getStunType() != StunType.KNOCKDOWN)
+        if (ZhenMieManager.staggered(victim)
+                || (ShieldManager.protectsFromImpact(victim) && event.getStunType() != StunType.KNOCKDOWN)
                 || (source != null && ZhenMieAttackAPI.registered(source) != null)) {
             event.setCanceled(true);
         }

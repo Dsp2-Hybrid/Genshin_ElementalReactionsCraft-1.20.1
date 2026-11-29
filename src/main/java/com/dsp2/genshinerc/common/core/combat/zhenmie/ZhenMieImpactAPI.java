@@ -11,6 +11,7 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.phys.Vec3;
 
+@SuppressWarnings({"deprecation", "removal"})
 public final class ZhenMieImpactAPI {
     public static final TagKey<EntityType<?>> NO_IMPACT =
             TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation("genshinerc", "no_impact"));

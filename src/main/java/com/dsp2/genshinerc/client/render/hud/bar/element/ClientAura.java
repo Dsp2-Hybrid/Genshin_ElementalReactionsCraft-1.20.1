@@ -170,4 +170,10 @@ public final class ClientAura {
             slot += (target - slot) * k;
         }
     }
+
+    float remainingFraction(double nowTicks) {
+        if (ghost) return 0f;
+        float max = type() == ElementType.FROZEN ? FrozenControl.MAX_GAUGE : ElementGauge.MAX_GAUGE;
+        return Mth.clamp(level(nowTicks) / max, 0f, 1f);
+    }
 }
