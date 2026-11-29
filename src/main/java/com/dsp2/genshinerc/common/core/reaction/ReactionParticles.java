@@ -122,7 +122,7 @@ public final class ReactionParticles {
 
     public static void spawnElectroArea(LivingEntity e, double radius) {
         ServerLevel l = level(e); if (l == null) return;
-        ReactionVfx.entityElectro(e, l.getGameTime() + 20L, 20, radius);
+        ReactionVFX.entityElectro(e, l.getGameTime() + 20L, 20, radius);
     }
 
     public static void spawnFreeze(LivingEntity e) {
@@ -189,7 +189,7 @@ public final class ReactionParticles {
         spawnCrystallize(l, center(e), element);
     }
     public static void spawnCrystallize(ServerLevel l, Vec3 at, ElementType element) {
-        ReactionVfx.flash(l, Kind.CRYSTALLIZE, at, colorOf(element));
+        ReactionVFX.flash(l, Kind.CRYSTALLIZE, at, colorOf(element));
         ring(l, at, dust(element, 1.4f), 44, 0.8, 0.06);
         ring(l, at, dust(ElementType.GEO, 1.2f), 30, 0.55, 0.08);
         burst(l, at, dust(ElementType.GEO, 1.1f), 40, 0.5, 0.14);
@@ -211,7 +211,7 @@ public final class ReactionParticles {
     }
     public static void spawnBloomBurst(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnBloomBurst(l, center(e)); }
     public static void spawnBloomBurst(ServerLevel l, Vec3 at) {
-        ReactionVfx.flash(l, Kind.BLOOM, at.add(0, DendroCoreEntity.CENTER_HEIGHT, 0), 0);
+        ReactionVFX.flash(l, Kind.BLOOM, at.add(0, DendroCoreEntity.CENTER_HEIGHT, 0), 0);
     }
 
     public static void spawnBurgeonTrigger(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnBurgeonTrigger(l, center(e)); }
@@ -221,7 +221,7 @@ public final class ReactionParticles {
     }
     public static void spawnBurgeonBurst(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnBurgeonBurst(l, center(e)); }
     public static void spawnBurgeonBurst(ServerLevel l, Vec3 at) {
-        ReactionVfx.flash(l, Kind.BURGEON, at.add(0, DendroCoreEntity.CENTER_HEIGHT, 0), 0);
+        ReactionVFX.flash(l, Kind.BURGEON, at.add(0, DendroCoreEntity.CENTER_HEIGHT, 0), 0);
     }
 
     public static void spawnHyperbloomTrigger(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnHyperbloomTrigger(l, center(e)); }
@@ -231,7 +231,7 @@ public final class ReactionParticles {
     }
     public static void spawnHyperbloomImpact(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnHyperbloomImpact(l, center(e)); }
     public static void spawnHyperbloomImpact(ServerLevel l, Vec3 at) {
-        ReactionVfx.flash(l, Kind.HYPERBLOOM, at, 0);
+        ReactionVFX.flash(l, Kind.HYPERBLOOM, at, 0);
     }
 
     public static void spawnCatalyze(LivingEntity e) {

@@ -50,7 +50,7 @@ final class ElectroChargedTracker {
             if (state == null) continue;
             if (!(target.level() instanceof ServerLevel level) || !target.isAlive()) {
                 if (target.level() instanceof ServerLevel oldLevel && !target.isRemoved()) {
-                    ReactionVfx.entityElectro(target, oldLevel.getGameTime(), 0, 0.0);
+                    ReactionVFX.entityElectro(target, oldLevel.getGameTime(), 0, 0.0);
                 }
                 ACTIVE.remove(target);
                 continue;
@@ -101,7 +101,7 @@ final class ElectroChargedTracker {
         int electroRemaining = estimate(electro.amount(), electroRate, next);
         int remaining = Math.min(hydroRemaining, electroRemaining);
         state.visualDuration = Math.max(state.visualDuration, remaining);
-        ReactionVfx.entityElectro(target, now + remaining, state.visualDuration, ServerConfig.EC_RADIUS.get());
+        ReactionVFX.entityElectro(target, now + remaining, state.visualDuration, ServerConfig.EC_RADIUS.get());
         state.nextVisual = now + 5L;
     }
 

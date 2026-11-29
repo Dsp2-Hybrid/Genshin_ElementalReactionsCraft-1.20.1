@@ -8,10 +8,10 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.WeakHashMap;
 
-public final class ReactionVfx {
+public final class ReactionVFX {
     private static final WeakHashMap<LivingEntity, Long> LAST_GUARD = new WeakHashMap<>();
 
-    private ReactionVfx() {}
+    private ReactionVFX() {}
 
     public static void flash(ServerLevel level, Kind kind, Vec3 position, int color) {
         ReactionVisualPacket.flash(level, kind, position, color);

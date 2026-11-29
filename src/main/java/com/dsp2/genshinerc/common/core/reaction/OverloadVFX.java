@@ -16,7 +16,7 @@ public final class OverloadVFX {
     }
 
     public static void play(ServerLevel level, Vec3 at) {
-        ReactionVfx.flash(level, com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind.OVERLOAD, at, 0);
+        ReactionVFX.flash(level, com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind.OVERLOAD, at, 0);
         BlockPos pos = BlockPos.containing(at);
         level.playSound(null, pos, SoundEvents.FIRE_EXTINGUISH, SoundSource.BLOCKS,
                 0.55f, 0.72f + level.random.nextFloat() * 0.18f);

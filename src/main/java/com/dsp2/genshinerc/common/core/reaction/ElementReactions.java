@@ -498,7 +498,7 @@ public final class ElementReactions {
     private static void superconductArea(ServerLevel level, Vec3 center, @Nullable LivingEntity primary,
                                            @Nullable Entity attacker, ElementalStats stats) {
         double radius = SUPERCONDUCT_RADIUS;
-        ReactionVfx.flash(level, Kind.SUPERCONDUCT, center, 0);
+        ReactionVFX.flash(level, Kind.SUPERCONDUCT, center, 0);
         WorldReactionProbe.sphere(level, center, radius, attacker, ElementType.CRYO, 1.0f);
 
         int ticks = Math.round(ServerConfig.SUPERCONDUCT_RES_SECONDS.get().floatValue() * 20f);

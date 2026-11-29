@@ -4,7 +4,7 @@ import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import com.dsp2.genshinerc.common.core.reaction.Reaction;
-import com.dsp2.genshinerc.common.core.reaction.ReactionVfx;
+import com.dsp2.genshinerc.common.core.reaction.ReactionVFX;
 
 import java.util.Collections;
 import java.util.Set;
@@ -50,7 +50,7 @@ public final class ZhenMieCombatEvents {
         LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;
         float damage = attacker == null ? 1.0f : (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
         if (!defender.level().isClientSide() && !BROKEN_GUARDS.remove(event)) {
-            ReactionVfx.guard(defender, attacker, outcome == DefenseOutcome.PARRY);
+            ReactionVFX.guard(defender, attacker, outcome == DefenseOutcome.PARRY);
         }
         ZhenMieManager.applyDefense(defender, attacker, EfCombatBridge.classify(event.getDamageSource()), outcome, damage);
     }
