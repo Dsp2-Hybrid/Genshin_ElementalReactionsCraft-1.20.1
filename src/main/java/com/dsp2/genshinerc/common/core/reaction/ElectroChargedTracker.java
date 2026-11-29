@@ -1,7 +1,6 @@
 package com.dsp2.genshinerc.common.core.reaction;
 
 import com.dsp2.genshinerc.common.config.ServerConfig;
-import com.dsp2.genshinerc.common.core.damage.DamageKind;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
 import com.dsp2.genshinerc.common.core.element.ElementAuraManager;
 import com.dsp2.genshinerc.common.core.element.ElementType;
@@ -49,7 +48,7 @@ final class ElectroChargedTracker {
         for (LivingEntity target : new ArrayList<>(ACTIVE.keySet())) {
             State state = ACTIVE.get(target);
             if (state == null) continue;
-            if (!(target.level() instanceof ServerLevel level) || !target.isAlive()
+            if (!(target.level() instanceof ServerLevel level) || !target.isAlive()) {
                 if (target.level() instanceof ServerLevel oldLevel && !target.isRemoved()) {
                     ReactionVfx.entityElectro(target, oldLevel.getGameTime(), 0, 0.0);
                 }
@@ -114,8 +113,8 @@ final class ElectroChargedTracker {
         }
         return maxTicks;
     }
+
     private static boolean coexist(LivingEntity t) {
         return ElementAuraManager.hasAura(t, ElementType.HYDRO) && ElementAuraManager.hasAura(t, ElementType.ELECTRO);
     }
-
 }
