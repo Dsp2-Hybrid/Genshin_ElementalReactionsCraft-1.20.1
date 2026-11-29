@@ -12,6 +12,7 @@ import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 
+import com.dsp2.genshinerc.common.core.element.ElementType;
 @Mod.EventBusSubscriber(modid = "genshinerc")
 public final class ElementalProbeEvents {
     private static final float EXPLOSION_UNITS = 1.5f;
@@ -24,12 +25,14 @@ public final class ElementalProbeEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onExplosion(ExplosionEvent.Detonate event) {
-        if (!(event.getLevel() instanceof ServerLevel)) return;
-
-        for (Entity entity : event.getAffectedEntities()) {
-            if (!(entity instanceof LivingEntity living) || !living.isAlive() || living.isSpectator()) continue;
-            ElementReactions.triggerProbe(living, null,
-                    com.dsp2.genshinerc.common.core.element.ElementType.PYRO, EXPLOSION_UNITS);
+        if (!(event.getLevel() instanceof ServerLevel level)) return;
+        Entity owner = event.getExplosion().getIndirectSourceEntity();
+        for (Entity entity : java.util.List.copyOf(event.getAffectedEntities())) {
+            if (entity instanceof DendroCoreEntity core && core.canTrigger()) {
+                core.detonate(Reaction.BURGEON, owner);
+            } else if (entity instanceof LivingEntity living && living.isAlive() && !living.isSpectator()) {
+                ElementReactions.triggerProbe(living, owner, ElementType.PYRO, EXPLOSION_UNITS);
+            }
         }
     }
 
@@ -41,12 +44,12 @@ public final class ElementalProbeEvents {
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onLightning(LivingAttackEvent event) {
-        if (!(event.getSource().getDirectEntity() instanceof LightningBolt)) return;
+        if (!(event.getSource().getDirectEntity() instanceof LightningBolt bolt)) return;
         if (!(event.getEntity().level() instanceof ServerLevel)) return;
 
         LivingEntity target = event.getEntity();
-        ElementReactions.triggerProbe(target, null,
-                com.dsp2.genshinerc.common.core.element.ElementType.ELECTRO, LIGHTNING_CENTER_UNITS);
+        Entity owner = bolt.getCause();
+        ElementReactions.triggerProbe(target, owner, ElementType.ELECTRO, LIGHTNING_CENTER_UNITS);
 
         Vec3 center = target.getBoundingBox().getCenter();
         for (LivingEntity nearby : target.level().getEntitiesOfClass(
@@ -57,8 +60,7 @@ public final class ElementalProbeEvents {
                         && !entity.isSpectator()
                         && entity.getBoundingBox().getCenter().distanceToSqr(center)
                         <= LIGHTNING_RADIUS * LIGHTNING_RADIUS)) {
-            ElementReactions.triggerProbe(nearby, null,
-                    com.dsp2.genshinerc.common.core.element.ElementType.ELECTRO, LIGHTNING_NEAR_UNITS);
+            ElementReactions.triggerProbe(nearby, owner, ElementType.ELECTRO, LIGHTNING_NEAR_UNITS);
         }
     }
 }

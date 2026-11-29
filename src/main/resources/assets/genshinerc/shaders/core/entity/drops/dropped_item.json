@@ -1,6 +1,6 @@
 {
-    "vertex": "genshinerc:dropped_item",
-    "fragment": "genshinerc:dropped_item",
+    "vertex": "genshinerc:entity/drops/dropped_item",
+    "fragment": "genshinerc:entity/drops/dropped_item",
     "attributes": ["Position", "Color"],
     "samplers": [],
     "uniforms": [

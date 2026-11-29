@@ -8,7 +8,6 @@ import com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterA
 import com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementOpacityProcessor;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
-import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRenderer;
 import com.mojang.logging.LogUtils;
 import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;
@@ -57,7 +56,12 @@ public final class ElementShellRenderer {
 
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
         VFXConfig cfg = VFXConfig.get();
-        if (!cfg.elementShellEnabled) return;
+        if (!cfg.elementShellEnabled) {
+            SHELLS.values().forEach(Shell::stop);
+            SHELLS.clear();
+            ElementOpacityProcessor.currentAlpha = 0f;
+            return;
+        }
 
         Minecraft mc = Minecraft.getInstance();
         ClientLevel level = mc.level;
@@ -81,30 +85,26 @@ public final class ElementShellRenderer {
                 continue;
             }
             if (entity.distanceToSqr(cam) > MAX_DISTANCE_SQR) continue;
-            if (entity == mc.player && mc.options.getCameraType().isFirstPerson()) continue;
-            
-
+            boolean localFirstPerson = entity == mc.player && mc.options.getCameraType().isFirstPerson();
 
             EntityAuras auras = ClientAuraCache.get(entity.getId());
             float hydro = auras == null ? 0f : auras.gauge(ElementType.HYDRO);
-
             Shell shell = SHELLS.get(entity.getId());
-            
-            if (hydro <= 0.001f) {
-                if (shell != null) { 
-                    shell.stop(); 
-                    SHELLS.remove(entity.getId()); 
-                }
+
+            if (shell == null) {
+                if (hydro <= 0.001f) continue;
+                shell = new Shell(HYDRO_EFFECT);
+                SHELLS.put(entity.getId(), shell);
+            } else if (hydro <= 0.001f && (shell.emitter == null || !shell.emitter.exists() || shell.alpha < 0.002f)) {
+                shell.stop();
+                SHELLS.remove(entity.getId());
                 continue;
             }
-            
-            if (shell == null) { 
-                shell = new Shell(HYDRO_EFFECT); 
-                SHELLS.put(entity.getId(), shell); 
-            }
-            shell.setVisible(EffekVisibilityManager.isVisible(entity));
+
+            shell.setVisible(!localFirstPerson && EffekVisibilityManager.isVisible(entity));
             shell.lastSeenFrame = frame;
-            maxAlphaThisFrame = Math.max(maxAlphaThisFrame, shell.tick(living, hydro, cfg, partialTick, dt));
+            float alpha = shell.tick(living, Math.max(0f, hydro), cfg, partialTick, dt);
+            if (!localFirstPerson) maxAlphaThisFrame = Math.max(maxAlphaThisFrame, alpha);
         }
 
         SHELLS.values().removeIf(s -> {
@@ -197,7 +197,13 @@ public final class ElementShellRenderer {
                         });
                 return 0f;
             }
-            if (emitter == null || !emitter.exists()) return 0f;
+            if (emitter == null) return 0f;
+            if (!emitter.exists()) {
+                AaapLightRegistry.remove(emitter);
+                emitter = null;
+                requested = false;
+                return 0f;
+            }
 
             float gaugeAlpha = gauge >= 3f ? 1f : Mth.clamp(gauge / 3f, 0f, 1f);
             float reactionAlpha = ElementReactionDim.factor(entity.getId(), cfg);
@@ -222,7 +228,7 @@ public final class ElementShellRenderer {
             emitter.setPosition((float) x, (float) y, (float) z);
 
             float lightI = cfg.aaaLightIntensity * alpha;
-            if (cfg.aaaLightEnabled && AaapLightRenderer.isActive() && lightI > 0.01f) {
+            if (cfg.aaaLightEnabled && lightI > 0.0005f) {
                 AaapLightRegistry.put(emitter, new AaapLightRegistry.Light(x, y, z,
                         smoothedSize * cfg.aaaLightRadiusScale, smoothedSize * 0.5f,
                         HYDRO_LIGHT[0], HYDRO_LIGHT[1], HYDRO_LIGHT[2], lightI));

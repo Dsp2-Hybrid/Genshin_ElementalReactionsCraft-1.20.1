@@ -14,7 +14,11 @@ import java.util.function.Supplier;
 
 public record SyncAuraPacket(int entityId, List<Entry> auras, EnumSet<ElementType> flashed) {
 
-    public record Entry(ElementType type, float amount, float decayPerTick) {}
+    public record Entry(ElementType type, float amount, float decayPerTick, float peak) {
+        public Entry(ElementType type, float amount, float decayPerTick) {
+            this(type, amount, decayPerTick, amount);
+        }
+    }
 
     public static void encode(SyncAuraPacket msg, FriendlyByteBuf buf) {
         buf.writeVarInt(msg.entityId);
@@ -22,6 +26,7 @@ public record SyncAuraPacket(int entityId, List<Entry> auras, EnumSet<ElementTyp
             b.writeEnum(e.type());
             b.writeFloat(e.amount());
             b.writeFloat(e.decayPerTick());
+            b.writeFloat(e.peak());
         });
         buf.writeEnumSet(msg.flashed, ElementType.class);
     }
@@ -29,7 +34,7 @@ public record SyncAuraPacket(int entityId, List<Entry> auras, EnumSet<ElementTyp
     public static SyncAuraPacket decode(FriendlyByteBuf buf) {
         int id = buf.readVarInt();
         List<Entry> auras = buf.readCollection(ArrayList::new,
-                b -> new Entry(b.readEnum(ElementType.class), b.readFloat(), b.readFloat()));
+                b -> new Entry(b.readEnum(ElementType.class), b.readFloat(), b.readFloat(), b.readFloat()));
         EnumSet<ElementType> flashed = buf.readEnumSet(ElementType.class);
         return new SyncAuraPacket(id, auras, flashed);
     }

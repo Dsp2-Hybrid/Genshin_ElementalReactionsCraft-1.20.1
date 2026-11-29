@@ -1,6 +1,8 @@
 package com.dsp2.genshinerc.client.render.vfx.aura.elevfx;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenSurface;
+import com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache;
+import com.dsp2.genshinerc.common.core.element.ElementType;
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.Minecraft;
@@ -43,6 +45,10 @@ public final class ElementCryoVisuals {
             if (!(entity instanceof LivingEntity living) || !FrozenSurface.frozen(living) || living.isInvisible()
                     || (living == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson())) continue;
             if (mc.player == null || mc.player.distanceToSqr(living) > 1024.0) continue;
+            var auras = ClientAuraCache.get(living.getId());
+            float life = auras == null ? 0f : auras.remainingFraction(ElementType.FROZEN);
+            float tail = Math.min(1f, life / 0.30f);
+            if (random.nextFloat() >= tail * tail * (3f - 2f * tail)) continue;
             double spread = living.getBbWidth() * 1.1;
             double angle = random.nextDouble() * Math.PI * 2.0;
             double radial = 0.018 + random.nextDouble() * 0.045;

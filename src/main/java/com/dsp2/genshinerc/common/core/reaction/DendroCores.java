@@ -11,25 +11,36 @@ import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.jetbrains.annotations.Nullable;
 
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
 public final class DendroCores {
+    private static final Comparator<DendroCoreEntity> OLDEST_FIRST =
+            Comparator.comparingLong(DendroCoreEntity::birthTick).thenComparingInt(Entity::getId);
+
     private DendroCores() {}
 
-    static void spawn(LivingEntity target, @Nullable Entity owner, ElementalStats stats) {
-        if (!(target.level() instanceof ServerLevel level)) return;
-        List<DendroCoreEntity> near = nearby(level, target.position(), ServerConfig.CORE_LIMIT_RADIUS.get());
-        near.sort(Comparator.comparingInt((DendroCoreEntity c) -> c.tickCount).reversed());
-        int max = ServerConfig.CORE_MAX.get();
-        while (near.size() >= max) near.remove(0).detonate(Reaction.BLOOM, null);
-
+    static boolean spawn(LivingEntity target, @Nullable Entity owner, ElementalStats stats) {
+        if (!(target.level() instanceof ServerLevel level)) return false;
         DendroCoreEntity core = new DendroCoreEntity(ModEntities.DENDRO_CORE.get(), level);
-        core.setPos(target.getX() + (level.random.nextDouble() - 0.5) * 0.6,
-                target.getY() + target.getBbHeight() * 0.5,
-                target.getZ() + (level.random.nextDouble() - 0.5) * 0.6);
+        core.setPos(target.getX() + (level.random.nextDouble() - 0.5) * 0.60,
+                target.getY() + Math.min(0.65, target.getBbHeight() * 0.5),
+                target.getZ() + (level.random.nextDouble() - 0.5) * 0.60);
         core.setOwner(owner == null ? null : owner.getUUID(), stats);
-        level.addFreshEntity(core);
+        core.arm();
+        if (!level.addFreshEntity(core)) return false;
+
+        var near = new ArrayList<>(nearby(level, core.position(), ServerConfig.CORE_LIMIT_RADIUS.get()));
+        near.sort(OLDEST_FIRST);
+        int excess = near.size() - Math.max(1, ServerConfig.CORE_MAX.get());
+        for (DendroCoreEntity candidate : near) {
+            if (excess <= 0) break;
+            if (!candidate.isSeed()) continue;
+            candidate.detonate(Reaction.BLOOM, null);
+            if (!candidate.isSeed()) excess--;
+        }
+        return true;
     }
 
     static void detonateNear(LivingEntity target, @Nullable Entity attacker, ElementType element) {
@@ -40,9 +51,9 @@ public final class DendroCores {
         }
     }
 
-    private static List<DendroCoreEntity> nearby(ServerLevel level, Vec3 pos, double radius) {
-        double r2 = radius * radius;
-        return level.getEntitiesOfClass(DendroCoreEntity.class, new AABB(pos, pos).inflate(radius),
-                c -> !c.isRemoved() && !c.isHoming() && c.position().distanceToSqr(pos) <= r2);
+    private static List<DendroCoreEntity> nearby(ServerLevel level, Vec3 position, double radius) {
+        double radiusSquared = radius * radius;
+        return level.getEntitiesOfClass(DendroCoreEntity.class, new AABB(position, position).inflate(radius),
+                core -> core.isSeed() && core.position().distanceToSqr(position) <= radiusSquared);
     }
 }

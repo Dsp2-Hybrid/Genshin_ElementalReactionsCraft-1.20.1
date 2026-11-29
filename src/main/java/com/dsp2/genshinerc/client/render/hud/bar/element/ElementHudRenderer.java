@@ -80,7 +80,8 @@ public final class ElementHudRenderer {
         float filled = width * fill;
         if (fill > 0.001f && filled > 0f && height > 0f) {
             if (reaction) {
-                HudDraw.rect(m, buffers, x, y, x + filled, y + height, z, tint, alpha * 0.92f);
+                HudDraw.rect(m, buffers, x, y, x + filled, y + height, z,
+                        HudDraw.lerpRgb(tint, 0xFFFFFF, white), alpha * 0.92f);
                 sweep(m, buffers, x, y, filled, height, z, alpha, now);
             } else {
                 HudDraw.rect(m, buffers, x, y, x + filled, y + height, z,

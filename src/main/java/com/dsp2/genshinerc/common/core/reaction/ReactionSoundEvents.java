@@ -171,7 +171,13 @@ public final class ReactionSoundEvents {
     }
 
     public static void playBloom(LivingEntity e) {
-        play(e, SoundEvents.BONE_MEAL_USE, jitter(1.2f, 0.08f), jitter(0.86f, 0.1f), 14, 6);
+        ServerLevel level = level(e);
+        if (level == null) return;
+        Vec3 at = center(e);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.BONE_MEAL_USE, SoundSource.PLAYERS,
+                1.34f, jitter(0.96f, 0.10f));
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.AZALEA_LEAVES_PLACE, SoundSource.PLAYERS,
+                0.72f, jitter(1.32f, 0.08f));
     }
 
     public static void playBloomBurst(LivingEntity e) {
@@ -179,23 +185,35 @@ public final class ReactionSoundEvents {
         if (l != null) playBloomBurst(l, e.blockPosition());
     }
 
-    public static void playBloomBurst(ServerLevel l, BlockPos pos) { play(l, pos, SoundEvents.SWEET_BERRY_BUSH_PLACE, jitter(1.3f, 0.1f), jitter(0.76f, 0.1f), 16, 8); }
+    public static void playBloomBurst(ServerLevel level, BlockPos pos) {
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS,
+                1.18f, jitter(1.42f, 0.09f));
+        level.playSound(null, pos, SoundEvents.AZALEA_LEAVES_BREAK, SoundSource.PLAYERS,
+                1.43f, jitter(0.83f, 0.08f));
+    }
 
     public static void playBurgeonTrigger(LivingEntity e) {
         ServerLevel l = level(e);
         if (l != null) playBurgeonTrigger(l, e.blockPosition());
     }
 
-    public static void playBurgeonTrigger(ServerLevel l, BlockPos pos) { play(l, pos, SoundEvents.AZALEA_LEAVES_PLACE, jitter(1.0f, 0.08f), jitter(1.08f, 0.1f), 12, 6); }
+    public static void playBurgeonTrigger(ServerLevel level, BlockPos pos) {
+        level.playSound(null, pos, SoundEvents.AZALEA_LEAVES_PLACE, SoundSource.PLAYERS,
+                1.0f, jitter(0.88f, 0.07f));
+        level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS,
+                1.1f, jitter(1.25f, 0.08f));
+    }
 
     public static void playBurgeonBurst(LivingEntity e) {
         ServerLevel l = level(e);
         if (l != null) playBurgeonBurst(l, e.blockPosition());
     }
 
-    public static void playBurgeonBurst(ServerLevel l, BlockPos pos) {
-        play(l, pos, SoundEvents.GENERIC_EXPLODE, jitter(1.4f, 0.1f), jitter(1.02f, 0.1f), 20, 10);
-        play(l, pos, SoundEvents.AZALEA_LEAVES_BREAK, jitter(1.0f, 0.1f), jitter(0.95f, 0.1f), 14, 6);
+    public static void playBurgeonBurst(ServerLevel level, BlockPos pos) {
+        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS,
+                1.62f, jitter(0.87f, 0.08f));
+        level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS,
+                1.05f, jitter(0.82f, 0.10f));
     }
 
     public static void playHyperbloomTrigger(LivingEntity e) {
@@ -234,8 +252,10 @@ public final class ReactionSoundEvents {
     public static void playShieldHit(LivingEntity e) { play(e, SoundEvents.SHIELD_BLOCK, jitter(1.0f, 0.1f), jitter(1.0f, 0.1f), 10, 5); }
 
     public static void playCrystallizePickup(ServerLevel level, Vec3 at) {
-        float pitch = jitter(1.30f, 0.07f);
-        send(level, at.x, at.y, at.z, SoundEvents.AMETHYST_BLOCK_CHIME, 0.75f, pitch, 12, 4);
-        send(level, at.x, at.y, at.z, SoundEvents.EXPERIENCE_ORB_PICKUP, 0.39f, pitch * 1.15f, 10, 3);
+        float pitch = jitter(1.23f, 0.07f);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS,
+                1.25f, pitch);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS,
+                0.58f, pitch * 1.13f);
     }
 }

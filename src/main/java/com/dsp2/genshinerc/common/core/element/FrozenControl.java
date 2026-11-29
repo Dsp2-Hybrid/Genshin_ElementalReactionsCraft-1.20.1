@@ -12,6 +12,8 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.monster.Creeper;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.entity.monster.Witch;
 import net.minecraftforge.event.entity.EntityTeleportEvent;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
@@ -104,6 +106,11 @@ public final class FrozenControl {
                             && ElementAuraManager.hasAura(entity, ElementType.CRYO));
         }
 
+        if (active(entity) && entity instanceof ServerPlayer player && player.getAbilities().flying
+                && !player.isSpectator()) {
+            player.getAbilities().flying = false;
+            player.onUpdateAbilities();
+        }
         updateWaterGravity(entity);
         restoreMobAi(entity);
 
@@ -154,8 +161,9 @@ public final class FrozenControl {
     }
 
     private static void updateWaterGravity(LivingEntity entity) {
-        boolean frozenInWater = active(entity)
-                && (entity.isInWater() || entity.isUnderWater());
+        boolean frozenInWater = active(entity) && !entity.isSpectator() && !entity.isPassenger()
+                && (entity.isInWater() || entity.isUnderWater())
+                && (!(entity instanceof Player player) || !player.getAbilities().flying);
 
         if (frozenInWater) {
             if (!entity.getPersistentData().contains(NO_GRAVITY_MEMORY)) {
@@ -179,6 +187,8 @@ public final class FrozenControl {
                     .getBoolean(NO_GRAVITY_MEMORY);
             entity.getPersistentData().remove(NO_GRAVITY_MEMORY);
             entity.setNoGravity(previous);
+            entity.hasImpulse = true;
+            entity.hurtMarked = true;
         }
     }
 

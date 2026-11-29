@@ -271,9 +271,10 @@ public final class WorldReactionProbe {
 
         if (element == ElementType.ELECTRO || element == ElementType.PYRO) {
             Reaction trigger = element == ElementType.ELECTRO ? Reaction.HYPERBLOOM : Reaction.BURGEON;
-            for (DendroCoreEntity core : level.getEntitiesOfClass(DendroCoreEntity.class, bounds,
+            AABB candidates = bounds.inflate(0.025);
+            for (DendroCoreEntity core : level.getEntitiesOfClass(DendroCoreEntity.class, candidates,
                     entity -> entity != attacker && entity.canTrigger())) {
-                if (!intersects.test(core.getBoundingBox())) continue;
+                if (!intersects.test(core.getBoundingBox().inflate(0.025))) continue;
                 core.detonate(trigger, attacker);
                 handled = true;
             }

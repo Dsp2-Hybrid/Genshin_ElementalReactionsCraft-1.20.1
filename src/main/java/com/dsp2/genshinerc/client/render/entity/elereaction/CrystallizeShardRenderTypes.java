@@ -15,6 +15,7 @@ import net.minecraftforge.fml.common.Mod;
 
 import java.io.IOException;
 
+@SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(modid = GenshinERC.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class CrystallizeShardRenderTypes extends RenderStateShard {
     private static ShaderInstance shader;
@@ -43,7 +44,7 @@ public final class CrystallizeShardRenderTypes extends RenderStateShard {
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
-                        new ResourceLocation(GenshinERC.MODID, "dropped_item"), DefaultVertexFormat.POSITION_COLOR),
+                        new ResourceLocation(GenshinERC.MODID, "entity/drops/shard_alpha"), DefaultVertexFormat.POSITION_COLOR),
                 loaded -> shader = loaded);
     }
 }

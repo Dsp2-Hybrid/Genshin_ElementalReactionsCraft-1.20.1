@@ -8,6 +8,8 @@ import net.minecraft.world.phys.Vec3;
 
 import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.damage.DamageKind;
+import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
+import net.minecraft.world.entity.player.Player;
 import com.dsp2.genshinerc.common.core.damage.ElementalMath;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
 import com.dsp2.genshinerc.common.core.element.ElementAuraManager;
@@ -30,6 +32,8 @@ public final class ElementReactions {
     }
 
     private static final float EPS = 1.0e-4f;
+    private static final String BLOOM_COOLDOWN = "GenshinERC_BloomReadyTick";
+    private static final int BLOOM_INTERVAL = 20;
     private static final float MIN_NATURAL_SCALE = 0.25f;
     private static final float PRESSURE_PER_TICK = 0.016f;
     private static final float RECOVERY_PER_TICK = 0.0125f;
@@ -164,7 +168,6 @@ public final class ElementReactions {
         pressure.interval = interval;
         return result.reaction().remaining();
     }
-
     private static NaturalResult resolveNatural(LivingEntity target, ElementType trigger,
                                                  float units, boolean allowElectroCharged) {
         ReactionResult result = new ReactionResult();
@@ -193,16 +196,14 @@ public final class ElementReactions {
                 if (consumes) {
                     float ratio = trigger == ElementType.PYRO && aura == ElementType.HYDRO
                             ? 1.5f : ReactionRules.ratio(trigger, aura);
-                    used = ElementAuraManager.consume(target, aura, remaining * ratio, false);
+                    used = ElementAuraManager.consumeNatural(target, aura, remaining * ratio);
                     if (used <= 0f) continue;
                     input = Math.min(remaining, used / ratio);
                     remaining = Math.max(0f, remaining - input);
                 }
 
                 if (reaction == Reaction.FREEZE) {
-                    float frozen = ElementAuraManager.amount(target, ElementType.FROZEN);
-                    ElementAuraManager.freeze(target, frozen + 2f * Math.min(input, used));
-                    if (!FrozenControl.active(target)) continue;
+                    if (!ElementAuraManager.addFreeze(target, 2f * Math.min(input, used), true)) continue;
                 }
                 if (target.isUnderWater() && (reaction == Reaction.SWIRL || reaction == Reaction.CRYSTALLIZE)) continue;
                 if (reaction.once() && result.has(reaction)) continue;
@@ -240,6 +241,14 @@ public final class ElementReactions {
         return new NaturalResult(result, units - remaining);
     }
 
+    private static boolean bloomReady(LivingEntity target, long now) {
+        return !target.getPersistentData().contains(BLOOM_COOLDOWN)
+                || now >= target.getPersistentData().getLong(BLOOM_COOLDOWN);
+    }
+
+    private static void markBloom(LivingEntity target, long now) {
+        target.getPersistentData().putLong(BLOOM_COOLDOWN, now + BLOOM_INTERVAL);
+    }
     private static int sharedCooldown(Reaction reaction) {
         return switch (reaction) {
             case OVERLOAD, SUPERCONDUCT -> 8;
@@ -251,6 +260,7 @@ public final class ElementReactions {
 
     private static boolean allowNaturalEffect(LivingEntity target, Reaction reaction) {
         long now = target.level().getGameTime();
+        if (reaction == Reaction.BLOOM && !bloomReady(target, now)) return false;
         if (reaction == Reaction.CRYSTALLIZE && now < CRYSTALLIZE_AT.getOrDefault(target, Long.MIN_VALUE)) {
             return false;
         }
@@ -317,6 +327,7 @@ public final class ElementReactions {
                         && target.level().getGameTime() < CRYSTALLIZE_AT.getOrDefault(target, Long.MIN_VALUE)) continue;
 
                 long reactionNow = target.level().getGameTime();
+                if (reaction == Reaction.BLOOM && !bloomReady(target, reactionNow)) continue;
                 java.util.EnumMap<Reaction, Long> cooldowns =
                         REACTION_COOLDOWNS.computeIfAbsent(target, ignored -> new java.util.EnumMap<>(Reaction.class));
                 long reactionCooldown = cooldowns.getOrDefault(reaction, Long.MIN_VALUE);
@@ -339,6 +350,15 @@ public final class ElementReactions {
                     }
                 } else if (!before.contains(aura)) continue;
 
+                if (reaction == Reaction.FREEZE) {
+                    if (ElementAuraManager.addFreeze(target, 2f * Math.min(triggerUsed, used), false)) {
+                        result.add(reaction);
+                        ReactionSoundEvents.playFreeze(target);
+                        ReactionParticles.spawnFreeze(target);
+                        ReactionText.send(target, reaction, trigger, aura);
+                    }
+                    continue;
+                }
                 if (reaction == Reaction.SWIRL) swirled.add(swirlElement);
                 boolean first = result.add(reaction);
                 if (!first && reaction.once()) continue;
@@ -398,14 +418,6 @@ public final class ElementReactions {
             case SUPERCONDUCT -> {
                 superconduct(t, atk, s);
             }
-            case FREEZE -> {
-                if (FrozenControl.resistance(t) >= 1.0) break;
-                ElementAuraManager.freeze(t, 2f * Math.min(triggerUsed, used));
-                if (FrozenControl.active(t)) {
-                    ReactionSoundEvents.playFreeze(t);
-                    ReactionParticles.spawnFreeze(t);
-                }
-            }
             case SHATTER -> {
                 shatter(t, atk, s);
             }
@@ -419,9 +431,16 @@ public final class ElementReactions {
                 ReactionParticles.spawnCrystallize(t, aura);
             }
             case BLOOM -> {
-                if (!naturalMode) DendroCores.spawn(t, atk, s);
-                ReactionSoundEvents.playBloom(t);
-                ReactionParticles.spawnBloom(t);
+                Entity owner = naturalMode && t instanceof Player ? t : atk;
+                ElementalStats stats = owner == null ? s : ElementalStats.of(owner);
+                long now = t.level().getGameTime();
+                if (bloomReady(t, now)) {
+                    markBloom(t, now);
+                    if (DendroCores.spawn(t, owner, stats)) {
+                        ReactionSoundEvents.playBloom(t);
+                        ReactionParticles.spawnBloom(t);
+                    }
+                }
             }
             case CATALYZE -> {
                 ElementAuraManager.quicken(t, used);
@@ -479,6 +498,7 @@ public final class ElementReactions {
     private static void superconductArea(ServerLevel level, Vec3 center, @Nullable LivingEntity primary,
                                            @Nullable Entity attacker, ElementalStats stats) {
         double radius = SUPERCONDUCT_RADIUS;
+        ReactionVfx.flash(level, Kind.SUPERCONDUCT, center, 0);
         WorldReactionProbe.sphere(level, center, radius, attacker, ElementType.CRYO, 1.0f);
 
         int ticks = Math.round(ServerConfig.SUPERCONDUCT_RES_SECONDS.get().floatValue() * 20f);

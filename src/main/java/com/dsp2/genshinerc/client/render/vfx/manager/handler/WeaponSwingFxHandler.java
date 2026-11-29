@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.manager.handler;
 
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.BladeSampler;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.BladeSegment;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.SwingFxProfile;
@@ -41,6 +42,8 @@ public final class WeaponSwingFxHandler {
                 ParticleEmitterInfo sweptInfo = ParticleEmitterInfo.create(e.level(), profile.sweptEffect())
                         .position(mid.x, mid.y, mid.z);
                 AAALevel.addParticle(e.level(), true, sweptInfo);
+                AaapTransientLights.spawnCustom(profile.sweptEffect(), mid.x, mid.y, mid.z,
+                        Math.max(0.45f, profile.sweptScale()), 0.18f, 0.14f);
             }
 
             if (profile.followEffect() != null) {
@@ -48,6 +51,8 @@ public final class WeaponSwingFxHandler {
                 ParticleEmitterInfo followInfo = ParticleEmitterInfo.create(e.level(), profile.followEffect())
                         .position(anchor.x, anchor.y, anchor.z);
                 AAALevel.addParticle(e.level(), true, followInfo);
+                AaapTransientLights.spawnCustom(profile.followEffect(), anchor.x, anchor.y, anchor.z,
+                        Math.max(0.45f, profile.followScale()), 0.22f, 0.17f);
             }
         }
         LAST.put(e.getId(), cur);

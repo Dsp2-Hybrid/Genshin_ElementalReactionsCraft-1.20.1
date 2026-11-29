@@ -1,8 +1,6 @@
 package com.dsp2.genshinerc.client.events.reaction;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenSurface;
-import com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache;
-import com.dsp2.genshinerc.common.core.element.ElementType;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import com.dsp2.genshinerc.common.core.element.FrozenWaterControl;
 import net.minecraft.client.Minecraft;
@@ -47,14 +45,13 @@ public final class ClientActionLock {
         Minecraft mc = Minecraft.getInstance();
         if (mc.player == null || event.getEntity() != mc.player) return;
         LocalPlayer player = mc.player;
+        if (FrozenSurface.frozen(player) && player.getAbilities().flying && !player.isSpectator()) {
+            player.getAbilities().flying = false;
+        }
         if (!player.isAlive() || player.isSpectator() || player.getAbilities().flying || player.isInWater()
                 || player.onGround() || player.isPassenger() || player.isNoGravity()) return;
 
-        boolean frozen = FrozenSurface.frozen(player);
-        var auras = ClientAuraCache.get(player.getId());
-        boolean cryo = auras != null && auras.hasActive(ElementType.CRYO);
-        if (!frozen && !cryo) return;
-
+        if (!FrozenSurface.frozen(player)) return;
         Vec3 velocity = player.getDeltaMovement();
         if (velocity.y > -0.02) return;
 
@@ -65,7 +62,7 @@ public final class ClientActionLock {
 
         double target = surface - FrozenWaterControl.SINK;
         float distance = player.fallDistance + (float) Math.max(0.0, feet - target);
-        if (frozen && FrozenWaterControl.fallRatio(player, distance, 1.0f) >= FrozenWaterControl.SHATTER_RATIO) return;
+        if (FrozenWaterControl.fallRatio(player, distance, 1.0f) >= FrozenWaterControl.SHATTER_RATIO) return;
         if (!player.level().noCollision(player, box.move(0.0, target - feet, 0.0))) return;
 
         player.setPos(player.getX(), target, player.getZ());

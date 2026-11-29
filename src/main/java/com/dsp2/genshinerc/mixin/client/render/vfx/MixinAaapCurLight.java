@@ -16,6 +16,6 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 public abstract class MixinAaapCurLight {
     @Inject(method = "renderLevel", require = 1, at = @At("HEAD"))
     private void genshinerc$captureLight(PoseStack pose, float partialTick, long nanos, boolean outline, Camera camera, GameRenderer gr, LightTexture lt, Matrix4f projection, CallbackInfo ci) {
-        AaapLightRenderer.capture(pose, camera, projection);
+        AaapLightRenderer.capture(pose, camera, projection, partialTick);
     }
 }

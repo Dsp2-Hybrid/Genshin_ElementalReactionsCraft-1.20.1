@@ -8,7 +8,6 @@ import com.dsp2.genshinerc.common.core.reaction.ElementReactions;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
-import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.LivingFallEvent;
 import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
@@ -43,17 +42,5 @@ public final class FinalCombatHooks {
         if (expectedDamage > entity.getMaxHealth() * 0.5 && ElementReactions.blunt(entity, null)) {
             event.setCanceled(true);
         }
-    }
-
-    @SubscribeEvent
-    public static void onFrozenWaterTick(LivingEvent.LivingTickEvent event) {
-        LivingEntity entity = event.getEntity();
-        if (entity.level().isClientSide() || !FrozenControl.active(entity)
-                || (!entity.isInWater() && !entity.isUnderWater())) return;
-        Vec3 velocity = entity.getDeltaMovement();
-        entity.setDeltaMovement(velocity.x * 0.25, 0.0, velocity.z * 0.25);
-        entity.setNoGravity(true);
-        entity.hasImpulse = true;
-        entity.hurtMarked = true;
     }
 }

@@ -15,7 +15,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 @SuppressWarnings({"deprecation", "removal"})
 public final class GenshinercNetwork {
-    private static final String VERSION = "9";
+    private static final String VERSION = "10";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("genshinerc", "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -64,6 +64,13 @@ public final class GenshinercNetwork {
                 .encoder(ReactionSoundPacket::encode)
                 .decoder(ReactionSoundPacket::decode)
                 .consumerMainThread(ReactionSoundPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.class,
+                        id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket::encode)
+                .decoder(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket::decode)
+                .consumerMainThread(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket::handle)
                 .add();
     }
 }

@@ -3,6 +3,8 @@ package com.dsp2.genshinerc.common.core.reaction;
 import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
 import com.dsp2.genshinerc.common.core.element.ElementAuraManager;
+import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket;
+import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
@@ -34,15 +36,14 @@ public final class WorldElementFields {
     private static final long WATER_DURATION = 60L;
     private static final long WATER_PERIOD = 20L;
     private static final Map<ServerLevel, Map<BlockPos, WaterCell>> WATER = new WeakHashMap<>();
-    private static final DustParticleOptions ELECTRO = dust(0xCC66FF, 0.83f);
-    private static final DustParticleOptions HYDRO = dust(0x27C8FF, 0.70f);
-
     private static final class WaterCell {
         @Nullable UUID owner;
         ElementalStats stats = ElementalStats.NONE;
         long expires;
         long nextPulse;
         long lastSeed = Long.MIN_VALUE;
+        boolean visualSeed;
+        long nextVisual;
     }
 
     private WorldElementFields() {}
@@ -57,8 +58,7 @@ public final class WorldElementFields {
         BlockPos seed = pos.immutable();
         Map<BlockPos, WaterCell> cells = WATER.computeIfAbsent(level, ignored -> new HashMap<>());
         WaterCell existing = cells.get(seed);
-        if (existing != null && existing.lastSeed == now) return;
-
+        if (existing != null && existing.lastSeed + 5L > now) return;
         UUID owner = attacker == null ? null : attacker.getUUID();
         ElementalStats stats = ElementalStats.of(attacker);
         ArrayDeque<BlockPos> open = new ArrayDeque<>();
@@ -86,7 +86,16 @@ public final class WorldElementFields {
             }
         }
 
-        if (existing == null) ReactionSoundEvents.playElectroAmbient(level, seed);
+        WaterCell primary = cells.get(seed);
+        if (!primary.visualSeed) {
+            boolean sharesSource = cells.entrySet().stream().anyMatch(entry -> entry.getValue().visualSeed
+                    && entry.getValue().expires > now && seed.distSqr(entry.getKey()) <= 6.25);
+            if (!sharesSource) primary.visualSeed = true;
+        }
+        if (primary.visualSeed && now >= primary.nextVisual) {
+            syncVisual(level, seed, primary, primary.expires);
+            primary.nextVisual = now + 10L;
+        }
     }
 
     public static void tick() {
@@ -101,12 +110,17 @@ public final class WorldElementFields {
                 BlockPos pos = entry.getKey();
                 WaterCell cell = entry.getValue();
                 if (now >= cell.expires || !hasWater(level, pos)) {
+                    if (cell.visualSeed && now < cell.expires) syncVisual(level, pos, cell, now);
                     cells.remove(pos, cell);
                     continue;
                 }
 
                 double height = level.getFluidState(pos).getHeight(level, pos);
                 if (height <= 0.0) continue;
+                if (cell.visualSeed && now >= cell.nextVisual) {
+                    syncVisual(level, pos, cell, cell.expires);
+                    cell.nextVisual = now + 10L;
+                }
                 if (((now + pos.asLong()) & 3L) == 0L) emit(level, pos, height, cell.expires - now);
                 if (now < cell.nextPulse) continue;
                 cell.nextPulse = now + WATER_PERIOD;
@@ -120,8 +134,6 @@ public final class WorldElementFields {
                                 && (contact.intersects(entity.getBoundingBox())
                                     || ElementAuraManager.hasAura(entity, ElementType.HYDRO)))) {
                     if (!hitThisTick.add(target)) continue;
-                    ReactionParticles.spawnElectroArea(target, WATER_RADIUS);
-                    ReactionSoundEvents.playElectroCharged(target);
                     ReactionDamage.dealElectroCharged(target, owner, cell.stats, cell.owner == null);
                 }
             }
@@ -135,19 +147,26 @@ public final class WorldElementFields {
                 && level.getFluidState(pos).is(FluidTags.WATER);
     }
 
+    private static void syncVisual(ServerLevel level, BlockPos pos, WaterCell cell, long expires) {
+        double height = level.getFluidState(pos).getHeight(level, pos);
+        double aboveSurface = Math.max(0.06, height + 0.035);
+        Vec3 at = Vec3.atBottomCenterOf(pos).add(0.0, aboveSurface, 0.0);
+        ReactionVisualPacket.ambient(level, Kind.ELECTRO_WATER, at, -1, pos.asLong(),
+                expires, (int) WATER_DURATION, (float) WATER_RADIUS);
+    }
+
     private static void emit(ServerLevel level, BlockPos pos, double height, long remaining) {
-        double fade = Math.min(1.0, remaining / 16.0);
-        if (level.random.nextDouble() >= fade) return;
+        float life = Math.max(0f, Math.min(1f, remaining / (WATER_DURATION * 0.30f)));
+        float fade = life * life * (3f - 2f * life);
+        if (level.random.nextFloat() >= fade) return;
+        float size = 0.5f + 0.5f * fade;
         double x = pos.getX() + 0.13 + level.random.nextDouble() * 0.74;
         double y = pos.getY() + height + 0.025;
         double z = pos.getZ() + 0.13 + level.random.nextDouble() * 0.74;
-        level.sendParticles(level.random.nextBoolean() ? ELECTRO : HYDRO, x, y, z,
-                2, 0.08, 0.025, 0.08, 0.012);
-        if (level.random.nextInt(3) == 0) {
-            level.sendParticles(ParticleTypes.ELECTRIC_SPARK, x, y, z, 1, 0.03, 0.03, 0.03, 0.019);
-        }
+        boolean electro = level.random.nextBoolean();
+        level.sendParticles(dust(electro ? 0xCC66FF : 0x27C8FF, (electro ? 0.83f : 0.70f) * size),
+                x, y, z, 1 + (level.random.nextFloat() < fade ? 1 : 0), 0.08, 0.025, 0.08, 0.012);
     }
-
     public static void applySwirlToWorld(LivingEntity center, @Nullable Entity attacker,
                                          ElementType element, float units, double radius) {
         if (!(center.level() instanceof ServerLevel level)) return;

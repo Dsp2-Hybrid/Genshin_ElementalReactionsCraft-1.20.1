@@ -18,6 +18,7 @@ final class SwingTracker {
 
     @Nullable
     com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights.Handle light;
+    long lastTrailLightTick = Long.MIN_VALUE;
 
     void endSwing() {
         this.swingId++;

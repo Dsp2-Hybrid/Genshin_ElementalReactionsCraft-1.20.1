@@ -22,7 +22,8 @@ public final class EntityAuras {
                 aura = new ClientAura(e.type(), nowMs);
                 auras.put(e.type(), aura);
             }
-            aura.sync(e.amount(), e.decayPerTick(), msg.flashed().contains(e.type()), isNew, nowTicks, nowMs, cfg);
+            aura.sync(e.amount(), e.decayPerTick(), e.peak(), msg.flashed().contains(e.type()),
+                    isNew, nowTicks, nowMs, cfg);
         }
 
         Iterator<ClientAura> it = auras.values().iterator();
@@ -70,6 +71,10 @@ public final class EntityAuras {
         return a == null ? 0f : a.display(ClientAura.nowTicks(), System.currentTimeMillis());
     }
 
+    public float remainingFraction(ElementType type) {
+        ClientAura aura = auras.get(type);
+        return aura == null ? 0f : aura.remainingFraction(ClientAura.nowTicks());
+    }
     public boolean hasActive(ElementType type) {
         ClientAura aura = auras.get(type);
         return aura != null && aura.level(ClientAura.nowTicks()) > 1.0e-3f;

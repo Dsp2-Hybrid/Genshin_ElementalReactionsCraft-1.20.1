@@ -12,6 +12,11 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import org.jetbrains.annotations.Nullable;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.NeutralMob;
+import net.minecraft.world.entity.ai.memory.MemoryModuleType;
+import net.minecraft.world.entity.ai.memory.MemoryStatus;
+import net.minecraft.world.entity.monster.Enemy;
 
 import java.util.ArrayDeque;
 import java.util.EnumMap;
@@ -110,6 +115,10 @@ public final class ReactionDamage {
         deal(target, attacker, DamageKind.DENDRO, Reaction.HYPERBLOOM, stats, 1f, false, 1f, missile);
     }
 
+    static void dealCore(LivingEntity target, @Nullable Entity attacker, DendroCoreEntity core,
+                         Reaction reaction, ElementalStats stats) {
+        deal(target, attacker, DamageKind.DENDRO, reaction, stats, 1f, false, 1f, core);
+    }
     private static void deal(LivingEntity target, @Nullable Entity attacker, DamageKind kind, Reaction reaction,
                              ElementalStats stats, float shieldCost, boolean naturalElectroCharged, float damageScale) {
         deal(target, attacker, kind, reaction, stats, shieldCost, naturalElectroCharged, damageScale, attacker);
@@ -182,9 +191,10 @@ public final class ReactionDamage {
         activePalette = palette;
         activeIndicatorKey = reaction.indicatorKey(kind);
         dealing = true;
+        boolean accepted;
         try {
             target.invulnerableTime = 0;
-            target.hurt(source, (float) amount);
+            accepted = target.hurt(source, (float) amount);
             if (reaction == Reaction.ELECTRO_CHARGED || reaction == Reaction.BURNING) {
                 target.setDeltaMovement(priorVelocity);
                 target.hurtMarked = true;
@@ -200,6 +210,7 @@ public final class ReactionDamage {
 
         float lostHp = Math.max(0f, hp - target.getHealth());
         float lostAbsorb = Math.max(0f, absorb - target.getAbsorptionAmount());
+        if (accepted || lostHp > 0f || lostAbsorb > 0f) rememberAttacker(target, attacker);
         if (lostHp < 0.001f && lostAbsorb < 0.001f) return;
         DamageServerEventHandler.discount(target, lostHp, lostAbsorb);
         if (ServerConfig.ENABLED.get()) {
@@ -208,6 +219,25 @@ public final class ReactionDamage {
         }
     }
 
+    private static void rememberAttacker(LivingEntity target, @Nullable Entity attacker) {
+        if (!(target instanceof Mob mob) || !(attacker instanceof LivingEntity responsible)
+                || !mob.isAlive() || !responsible.isAlive() || responsible.level() != target.level()
+                || !mob.canAttack(responsible) || !ReactionTargets.isEnemy(responsible, mob)
+                || !ReactionTargets.isEnemy(mob, responsible)) return;
+
+        mob.setLastHurtByMob(responsible);
+        if (mob instanceof NeutralMob neutral) {
+            neutral.setPersistentAngerTarget(responsible.getUUID());
+            neutral.startPersistentAngerTimer();
+        }
+        if (mob instanceof Enemy || mob instanceof NeutralMob || mob.getTarget() != null) {
+            mob.setTarget(responsible);
+            var brain = mob.getBrain();
+            if (brain.checkMemory(MemoryModuleType.ATTACK_TARGET, MemoryStatus.REGISTERED)) {
+                brain.setMemory(MemoryModuleType.ATTACK_TARGET, responsible);
+            }
+        }
+    }
     private static boolean allow(LivingEntity target, Reaction reaction, long now) {
         ArrayDeque<Long> hits = HITS.computeIfAbsent(target, k -> new EnumMap<>(Reaction.class))
                 .computeIfAbsent(reaction, k -> new ArrayDeque<>());

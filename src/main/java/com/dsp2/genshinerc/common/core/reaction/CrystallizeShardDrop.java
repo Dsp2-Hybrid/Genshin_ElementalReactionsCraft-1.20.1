@@ -146,21 +146,49 @@ public final class CrystallizeShardDrop {
     }
 
     public static float ambientFraction(ItemEntity shard) {
-        return Mth.clamp((remaining(shard, 0f) - 1.0f) / (BLINK_TICKS - 1.0f), 0f, 1f);
+        return fadeFraction(shard, 0f, 0.30f);
+    }
+
+    public static float lightFraction(ItemEntity shard, float partialTick) {
+        return fadeFraction(shard, partialTick, 0.25f);
+    }
+
+    private static float fadeFraction(ItemEntity shard, float partialTick, float threshold) {
+        double now = shard.level().getGameTime() + partialTick;
+        float natural = smooth((float) ((birthTick(shard) + LIFETIME - now) / (LIFETIME * threshold)));
+        long retire = retirement(shard);
+        return retire == Long.MAX_VALUE ? natural
+                : Math.min(natural, smooth((float) ((retire - now) / EXCESS_GRACE_TICKS)));
+    }
+
+    private static long retirement(ItemEntity shard) {
+        CompoundTag tag = shard.getItem().getTag();
+        return tag != null && tag.contains(RETIRE_TICK_KEY) ? tag.getLong(RETIRE_TICK_KEY) : Long.MAX_VALUE;
     }
 
     public static float opacity(ItemEntity shard, float partialTick) {
-        float ticks = remaining(shard, partialTick);
-        if (ticks >= BLINK_TICKS) return 1f;
-        if (ticks <= 0f) return 0f;
-
-        double elapsed = (BLINK_TICKS - ticks) / 20.0;
-        double cycles = 0.6 * elapsed + 0.3 * elapsed * elapsed;
-        double wave = 0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0);
-        float envelope = 0.30f + 0.70f * ticks / BLINK_TICKS;
-        return envelope * (float) wave;
+        double now = shard.level().getGameTime() + partialTick;
+        float base = blink((float) (birthTick(shard) + LIFETIME - now), BLINK_TICKS);
+        long retire = retirement(shard);
+        return retire == Long.MAX_VALUE ? base
+                : Math.min(base, blink((float) (retire - now), EXCESS_GRACE_TICKS));
     }
 
+    private static float blink(float ticks, int window) {
+        if (ticks >= window) return 1f;
+        if (ticks <= 0f) return 0f;
+        float progress = 1f - ticks / window;
+        double elapsed = (window - ticks) / 20.0;
+        double cycles = 0.65 * elapsed + 0.17 * elapsed * elapsed;
+        float wave = (float) (0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0));
+        return smooth(ticks / 12f) * (1f - 0.25f * smooth(progress))
+                * Mth.lerp(smooth(progress * 4f), 1f, wave);
+    }
+
+    private static float smooth(float factor) {
+        float t = Mth.clamp(factor, 0f, 1f);
+        return t * t * (3f - 2f * t);
+    }
     public static void collect(ItemEntity shard, Player player) {
         if (!(player instanceof ServerPlayer collector) || collector instanceof FakePlayer
                 || !(shard.level() instanceof ServerLevel level) || collector.level() != level
@@ -186,6 +214,11 @@ public final class CrystallizeShardDrop {
         if (element == null || !Float.isFinite(amount) || amount <= 0f || ticks <= 0) return;
         ShieldManager.add(collector, ShieldKind.ELEMENTAL, element, amount, ticks);
         ReactionSoundEvents.playCrystallizePickup(level, pickupAt);
+        int rgb = color(stack);
+        level.sendParticles(dust(rgb, 0.68f), pickupAt.x, pickupAt.y + 0.40, pickupAt.z,
+                12, 0.18, 0.20, 0.18, 0.034);
+        level.sendParticles(ParticleTypes.END_ROD, pickupAt.x, pickupAt.y + 0.40, pickupAt.z,
+                4, 0.12, 0.14, 0.12, 0.02);
     }
 
     private static @Nullable ElementType element(CompoundTag tag) {

@@ -1,7 +1,5 @@
 package com.dsp2.genshinerc.common.core.element;
 
-import com.dsp2.genshinerc.common.config.ServerConfig;
-import com.dsp2.genshinerc.common.core.reaction.ElementReactions;
 import com.dsp2.genshinerc.common.core.reaction.ReactionParticles;
 import com.dsp2.genshinerc.common.core.reaction.ReactionSoundEvents;
 import net.minecraft.core.BlockPos;
@@ -86,10 +84,7 @@ public final class FrozenWaterControl {
                 || entity.isInWater() || entity.onGround() || entity.isPassenger() || entity.isNoGravity()) return;
         if (entity instanceof Player player && player.getAbilities().flying) return;
 
-        boolean frozen = ElementAuraManager.hasAura(entity, ElementType.FROZEN);
-        boolean cryo = ElementAuraManager.hasAura(entity, ElementType.CRYO) && FrozenControl.resistance(entity) < 1.0;
-        if (!frozen && !cryo) return;
-
+        if (!FrozenControl.active(entity)) return;
         double moved = entity.getY() - entity.yo;
         double vy = entity.getDeltaMovement().y;
         if (Math.min(moved, vy) > -0.02) return;
@@ -103,7 +98,7 @@ public final class FrozenWaterControl {
 
         double target = surface - SINK;
         float distance = entity.fallDistance + (float) Math.max(0.0, feet - target);
-        if (frozen && fallRatio(entity, distance, 1.0f) >= SHATTER_RATIO) {
+        if (fallRatio(entity, distance, 1.0f) >= SHATTER_RATIO) {
             shatter(entity);
             return;
         }
@@ -120,14 +115,6 @@ public final class FrozenWaterControl {
         entity.setDeltaMovement(velocity.x * 0.25, 0.0, velocity.z * 0.25);
         entity.hasImpulse = true;
         entity.hurtMarked = true;
-
-        if (!frozen) {
-            double seconds = ServerConfig.WATER_SECONDS.get();
-            int ticks = Math.max(1, (int) Math.round(seconds * 20.0));
-            float add = 2.0f / ticks;
-            float rest = ElementReactions.natural(entity, ElementType.HYDRO, add);
-            ElementAuraManager.hold(entity, ElementType.HYDRO, rest, 2.0f, 1);
-        }
         FrozenControl.refresh(entity);
     }
 }

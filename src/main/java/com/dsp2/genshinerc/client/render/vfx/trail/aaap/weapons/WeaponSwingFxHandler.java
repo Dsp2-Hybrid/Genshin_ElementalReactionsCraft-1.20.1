@@ -5,6 +5,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.slf4j.Logger;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
 import com.mojang.logging.LogUtils;
 import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;
@@ -57,7 +58,8 @@ public final class WeaponSwingFxHandler {
         for (Entity entity : level.entitiesForRendering()) {
             if (!(entity instanceof LivingEntity living) || !living.isAlive()) continue;
             if (entity.distanceToSqr(cameraPos) > MAX_DISTANCE_SQR) continue;
-            if (SKIP_LOCAL_FIRST_PERSON && entity == mc.player && mc.options.getCameraType().isFirstPerson()) continue;
+            boolean hideParticles = SKIP_LOCAL_FIRST_PERSON && entity == mc.player
+                    && mc.options.getCameraType().isFirstPerson();
 
             LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
             if (patch == null || patch.getArmature() == null) continue;
@@ -79,7 +81,7 @@ public final class WeaponSwingFxHandler {
 
             SwingTracker tracker = TRACKERS.computeIfAbsent(entity.getId(), id -> new SwingTracker());
             tracker.lastSeenFrame = frame;
-            update(level, patch, joint, profile, tracker, entity.tickCount, partialTick);
+            update(level, patch, joint, profile, tracker, entity.tickCount, partialTick, hideParticles);
         }
 
         TRACKERS.values().removeIf(tracker -> {
@@ -98,7 +100,7 @@ public final class WeaponSwingFxHandler {
     }
 
     private static void update(ClientLevel level, LivingEntityPatch<?> patch, Joint joint, SwingFxProfile profile,
-                               SwingTracker tracker, int tickCount, float partialTick) {
+                               SwingTracker tracker, int tickCount, float partialTick, boolean hideParticles) {
         tracker.spawnedThisFrame = 0;
 
         float start;
@@ -119,7 +121,7 @@ public final class WeaponSwingFxHandler {
             tracker.lastSegment = first;
             tracker.lastTickCount = tickCount;
             tracker.lastPartial = partialTick;
-            startFollow(patch, joint, profile, tracker);
+            if (!hideParticles) startFollow(patch, joint, profile, tracker);
             updateLight(profile, tracker);
             return;
         }
@@ -131,7 +133,7 @@ public final class WeaponSwingFxHandler {
             float t = Mth.lerp(i / (float) samples, start, partialTick);
             BladeSegment current = BladeSampler.sample(patch, joint, profile.baseOffset(), profile.tipOffset(), t);
             if (current == null) continue;
-            spawnInSweptQuad(level, profile, tracker, tracker.lastSegment, current);
+            spawnInSweptQuad(level, profile, tracker, tracker.lastSegment, current, hideParticles);
             tracker.lastSegment = current;
         }
 
@@ -168,7 +170,7 @@ public final class WeaponSwingFxHandler {
     }
 
     private static void spawnInSweptQuad(ClientLevel level, SwingFxProfile profile, SwingTracker tracker,
-                                         BladeSegment prev, BladeSegment cur) {
+                                         BladeSegment prev, BladeSegment cur, boolean hideParticles) {
         if (profile.sweptEffect() == null) return;
 
         Vec3 tipStep = cur.tip().subtract(prev.tip());
@@ -181,6 +183,21 @@ public final class WeaponSwingFxHandler {
         if (count <= 0) return;
 
         RandomSource random = level.random;
+        Vec3 lightAt = SweptArea.point(prev, cur, 0.72, 0.5);
+        if (tracker.spawnedThisFrame == 0 && tracker.lastTrailLightTick != level.getGameTime()) {
+            tracker.lastTrailLightTick = level.getGameTime();
+            var source = AaapTransientLights.spec(profile.sweptEffect());
+            var spec = source == null
+                    ? new AaapTransientLights.Spec(1f, 0.62f, 0.22f, 1f, 2.5f, true)
+                    : new AaapTransientLights.Spec(source.r(), source.g(), source.b(),
+                            source.intensity() * 0.52f, source.radiusPerSize() * 0.72f, true);
+            AaapTransientLights.spawnCustom(spec, lightAt.x, lightAt.y, lightAt.z,
+                    Math.max(0.55f, profile.sweptScale()), 0.19f, 0.15f);
+        }
+        if (hideParticles) {
+            tracker.spawnedThisFrame += count;
+            return;
+        }
         for (int i = 0; i < count; i++) {
             double bladeFraction = Math.sqrt(random.nextDouble());
             double timeFraction = random.nextDouble();

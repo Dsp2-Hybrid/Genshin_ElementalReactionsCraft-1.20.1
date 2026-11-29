@@ -4,6 +4,11 @@ import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import com.dsp2.genshinerc.common.core.reaction.Reaction;
+import com.dsp2.genshinerc.common.core.reaction.ReactionVfx;
+
+import java.util.Collections;
+import java.util.Set;
+import java.util.WeakHashMap;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
@@ -14,6 +19,12 @@ import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
 
 @Mod.EventBusSubscriber(modid = "genshinerc")
 public final class ZhenMieCombatEvents {
+    private static final Set<TakeDamageEvent.Attack> BROKEN_GUARDS =
+            Collections.newSetFromMap(new WeakHashMap<>());
+
+    public static void markGuardBreak(TakeDamageEvent.Attack event) {
+        BROKEN_GUARDS.add(event);
+    }
     private ZhenMieCombatEvents() {}
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -38,6 +49,9 @@ public final class ZhenMieCombatEvents {
         DefenseOutcome outcome = event.isParried() ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK;
         LivingEntity attacker = event.getDamageSource().getEntity() instanceof LivingEntity living ? living : null;
         float damage = attacker == null ? 1.0f : (float) attacker.getAttributeValue(Attributes.ATTACK_DAMAGE);
+        if (!defender.level().isClientSide() && !BROKEN_GUARDS.remove(event)) {
+            ReactionVfx.guard(defender, attacker, outcome == DefenseOutcome.PARRY);
+        }
         ZhenMieManager.applyDefense(defender, attacker, EfCombatBridge.classify(event.getDamageSource()), outcome, damage);
     }
 }

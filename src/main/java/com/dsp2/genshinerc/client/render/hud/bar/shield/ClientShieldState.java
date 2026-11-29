@@ -37,8 +37,11 @@ public final class ClientShieldState {
     private long flashAt = -1L;
     private long breakAt = -1L;
     private float flashFrom;
+    private long visualSyncTick;
 
     public void apply(SyncShieldPacket msg, long now, BarConfig cfg) {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        visualSyncTick = level == null ? 0L : level.getGameTime();
         entries = List.copyOf(msg.shields());
         SyncShieldPacket.Entry top = null;
         for (SyncShieldPacket.Entry entry : entries) {
@@ -102,6 +105,20 @@ public final class ClientShieldState {
         lastSync = now;
     }
 
+    public double visualElapsed(double gameTick) {
+        return Math.max(0.0, gameTick - visualSyncTick);
+    }
+
+    public float barWarningAlpha(long now) {
+        float byLife = warningAlpha(now);
+        if (amount <= 0f || max <= 0f) return byLife;
+        float ratio = amount / max;
+        float urgency = smooth(Mth.clamp((0.24f - ratio) / 0.24f, 0f, 1f));
+        if (urgency <= 0f) return byLife;
+        float period = Mth.lerp(urgency, 1080f, 570f);
+        float wave = (float) (0.5 + 0.5 * Math.cos(now / period * Math.PI * 2.0));
+        return Math.min(byLife, 1f - urgency * 0.66f * (1f - wave));
+    }
     public List<SyncShieldPacket.Entry> entries() { return entries; }
     public float largestAmount() { return amount; }
     public float maxAmount() { return amount > 0f ? max : 0f; }

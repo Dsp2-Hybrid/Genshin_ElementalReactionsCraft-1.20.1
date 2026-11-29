@@ -15,6 +15,7 @@ public final class HitEffectClientHandler {
         if (level == null) return;
         ParticleEmitterInfo info = ParticleEmitterInfo.create(level, effectId).position(x, y, z).scale(scale);
         AAALevel.addParticle(level, true, info);
-        if (lightSec > 0f) AaapTransientLights.spawnCustom(effectId, x, y, z, scale, lightSec, fadeSec);
+        float duration = lightSec > 0f ? lightSec : 0.32f;
+        AaapTransientLights.spawnCustom(effectId, x, y, z, scale, duration, fadeSec);
     }
 }

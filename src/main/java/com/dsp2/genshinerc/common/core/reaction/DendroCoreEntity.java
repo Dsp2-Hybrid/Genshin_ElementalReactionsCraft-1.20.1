@@ -5,7 +5,8 @@ import com.dsp2.genshinerc.common.core.damage.DamageKind;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.material.FluidState;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientGamePacketListener;
@@ -26,7 +27,6 @@ import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.network.NetworkHooks;
 import org.jetbrains.annotations.Nullable;
 import org.joml.Vector3f;
-
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -38,8 +38,12 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
     private static final float IMPACT_UNITS = 1.0f;
     private static final EntityDataAccessor<Boolean> HOMING =
             SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final DustParticleOptions TRAIL = new DustParticleOptions(new Vector3f(0.34f, 0.95f, 0.22f), 0.95f);
-
+    private static final EntityDataAccessor<Long> DEADLINE =
+            SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.LONG);
+    private static final EntityDataAccessor<Integer> LIFE_TICKS =
+            SynchedEntityData.defineId(DendroCoreEntity.class, EntityDataSerializers.INT);
+    private static final long UNARMED = Long.MIN_VALUE;
+    private long birth = UNARMED;
     @Nullable private UUID owner;
     private int ownerLevel = 1;
     private double ownerMastery;
@@ -70,8 +74,8 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
     public Entity getOwner() {
         if (owner == null || !(level() instanceof ServerLevel server)) return null;
         Entity entity = server.getEntity(owner);
-        if (entity != null) return entity;
-        return server.getServer().getPlayerList().getPlayer(owner);
+        if (entity == null) entity = server.getServer().getPlayerList().getPlayer(owner);
+        return entity != null && entity.level() == server && !entity.isRemoved() ? entity : null;
     }
 
     public boolean isHoming() {
@@ -82,6 +86,42 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         return triggerCount;
     }
 
+    void arm() {
+        if (entityData.get(DEADLINE) != UNARMED) return;
+        birth = level().getGameTime();
+        int duration = Math.max(1, ServerConfig.CORE_FUSE_TICKS.get());
+        entityData.set(LIFE_TICKS, duration);
+        entityData.set(DEADLINE, birth + duration);
+    }
+
+    long birthTick() {
+        return birth;
+    }
+
+    boolean isSeed() {
+        return !isRemoved() && !exploded && !isHoming();
+    }
+
+    public float lifeFraction(float partialTick) {
+        long deadline = entityData.get(DEADLINE);
+        if (deadline == UNARMED) return 1f;
+        float left = (float) (deadline - level().getGameTime()) - partialTick;
+        return Mth.clamp(left / Math.max(1, entityData.get(LIFE_TICKS)), 0f, 1f);
+    }
+
+    public double visualHeight(float partialTick) {
+        return CENTER_HEIGHT + 0.05 * Mth.sin((tickCount + partialTick) * 0.2f);
+    }
+
+    @Override
+    public boolean isPushable() {
+        return false;
+    }
+
+    @Override
+    public boolean canBeCollidedWith() {
+        return false;
+    }
     public boolean canTrigger() {
         return !isRemoved() && !exploded && !isHoming()
                 && level().getGameTime() != lastTriggerTick && triggerCount < 3;
@@ -90,6 +130,8 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
     @Override
     protected void defineSynchedData() {
         entityData.define(HOMING, false);
+        entityData.define(DEADLINE, UNARMED);
+        entityData.define(LIFE_TICKS, 1);
     }
 
     @Override
@@ -109,7 +151,17 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         triggerCount = Math.max(0, tag.getInt("TriggerCount"));
         lastTriggerTick = tag.contains("LastTriggerTick") ? tag.getLong("LastTriggerTick") : Long.MIN_VALUE;
         randomSeed = tag.getInt("RandomSeed");
-        flightAge = Math.max(0, tag.getInt("FlightAge"));
+        int duration = Math.max(1, tag.getInt("LifeTicks"));
+        long now = level().getGameTime();
+        if (tag.contains("ExpireTick")) {
+            birth = tag.getLong("BornTick");
+            entityData.set(LIFE_TICKS, duration);
+            entityData.set(DEADLINE, tag.getLong("ExpireTick"));
+        } else if (homing) {
+            birth = now - flightAge;
+            entityData.set(LIFE_TICKS, FLIGHT_TICKS);
+            entityData.set(DEADLINE, now + Math.max(0, FLIGHT_TICKS - flightAge));
+        }
         flight = null;
     }
 
@@ -124,6 +176,11 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         tag.putLong("LastTriggerTick", lastTriggerTick);
         tag.putInt("RandomSeed", randomSeed);
         tag.putInt("FlightAge", flightAge);
+        if (entityData.get(DEADLINE) != UNARMED) {
+            tag.putLong("BornTick", birth);
+            tag.putLong("ExpireTick", entityData.get(DEADLINE));
+            tag.putInt("LifeTicks", entityData.get(LIFE_TICKS));
+        }
     }
 
     @Override
@@ -155,39 +212,67 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
             return;
         }
         if (!(level() instanceof ServerLevel server)) return;
+        arm();
         if (isHoming()) {
             tickHoming(server);
             return;
         }
 
-        var at = server.getBlockState(blockPosition());
-        var below = server.getBlockState(blockPosition().below());
-        if (at.is(BlockTags.FIRE) || below.is(BlockTags.FIRE)
-                || at.getFluidState().is(FluidTags.LAVA) || below.getFluidState().is(FluidTags.LAVA)) {
+        if (touchesFire(server)) {
             detonate(Reaction.BURGEON, null);
             return;
         }
-        if (tickCount >= ServerConfig.CORE_FUSE_TICKS.get()) detonate(Reaction.BLOOM, null);
+        if (server.getGameTime() >= entityData.get(DEADLINE)) {
+            detonate(Reaction.BLOOM, null);
+            return;
+        }
+
+        floatOnWater(server);
+    }
+
+    private boolean touchesFire(ServerLevel level) {
+        AABB box = getBoundingBox().inflate(0.035, 0.08, 0.035);
+        BlockPos first = BlockPos.containing(box.minX, box.minY, box.minZ);
+        BlockPos last = BlockPos.containing(box.maxX, box.maxY, box.maxZ);
+        for (BlockPos pos : BlockPos.betweenClosed(first, last)) {
+            if (!level.isLoaded(pos)) continue;
+            var state = level.getBlockState(pos);
+            if (state.is(BlockTags.FIRE) && box.intersects(new AABB(pos))) return true;
+            FluidState fluid = state.getFluidState();
+            if (!fluid.is(FluidTags.LAVA)) continue;
+            double top = pos.getY() + fluid.getHeight(level, pos);
+            if (box.intersects(pos.getX(), pos.getY(), pos.getZ(), pos.getX() + 1.0, top, pos.getZ() + 1.0)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private void floatOnWater(ServerLevel level) {
+        BlockPos pos = BlockPos.containing(getX(), getY() - 0.08, getZ());
+        if (!level.getFluidState(pos).is(FluidTags.WATER) && level.getFluidState(pos.above()).is(FluidTags.WATER)) {
+            pos = pos.above();
+        }
+        FluidState fluid = level.getFluidState(pos);
+        if (!fluid.is(FluidTags.WATER)) return;
+
+        double target;
+        if (level.getFluidState(pos.above()).is(FluidTags.WATER)) {
+            target = getY() + 0.22;
+        } else {
+            target = pos.getY() + fluid.getHeight(level, pos) + 0.035;
+        }
+        double dy = Mth.clamp((target - getY()) * 0.65, -0.13, 0.22);
+        if (Math.abs(dy) <= 0.002 || !level.noCollision(this, getBoundingBox().move(0.0, dy, 0.0))) return;
+        setPos(getX(), getY() + dy, getZ());
+        hasImpulse = true;
     }
 
     private void clientTick() {
-        if (!isHoming()) return;
-
-        Vec3 oldCenter = center();
-        if (interpolationTicks > 0) {
-            Vec3 position = position().lerp(interpolationTarget, 1.0 / interpolationTicks);
-            setPos(position.x, position.y, position.z);
-            interpolationTicks--;
-        }
-        Vec3 newCenter = center();
-        for (int i = 0; i < 7; i++) {
-            Vec3 point = oldCenter.lerp(newCenter, (i + 1.0) / 7.0);
-            level().addParticle(TRAIL,
-                    point.x + (random.nextDouble() - 0.5) * 0.13,
-                    point.y + (random.nextDouble() - 0.5) * 0.13,
-                    point.z + (random.nextDouble() - 0.5) * 0.13,
-                    0.0, 0.0, 0.0);
-        }
+        if (!isHoming() || interpolationTicks <= 0) return;
+        Vec3 position = position().lerp(interpolationTarget, 1.0 / interpolationTicks);
+        setPos(position.x, position.y, position.z);
+        interpolationTicks--;
     }
 
     private Vec3 center() {
@@ -201,7 +286,7 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
     private void tickHoming(ServerLevel server) {
         Vec3 origin = center();
         Entity attacker = getOwner();
-        if (flightAge >= FLIGHT_TICKS) {
+        if (flightAge >= FLIGHT_TICKS || server.getGameTime() >= entityData.get(DEADLINE)) {
             impact(server, origin, attacker);
             return;
         }
@@ -227,6 +312,7 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
     private void impact(ServerLevel server, Vec3 point, @Nullable Entity attacker) {
         if (exploded || isRemoved()) return;
         exploded = true;
+        discard();
         ElementalStats stats = new ElementalStats(ownerLevel, ownerMastery);
         AABB bounds = new AABB(point, point).inflate(IMPACT_RADIUS);
 
@@ -245,7 +331,6 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
 
         ReactionParticles.spawnHyperbloomImpact(server, point);
         ReactionSoundEvents.playHyperbloomImpact(server, BlockPos.containing(point));
-        discard();
     }
 
     private static boolean intersectsSphere(AABB box, Vec3 point, double radius) {
@@ -268,9 +353,11 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         }
 
         if (reaction == Reaction.HYPERBLOOM) {
-            setOwner(detonator == null ? null : detonator.getUUID(), ElementalStats.of(detonator));
+            if (detonator != null) setOwner(detonator.getUUID(), ElementalStats.of(detonator));
             entityData.set(HOMING, true);
             flightAge = 0;
+            entityData.set(LIFE_TICKS, FLIGHT_TICKS);
+            entityData.set(DEADLINE, server.getGameTime() + FLIGHT_TICKS);
             flight = new HyperbloomFlight(randomSeed, center());
             setDeltaMovement(Vec3.ZERO);
             hasImpulse = true;
@@ -280,9 +367,10 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         }
 
         exploded = true;
-        Entity attacker = reaction == Reaction.BLOOM ? getOwner() : detonator;
-        ElementalStats stats = reaction == Reaction.BLOOM
+        Entity attacker = detonator == null ? getOwner() : detonator;
+        ElementalStats stats = detonator == null
                 ? new ElementalStats(ownerLevel, ownerMastery) : ElementalStats.of(detonator);
+        discard();
         double radius = ServerConfig.CORE_BLAST_RADIUS.get();
         ElementType probeElement = reaction == Reaction.BURGEON ? ElementType.PYRO : ElementType.DENDRO;
         float probeUnits = reaction == Reaction.BURGEON ? WorldReactionProbe.PYRO_BURST_UNITS : IMPACT_UNITS;
@@ -293,7 +381,7 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         }
 
         for (LivingEntity target : targets) {
-            ReactionDamage.deal(target, attacker, DamageKind.DENDRO, reaction, stats);
+            ReactionDamage.dealCore(target, attacker, this, reaction, stats);
             if (reaction == Reaction.BURGEON) ReactionText.send(target, reaction, ElementType.PYRO, ElementType.DENDRO);
         }
 
@@ -307,6 +395,5 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
             ReactionParticles.spawnBloomBurst(server, position());
         }
         WorldReactionProbe.sphere(server, center(), radius, attacker, probeElement, probeUnits);
-        discard();
     }
 }

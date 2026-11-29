@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.common.core.reaction;
 
+import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -121,11 +122,7 @@ public final class ReactionParticles {
 
     public static void spawnElectroArea(LivingEntity e, double radius) {
         ServerLevel l = level(e); if (l == null) return;
-        spawnElectroCharged(e);
-        Vec3 at = center(e);
-        double entityR = Math.max(0.28, Math.min(0.48, e.getBbWidth() * 0.30 + e.getBbHeight() * 0.04));
-        ring(l, at, gradientDust(ElementType.ELECTRO, ElementType.HYDRO, 0.5f, 0.9f), 16, entityR, 0.025);
-        ring(l, at, ParticleTypes.ELECTRIC_SPARK, 10, entityR * 0.50, 0.040);
+        ReactionVfx.entityElectro(e, l.getGameTime() + 20L, 20, radius);
     }
 
     public static void spawnFreeze(LivingEntity e) {
@@ -192,6 +189,7 @@ public final class ReactionParticles {
         spawnCrystallize(l, center(e), element);
     }
     public static void spawnCrystallize(ServerLevel l, Vec3 at, ElementType element) {
+        ReactionVfx.flash(l, Kind.CRYSTALLIZE, at, colorOf(element));
         ring(l, at, dust(element, 1.4f), 44, 0.8, 0.06);
         ring(l, at, dust(ElementType.GEO, 1.2f), 30, 0.55, 0.08);
         burst(l, at, dust(ElementType.GEO, 1.1f), 40, 0.5, 0.14);
@@ -207,13 +205,13 @@ public final class ReactionParticles {
     public static void spawnBloom(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
-        ring(l, at, dust(ElementType.DENDRO, 1.1f), 26, 0.6, 0.04);
-        burst(l, at, ParticleTypes.COMPOSTER, 18, 0.35, 0.06);
+        ring(l, at, gradientDust(ElementType.DENDRO, ElementType.HYDRO, 0.30f, 1.06f), 18, 0.56, 0.04);
+        burst(l, at, dust(ElementType.DENDRO, 0.82f), 15, 0.30, 0.07);
+        l.sendParticles(ParticleTypes.COMPOSTER, at.x, at.y, at.z, 6, 0.20, 0.20, 0.20, 0.035);
     }
     public static void spawnBloomBurst(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnBloomBurst(l, center(e)); }
     public static void spawnBloomBurst(ServerLevel l, Vec3 at) {
-        burst(l, at, dust(ElementType.DENDRO, 1.3f), 36, 0.7, 0.14);
-        burst(l, at, ParticleTypes.HAPPY_VILLAGER, 24, 0.55, 0.1);
+        ReactionVfx.flash(l, Kind.BLOOM, at.add(0, DendroCoreEntity.CENTER_HEIGHT, 0), 0);
     }
 
     public static void spawnBurgeonTrigger(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnBurgeonTrigger(l, center(e)); }
@@ -223,9 +221,7 @@ public final class ReactionParticles {
     }
     public static void spawnBurgeonBurst(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnBurgeonBurst(l, center(e)); }
     public static void spawnBurgeonBurst(ServerLevel l, Vec3 at) {
-        burst(l, at, ParticleTypes.FLAME, 40, 0.65, 0.2);
-        burst(l, at, ParticleTypes.LAVA, 14, 0.4, 0.1);
-        burst(l, at, ParticleTypes.SMOKE, 18, 0.5, 0.06);
+        ReactionVfx.flash(l, Kind.BURGEON, at.add(0, DendroCoreEntity.CENTER_HEIGHT, 0), 0);
     }
 
     public static void spawnHyperbloomTrigger(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnHyperbloomTrigger(l, center(e)); }
@@ -235,11 +231,7 @@ public final class ReactionParticles {
     }
     public static void spawnHyperbloomImpact(LivingEntity e) { ServerLevel l = level(e); if (l != null) spawnHyperbloomImpact(l, center(e)); }
     public static void spawnHyperbloomImpact(ServerLevel l, Vec3 at) {
-        burst(l, at, ParticleTypes.ELECTRIC_SPARK, 40, 0.5, 0.22);
-        burst(l, at, dust(ElementType.DENDRO, 1.25f), 24, 0.45, 0.10);
-        burst(l, at, ParticleTypes.GLOW, 12, 0.35, 0.06);
-        ring(l, at, ParticleTypes.END_ROD, 16, 0.55, 0.05);
-        l.sendParticles(ParticleTypes.EXPLOSION, at.x, at.y, at.z, 1, 0, 0, 0, 0);
+        ReactionVfx.flash(l, Kind.HYPERBLOOM, at, 0);
     }
 
     public static void spawnCatalyze(LivingEntity e) {

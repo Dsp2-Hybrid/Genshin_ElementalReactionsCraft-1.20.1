@@ -27,7 +27,7 @@ public final class ShieldOverlay {
         Minecraft mc = Minecraft.getInstance();
         long now = Util.getMillis();
         var state = mc.player == null ? null : ClientCombatBars.shield(mc.player.getId());
-        float opacity = alpha * (state == null ? 1f : state.warningAlpha(now));
+        float opacity = alpha * (state == null ? 1f : state.barWarningAlpha(now));
         int transparent = Mth.clamp(Math.round(opacity * 255f), 0, 255) << 24;
         if (transparent == 0 || maxCapacity <= 0f) return;
 

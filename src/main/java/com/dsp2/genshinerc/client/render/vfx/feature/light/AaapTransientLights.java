@@ -95,7 +95,7 @@ public final class AaapTransientLights {
         if (spec == null || !(size > 0f) || !(durationSec > 0f)) return;
 
         Entry entry = add(spec, x, y, z, size);
-        float fade = Mth.clamp(fadeOutSec, 0.01f, durationSec);
+        float fade = Mth.clamp(fadeOutSec > 0f ? fadeOutSec : durationSec * 0.55f, 0.01f, durationSec);
         entry.fadeStart = clock + durationSec - fade;
         entry.fadeSec = fade;
     }
@@ -108,7 +108,8 @@ public final class AaapTransientLights {
             float size,
             float durationSec,
             float fadeOutSec) {
-        spawnCustom(SPECS.get(effectId), x, y, z, size, durationSec, fadeOutSec);
+        Spec spec = SPECS.getOrDefault(effectId, new Spec(1f, 0.78f, 0.48f, 0.9f, 2.5f, false));
+        spawnCustom(spec, x, y, z, size, durationSec, fadeOutSec);
     }
 
     public static Handle attach(Spec spec, double x, double y, double z, float size) {
@@ -182,5 +183,7 @@ public final class AaapTransientLights {
     public static void clear() {
         for (Entry entry : ACTIVE) kill(entry);
         ACTIVE.clear();
+        clock = 0.0;
+        lastNanos = 0L;
     }
 }

@@ -9,6 +9,9 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.*;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Camera;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.level.LightLayer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.EffectInstance;
 import net.minecraft.world.phys.Vec3;
@@ -32,6 +35,7 @@ public final class AaapLightRenderer {
 
     private static final Matrix4f VIEW = new Matrix4f();
     private static final Matrix4f PROJ = new Matrix4f();
+    private static float partialTick;
     private static Vec3 camera = Vec3.ZERO;
     private static boolean captured;
     private static int failures;
@@ -41,21 +45,26 @@ public final class AaapLightRenderer {
     private static int lightFbo = -1;
 
     private record ViewLight(float x, float y, float z, float radius, float r, float g, float b,
-                             int[] box, float importance) {}
+                             float ambient, int[] box, float importance) {}
 
     private AaapLightRenderer() {}
 
     public static boolean isActive() {
-        return OculusShaderCompat.isShaderPackActive() && !OculusShaderCompat.isShadowPass();
+        return !OculusShaderCompat.isShadowPass();
     }
 
     public static void capture(PoseStack pose, Camera cam, Matrix4f projection) {
+        capture(pose, cam, projection, Minecraft.getInstance().getFrameTime());
+    }
+
+    public static void capture(PoseStack pose, Camera cam, Matrix4f projection, float framePartialTick) {
+        if (!isActive()) return;
         VIEW.set(pose.last().pose());
         PROJ.set(projection);
         camera = cam.getPosition();
+        partialTick = framePartialTick;
         captured = true;
     }
-
     public static void invalidate() {
         EffectInstance old = shader;
         shader = null;
@@ -65,12 +74,13 @@ public final class AaapLightRenderer {
     }
 
     public static void apply() {
-        AaapTransientLights.tick();
-        if (!captured) return;
+        if (!captured || !isActive()) return;
         captured = false;
-        if (cooldownFrames > 0) { cooldownFrames--; return; }
-        if (!isActive()) return;
-
+        AaapTransientLights.tick();
+        if (cooldownFrames > 0) {
+            cooldownFrames--;
+            return;
+        }
         VFXConfig cfg = VFXConfig.get();
         if (!cfg.aaaLightEnabled) return;
 
@@ -84,12 +94,11 @@ public final class AaapLightRenderer {
         Throwable error = null;
         try {
             List<ViewLight> lights = collect(w, h);
-            if (lights.isEmpty()) return;
+            if (lights.isEmpty() || main.getDepthTextureId() <= 0) return;
 
+            touchedGl = true;
             ensureSnapshot(w, h);
             if (shader == null) shader = new EffectInstance(mc.getResourceManager(), SHADER);
-            touchedGl = true;
-
             GlStateManager._glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, main.frameBufferId);
             GlStateManager._glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, snapshot.frameBufferId);
             GlStateManager._glBlitFrameBuffer(0, 0, w, h, 0, 0, w, h, GL11.GL_COLOR_BUFFER_BIT, GL11.GL_NEAREST);
@@ -101,23 +110,21 @@ public final class AaapLightRenderer {
             RenderSystem.depthMask(false);
             RenderSystem.disableCull();
             RenderSystem.colorMask(true, true, true, false);
-            RenderSystem.enableBlend();
-            RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE);
-
             shader.setSampler("DepthSampler", main::getDepthTextureId);
             shader.setSampler("ColorSampler", snapshot::getColorTextureId);
             shader.safeGetUniform("ProjMat").set(new Matrix4f().setOrtho(0f, w, 0f, h, 0.1f, 1000f));
             shader.safeGetUniform("OutSize").set((float) w, (float) h);
             shader.safeGetUniform("IProjMat").set(new Matrix4f(PROJ).invert());
 
-            for (ViewLight l : lights) {
-                RenderSystem.enableScissor(l.box()[0], l.box()[1], l.box()[2], l.box()[3]);
-                shader.safeGetUniform("LightPos").set(l.x(), l.y(), l.z(), l.radius());
-                shader.safeGetUniform("LightColor").set(l.r(), l.g(), l.b(), 0f);
+            for (ViewLight light : lights) {
+                int[] box = light.box();
+                RenderSystem.enableScissor(box[0], box[1], box[2], box[3]);
+                shader.safeGetUniform("LightPos").set(light.x(), light.y(), light.z(), light.radius());
+                shader.safeGetUniform("LightColor").set(light.r(), light.g(), light.b(), light.ambient());
                 shader.apply();
                 RenderSystem.enableBlend();
                 RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-                RenderSystem.blendFunc(GlStateManager.SourceFactor.ONE, GlStateManager.DestFactor.ONE);
+                RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR);
                 drawQuad(w, h);
             }
             failures = 0;
@@ -125,7 +132,7 @@ public final class AaapLightRenderer {
             error = ex;
         } finally {
             if (touchedGl) {
-                shader.clear();
+                if (shader != null) shader.clear();
                 RenderSystem.disableScissor();
                 RenderSystem.colorMask(true, true, true, true);
                 RenderSystem.depthMask(true);
@@ -168,23 +175,44 @@ public final class AaapLightRenderer {
         }
     }
 
-    private static List<ViewLight> collect(int w, int h) {
-        VFXConfig cfg = VFXConfig.get();
-        List<ViewLight> out = new ArrayList<>();
-        Vector3f p = new Vector3f();
-        for (AaapLightRegistry.Light l : AaapLightRegistry.all()) {
-            float intensity = l.intensity();
-            if (!(intensity > 0.01f) || !(l.radius() > 0.01f)) continue;
-            double dx = l.x() - camera.x, dy = l.y() - camera.y, dz = l.z() - camera.z;
-            VIEW.transformPosition((float) dx, (float) dy, (float) dz, p);
-            int[] box = screenBox(p, l.radius(), w, h);
+    private static List<ViewLight> collect(int width, int height) {
+        var level = Minecraft.getInstance().level;
+        if (level == null) return List.of();
+
+        VFXConfig config = VFXConfig.get();
+        boolean colored = OculusShaderCompat.isShaderPackActive();
+        var sources = new ArrayList<>(AaapLightRegistry.all());
+        ReactionClientVisuals.collect(sources, level, camera, partialTick);
+        List<ViewLight> lights = new ArrayList<>();
+        Vector3f viewPosition = new Vector3f();
+
+        for (AaapLightRegistry.Light source : sources) {
+            if (!(source.intensity() > 0.0005f) || !(source.radius() > 0.01f)) continue;
+            double dx = source.x() - camera.x;
+            double dy = source.y() - camera.y;
+            double dz = source.z() - camera.z;
+            double distanceSquared = dx * dx + dy * dy + dz * dz;
+            double reach = 64.0 + source.radius();
+            if (distanceSquared > reach * reach) continue;
+            VIEW.transformPosition((float) dx, (float) dy, (float) dz, viewPosition);
+            int[] box = screenBox(viewPosition, source.radius(), width, height);
             if (box == null) continue;
-            float imp = intensity * l.radius() * l.radius() / (float) Math.max(dx * dx + dy * dy + dz * dz, 1.0);
-            out.add(new ViewLight(p.x, p.y, p.z, l.radius(), l.r() * intensity, l.g() * intensity,
-                    l.b() * intensity, box, imp));
+
+            BlockPos position = BlockPos.containing(source.x(), source.y(), source.z());
+            float sky = Math.max(0, level.getBrightness(LightLayer.SKY, position) - level.getSkyDarken()) / 15f;
+            float block = level.getBrightness(LightLayer.BLOCK, position) / 15f;
+            float ambient = Mth.clamp(Math.max(sky, block * 0.70f), 0f, 1f);
+            float power = source.intensity() * (1f - 0.57f * ambient);
+            float neutral = Math.max(source.r(), Math.max(source.g(), source.b())) * power * 0.5f;
+            float importance = power * source.radius() * source.radius() / (float) Math.max(1.0, distanceSquared);
+            lights.add(new ViewLight(viewPosition.x, viewPosition.y, viewPosition.z, source.radius(),
+                    colored ? source.r() * power : neutral,
+                    colored ? source.g() * power : neutral,
+                    colored ? source.b() * power : neutral, ambient, box, importance));
         }
-        out.sort(Comparator.comparingDouble((ViewLight v) -> v.importance()).reversed());
-        return out.size() > cfg.aaaLightMaxCount ? new ArrayList<>(out.subList(0, cfg.aaaLightMaxCount)) : out;
+
+        lights.sort(Comparator.comparingDouble(ViewLight::importance).reversed());
+        return lights.subList(0, Math.min(lights.size(), Math.max(0, config.aaaLightMaxCount)));
     }
 
     private static int[] screenBox(Vector3f p, float r, int w, int h) {
