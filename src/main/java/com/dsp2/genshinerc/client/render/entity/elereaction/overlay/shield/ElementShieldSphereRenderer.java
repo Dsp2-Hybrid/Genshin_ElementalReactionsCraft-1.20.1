@@ -128,13 +128,14 @@ public final class ElementShieldSphereRenderer {
             float edge = 1f - facing;
             float rim = edge * edge * (3f - 2f * edge);
             float shade = 0.78f + 0.22f * rim;
-            float white = 1f - (1f - rim * 0.30f) * (1f - hit * 0.94f);
+            float whiteBase = (1f - (1f - rim * 0.30f) * (1f - hit * 0.94f)) * 0.5f;
+            float whiteMix = whiteBase * fade;
             int base = i * 4;
-            colors[base] = Mth.lerp(white, red * shade, 1f);
-            colors[base + 1] = Mth.lerp(white, green * shade, 1f);
-            colors[base + 2] = Mth.lerp(white, blue * shade, 1f);
+            colors[base] = Mth.lerp(whiteMix, red * shade, 1f);
+            colors[base + 1] = Mth.lerp(whiteMix, green * shade, 1f);
+            colors[base + 2] = Mth.lerp(whiteMix, blue * shade, 1f);
             colors[base + 3] = fade * Mth.clamp(0.035f + strength * 0.035f
-                    + rim * (0.26f + strength * 0.11f) + hit * (0.32f + rim * 0.18f), 0f, 0.78f);
+                    + rim * (0.26f + strength * 0.11f) + hit * (0.16f + rim * 0.09f), 0f, 0.78f);
         }
 
         for (int ring = 0; ring < RINGS; ring++) {

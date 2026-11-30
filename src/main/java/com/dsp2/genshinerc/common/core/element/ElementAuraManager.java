@@ -75,7 +75,7 @@ public final class ElementAuraManager {
             long quiet = data.contains(FREEZE_CHARGE_TICK) ? now - data.getLong(FREEZE_CHARGE_TICK) : Long.MAX_VALUE;
             float carried = quiet >= 0L && quiet <= 8L
                     ? Math.max(0f, bounded(data.getFloat(FREEZE_CHARGE), 0f, FrozenControl.MAX_GAUGE)
-                            - rate * Math.max(0L, quiet - 2L) * 0.55f)
+                    - rate * Math.max(0L, quiet - 2L) * 0.55f)
                     : 0f;
             candidate = Math.min(FrozenControl.MAX_GAUGE, carried + effective);
             data.putFloat(FREEZE_CHARGE, candidate);
@@ -135,6 +135,7 @@ public final class ElementAuraManager {
         if (a == null) {
             if (add <= 0f) { if (auras.isEmpty()) AURAS.remove(entity); return; }
             a = new Aura(Math.min(add, cap), 0f);
+            a.peak = a.amount;
             a.holdBase = cap / ElementGauge.durationTicksFromUnits(cap / ElementGauge.AURA_TAX);
             auras.put(type, a);
             naturalFlash(entity, type, true);
@@ -247,7 +248,6 @@ public final class ElementAuraManager {
                 if (!frozen || aura.age < MAX_FREEZE_AGE) aura.age++;
                 aura.amount -= aura.decayPerTick;
                 if (aura.amount <= 1.0e-4f) {
-                    if (frozen) {
                     if (frozen) rememberFrozen(entity, aura);
                     auraIt.remove();
                     changed = true;

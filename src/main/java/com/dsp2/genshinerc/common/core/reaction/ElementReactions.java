@@ -270,7 +270,6 @@ public final class ElementReactions {
 
         int interval = switch (reaction) {
             case MELT, VAPORIZE -> 12;
-            case FREEZE -> 1;
             case FREEZE, CRYSTALLIZE, ELECTRO_CHARGED, BLOOM -> 20;
             case BURNING -> 10;
             default -> shared > 0 ? shared : 10;
