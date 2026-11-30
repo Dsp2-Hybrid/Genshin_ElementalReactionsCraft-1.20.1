@@ -36,7 +36,8 @@ public final class ElementAuraManager {
         private float holdBase;
         private boolean holdActive;
         private long holdUntil;
-        private float peak; private final EnumMap<com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource,Float> deposits = new EnumMap<>(com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource.class);
+        private float peak;
+        private final EnumMap<com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource, Float> deposits = new EnumMap<>(com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource.class);
         private Aura(float amount, float decayPerTick) { this.amount = amount; this.decayPerTick = decayPerTick; }
         public float amount() { return amount; }
         public float decayPerTick() { return decayPerTick; }
@@ -46,7 +47,8 @@ public final class ElementAuraManager {
     private ElementAuraManager() {}
     public static void applyUnits(LivingEntity entity, ElementType type, float units) { apply(entity, type, ElementGauge.gaugeFromUnits(units), ElementGauge.durationTicksFromUnits(units)); }
     public static void apply(LivingEntity entity, ElementType type, float gauge, int durationTicks) {
-        if (entity.level().isClientSide() || !Float.isFinite(gauge) || gauge <= 0f || durationTicks <= 0) return; if (type == ElementType.FROZEN) { addFreeze(entity,gauge,false); return; }
+        if (entity.level().isClientSide() || !Float.isFinite(gauge) || gauge <= 0f || durationTicks <= 0) return;
+        if (type == ElementType.FROZEN) { addFreeze(entity, gauge, false); return; }
         float clamped = Math.min(ElementGauge.MAX_GAUGE, gauge);
         raise(entity, type, clamped, clamped / durationTicks, 0);
     }
@@ -56,45 +58,68 @@ public final class ElementAuraManager {
 
     public static boolean addFreeze(LivingEntity entity, float amount, boolean gradual) {
         if (entity.level().isClientSide() || !entity.isAlive() || entity.isSpectator()
-                || !Float.isFinite(amount) || amount <= 0f || FrozenControl.resistance(entity) >= 1.0) return false;
-
+                || !Float.isFinite(amount) || amount <= EPSILON) return false;
+        double protection = FrozenControl.resistance(entity);
+        if (protection >= 1.0) return false;
         long now = entity.level().getGameTime();
         var auras = AURAS.get(entity);
         Aura current = auras == null ? null : auras.get(ElementType.FROZEN);
         CompoundTag data = entity.getPersistentData();
-        long elapsed = data.contains(FREEZE_END) ? now - data.getLong(FREEZE_END) : Long.MAX_VALUE; int rememberedAge = Math.max(0, Math.min(MAX_FREEZE_AGE, data.getInt(FREEZE_AGE))); int age = current != null ? current.age : (int)Math.round(rememberedAge * memory(elapsed, ServerConfig.FREEZE_MEMORY_TICKS.get())); float maximum = 0.72f; float stored = bounded(data.getFloat(FREEZE_RESIST),0f,maximum); float resistance = current != null ? Math.min(maximum,stored + Math.min(48L,Math.max(0L,now-data.getLong(FREEZE_START)))*0.002f) : (float)(stored*memory(elapsed,RESIST_TICKS)); float rate = frozenRate(entity,age); float raw = Math.min(FrozenControl.MAX_GAUGE,amount); float effective = raw*(1f-resistance); float baseRate = rate * (float)Math.max(0.04,1.0-FrozenControl.resistance(entity));
+        long elapsed = data.contains(FREEZE_END) ? now - data.getLong(FREEZE_END) : Long.MAX_VALUE;
+        int rememberedAge = Math.max(0, Math.min(MAX_FREEZE_AGE, data.getInt(FREEZE_AGE)));
+        double ageMemory = memory(elapsed, ServerConfig.FREEZE_MEMORY_TICKS.get());
+        int age = current != null ? current.age : (int)Math.round(rememberedAge * ageMemory * 0.55);
+        float adaptation = (float)(bounded(data.getFloat(FREEZE_RESIST), 0f, 0.66f)
+                * (current == null ? memory(elapsed, RESIST_TICKS) : 1.0));
+        float raw = Math.min(FrozenControl.MAX_GAUGE, amount);
+        float effective = raw * (1f - 0.65f * adaptation);
+        float rate = frozenRate(entity, age);
 
         if (current != null) {
-            if (current.amount <= rate * 3f) return false;
-            float cap = Math.max(current.amount, current.peak * (1f - 0.38f * resistance));
-            float refill = Math.min(cap, current.amount + effective * (gradual ? 0.25f : 0.48f));
-            if (refill > current.amount + EPSILON) raise(entity, ElementType.FROZEN, refill, rate, age);
+            float refill = effective * (gradual ? 0.20f : 0.54f);
+            float cap = Math.min(FrozenControl.MAX_GAUGE, current.peak * (gradual ? 0.64f : 1.22f));
+            float candidate = Math.min(cap, current.amount + refill);
+            if (candidate > current.amount + EPSILON) raise(entity, ElementType.FROZEN, candidate, rate, age);
             return false;
         }
 
-        float candidate = effective;
+        float charge = effective;
         if (gradual) {
             long quiet = data.contains(FREEZE_CHARGE_TICK) ? now - data.getLong(FREEZE_CHARGE_TICK) : Long.MAX_VALUE;
-            boolean continuous = quiet >= 0L && quiet <= 10L;
-            long origin = continuous && data.contains(FREEZE_CHARGE_ORIGIN) ? data.getLong(FREEZE_CHARGE_ORIGIN) : now;
+            boolean continuous = quiet >= 0L && quiet <= 16L;
             float bank = continuous ? bounded(data.getFloat(FREEZE_CHARGE), 0f, FrozenControl.MAX_GAUGE) : 0f;
-            bank = Math.max(0f, bank - rate * Math.max(0L, quiet <= 10L ? quiet - 3L : 0L) * 0.54f);
-            candidate = Math.min(FrozenControl.MAX_GAUGE, bank + effective);
-            data.putFloat(FREEZE_CHARGE, candidate);
+            if (continuous) bank = Math.max(0f, bank - Math.max(0L, quiet - 4L) * 0.008f);
+            charge = Math.min(FrozenControl.MAX_GAUGE, bank + effective);
+            data.putFloat(FREEZE_CHARGE, charge);
             data.putLong(FREEZE_CHARGE_TICK, now);
-            data.putLong(FREEZE_CHARGE_ORIGIN, origin);
-            float threshold = baseRate * (24f - 12f * resistance); if (candidate < threshold) return false; } else if (raw >= 0.12f) { float minimum = baseRate*(30f-10f*resistance)*(1f-resistance); candidate = Math.max(minimum,candidate); } else if (candidate < rate*2f) { return false;
+            if (charge < 0.115f + 0.105f * adaptation) return false;
         }
+
+        int baseTicks = (int)Math.ceil((39f - 24f * adaptation) * (1.0 - protection));
+        float minimum = 0f;
+        for (int tick = 0; tick < baseTicks; tick++) minimum += frozenRate(entity, age + tick);
+        float candidate = Math.min(FrozenControl.MAX_GAUGE, Math.max(minimum, charge) + 0.28f * charge);
+        if (candidate < rate * 2f) return false;
 
         data.remove(FREEZE_CHARGE);
         data.remove(FREEZE_CHARGE_TICK);
         data.remove(FREEZE_CHARGE_ORIGIN);
         data.putLong(FREEZE_START, now);
-        data.putFloat(FREEZE_RESIST, Math.min(maximum, 0.22f + resistance * 0.70f));
-        if (entity instanceof ServerPlayer serverPlayer) FrozenEscape.reset(serverPlayer, true);
-        raise(entity, ElementType.FROZEN, Math.min(FrozenControl.MAX_GAUGE, candidate), rate, age);
+        data.putFloat(FREEZE_RESIST, Math.min(0.66f, 0.24f + adaptation * 0.74f));
+        if (entity instanceof ServerPlayer player) FrozenEscape.reset(player, true);
+        raise(entity, ElementType.FROZEN, candidate, rate, age);
         save(entity);
         return true;
+    }
+
+    static boolean escapeArmed(ServerPlayer player) {
+        if (!hasAura(player, ElementType.FROZEN)) return false;
+        CompoundTag data = player.getPersistentData();
+        if (!data.contains(FREEZE_START)) return true;
+        double protection = FrozenControl.resistance(player);
+        float adaptation = bounded(data.getFloat(FREEZE_RESIST), 0f, 0.66f);
+        int delay = Math.max(3, (int)Math.round((20.0 - 12.0 * adaptation) * (1.0 - protection)));
+        return player.level().getGameTime() - data.getLong(FREEZE_START) >= delay;
     }
 
     private static double memory(long elapsed, int window) {
@@ -142,7 +167,9 @@ public final class ElementAuraManager {
                 naturalFlash(entity, type, false);
             }
         }
-        var deposit = EnvironmentPressure.take(entity, type); if (deposit != null && a.amount > before) a.deposits.merge(deposit, a.amount-before, Float::sum); a.holdActive = true;
+        var deposit = EnvironmentPressure.take(entity, type);
+        if (deposit != null && a.amount > before) a.deposits.merge(deposit, a.amount - before, Float::sum);
+        a.holdActive = true;
         a.holdCap = cap;
         a.holdUntil = now + 2L * step + 1L;
         if (type == ElementType.CRYO) FrozenControl.refresh(entity);
@@ -170,7 +197,7 @@ public final class ElementAuraManager {
         Aura aura = auras == null ? null : auras.get(type);
         if (aura == null) return 0f;
         float used = Math.min(aura.amount, Math.max(0f, amount));
-        adjustDeposits(entity,aura,used,true); aura.amount -= used;
+        adjustDeposits(entity, aura, used, true); aura.amount -= used;
         if (aura.amount <= 1.0e-4f) drop(entity, type, flash); else markDirty(entity, flash ? type : null);
         return used;
     }
@@ -240,7 +267,7 @@ public final class ElementAuraManager {
                     }
                 }
                 if (!frozen || aura.age < MAX_FREEZE_AGE) aura.age++;
-                adjustDeposits(entity,aura,aura.decayPerTick,false); aura.amount -= aura.decayPerTick;
+                adjustDeposits(entity, aura, aura.decayPerTick, false); aura.amount -= aura.decayPerTick;
                 if (aura.amount <= 1.0e-4f) {
                     if (frozen) rememberFrozen(entity, aura);
                     auraIt.remove();
@@ -292,13 +319,17 @@ public final class ElementAuraManager {
     }
     private static float frozenRate(LivingEntity entity, int age) {
         double resistance = Math.max(0.04, 1.0 - FrozenControl.resistance(entity));
-        double fatigue = 1.0 - Math.exp(-Math.min(MAX_FREEZE_AGE, Math.max(0, age)) / 92.0); return (float)((0.017 + 0.044*fatigue)/resistance);
+        double fatigue = 1.0 - Math.exp(-Math.min(MAX_FREEZE_AGE, Math.max(0, age)) / 102.0);
+        return (float)((0.0165 + 0.037 * fatigue) / resistance);
     }
 
     private static void rememberFrozen(LivingEntity entity, Aura aura) {
         var data = entity.getPersistentData();
         long now = entity.level().getGameTime();
-        long elapsed = data.contains(FREEZE_START) ? Math.max(0L,now-data.getLong(FREEZE_START)) : aura.age; data.putInt(FREEZE_AGE,Math.min(MAX_FREEZE_AGE,aura.age)); data.putLong(FREEZE_END,now); data.putFloat(FREEZE_RESIST,bounded(data.getFloat(FREEZE_RESIST)+Math.min(80L,elapsed)*0.00055f,0f,0.72f));
+        long elapsed = data.contains(FREEZE_START) ? Math.max(0L, now - data.getLong(FREEZE_START)) : aura.age;
+        data.putInt(FREEZE_AGE, Math.min(MAX_FREEZE_AGE, aura.age));
+        data.putLong(FREEZE_END, now);
+        data.putFloat(FREEZE_RESIST, bounded(data.getFloat(FREEZE_RESIST) + Math.min(80L, elapsed) * 0.00045f, 0f, 0.66f));
         data.remove(FREEZE_START);
         data.remove(FREEZE_CHARGE);
         data.remove(FREEZE_CHARGE_TICK);
@@ -331,7 +362,8 @@ public final class ElementAuraManager {
             t.putFloat("decay", a.decayPerTick);
             t.putFloat("holdBase", a.holdBase);
             t.putInt("age", a.age);
-            if (type == ElementType.FROZEN) t.putFloat("peak",Math.max(a.amount,a.peak)); if (!a.deposits.isEmpty()) { CompoundTag origin=new CompoundTag(); a.deposits.forEach((source,portion)->origin.putFloat(source.name(),portion)); t.put("naturalOrigin",origin); }
+            if (type == ElementType.FROZEN) t.putFloat("peak", Math.max(a.amount, a.peak));
+            if (!a.deposits.isEmpty()) { CompoundTag origin = new CompoundTag(); a.deposits.forEach((source, portion) -> origin.putFloat(source.name(), portion)); t.put("naturalOrigin", origin); }
             list.add(t);
         });
         CompoundTag tag = new CompoundTag();
@@ -350,17 +382,23 @@ public final class ElementAuraManager {
             try { type = ElementType.valueOf(t.getString("type")); } catch (IllegalArgumentException e) { continue; }
             float base = t.getFloat("holdBase");
             float decay = t.getFloat("decay");
-            float value = bounded(t.getFloat("amount"), 0f, ElementGauge.MAX_GAUGE);
+            float value = bounded(t.getFloat("amount"), 0f, type == ElementType.FROZEN ? FrozenControl.MAX_GAUGE : ElementGauge.MAX_GAUGE);
             if (value <= EPSILON) continue;
             Aura a = new Aura(value, Float.isFinite(decay) && decay > 0f ? decay : Math.max(0f, base));
             a.holdBase = base;
             a.age = Math.max(0, t.getInt("age"));
-            if (type == ElementType.FROZEN) { if (FrozenControl.resistance(entity) >= 1.0) continue; a.age = Math.min(MAX_FREEZE_AGE,a.age);
+            if (type == ElementType.FROZEN) { if (FrozenControl.resistance(entity) >= 1.0) continue; a.age = Math.min(MAX_FREEZE_AGE, a.age);
                 a.decayPerTick = frozenRate(entity, a.age);
                 if (!nbt.contains(FREEZE_START)) nbt.putLong(FREEZE_START, entity.level().getGameTime());
             }
             a.peak = Math.max(a.amount, t.getFloat("peak"));
-            var origin=t.getCompound("naturalOrigin"); float available=value; for(var source:com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource.values()){float part=bounded(origin.getFloat(source.name()),0f,available); if(part>EPSILON){a.deposits.put(source,part);available-=part;}} auras.put(type,a);
+            var origin = t.getCompound("naturalOrigin");
+            float available = value;
+            for (var source : com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource.values()) {
+                float part = bounded(origin.getFloat(source.name()), 0f, available);
+                if (part > EPSILON) { a.deposits.put(source, part); available -= part; }
+            }
+            auras.put(type, a);
         }
         FrozenControl.refresh(entity);
         markDirty(entity, null);
@@ -372,4 +410,21 @@ public final class ElementAuraManager {
                 entries.add(new SyncAuraPacket.Entry(type, a.amount, a.decayPerTick, a.peak)));
         return new SyncAuraPacket(entity.getId(), entries, EnumSet.copyOf(flashed));
     }
-    private static void adjustDeposits(LivingEntity entity,Aura aura,float amount,boolean reacted) { if (!(amount>EPSILON) || aura.deposits.isEmpty()) return; float f=Math.min(1f,amount/Math.max(EPSILON,aura.amount)); boolean fire=false; var it=aura.deposits.entrySet().iterator(); while(it.hasNext()){var e=it.next();float used=e.getValue()*f;if(reacted && used>EPSILON){ EnvironmentPressure.consumed(entity,e.getKey(),used); if(e.getKey()==com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource.IGNITION) fire=true; } float rest=e.getValue()-used; if(rest<=EPSILON)it.remove();else e.setValue(rest);} if(fire)com.dsp2.genshinerc.common.core.damage.PlayerEnvironmentalFire.spendReactionFire(entity,1); } }
+    private static void adjustDeposits(LivingEntity entity, Aura aura, float amount, boolean reacted) {
+        if (!(amount > EPSILON) || aura.deposits.isEmpty()) return;
+        float fraction = Math.min(1f, amount / Math.max(EPSILON, aura.amount));
+        boolean fire = false;
+        var it = aura.deposits.entrySet().iterator();
+        while (it.hasNext()) {
+            var entry = it.next();
+            float used = entry.getValue() * fraction;
+            if (reacted && used > EPSILON) {
+                EnvironmentPressure.consumed(entity, entry.getKey(), used);
+                if (entry.getKey() == com.dsp2.genshinerc.common.core.reaction.ElementReactions.NaturalSource.IGNITION) fire = true;
+            }
+            float remaining = entry.getValue() - used;
+            if (remaining <= EPSILON) it.remove(); else entry.setValue(remaining);
+        }
+        if (fire) com.dsp2.genshinerc.common.core.damage.PlayerEnvironmentalFire.spendReactionFire(entity, 1);
+    }
+}

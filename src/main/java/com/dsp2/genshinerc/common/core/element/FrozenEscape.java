@@ -31,6 +31,7 @@ public final class FrozenEscape {
     private FrozenEscape() {}
 
     public static void press(ServerPlayer player) {
+        if (FrozenControl.active(player) && !ElementAuraManager.escapeArmed(player)) return;
         if (!FrozenControl.active(player) || player.isSpectator()) {
             reset(player, false);
             return;

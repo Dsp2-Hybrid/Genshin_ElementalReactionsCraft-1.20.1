@@ -39,9 +39,20 @@ public final class ReactionClientVisuals {
     private record Profile(int color, float intensity, float radius, float duration, float fade) {}
     private record ZoneKey(Kind kind, long key) {}
 
-    private static final Profile CORE = new Profile(0x82BA43, 0.55f, 1.62f, 0, 0), MISSILE = new Profile(0xB1D659, 0.81f, 2.05f, 0, 0), SHARD = new Profile(0xE0B966, 0.53f, 1.72f, 0, 0), SHIELD = new Profile(0xD6AF64, 0.43f, 1.86f, 0, 0), ELECTRIC = new Profile(0x9F75DB, 0.52f, 2.10f, 0, 0);
+    private static final Profile CORE = new Profile(0x82D64A, 0.96f, 2.20f, 0, 0);
+    private static final Profile MISSILE = new Profile(0x9FDA43, 1.24f, 2.52f, 0, 0);
+    private static final Profile SHARD = new Profile(0xDDB260, 0.91f, 2.13f, 0, 0);
+    private static final Profile SHIELD = new Profile(0xD6AD63, 0.76f, 2.22f, 0, 0);
+    private static final Profile ELECTRIC = new Profile(0x9963EB, 0.96f, 2.60f, 0, 0);
     private static final Map<Kind, Profile> FLASHES = Map.ofEntries(
-            Map.entry(Kind.OVERLOAD, new Profile(0xFA8146, 1.52f, 3.75f, 0.38f, 0.34f)), Map.entry(Kind.SUPERCONDUCT, new Profile(0x94B4E8, 1.33f, 3.45f, 0.34f, 0.30f)), Map.entry(Kind.CRYSTALLIZE, new Profile(0xE6BA6D, 0.93f, 2.68f, 0.29f, 0.25f)), Map.entry(Kind.BLOOM, new Profile(0x9BCE46, 1.36f, 3.45f, 0.37f, 0.33f)), Map.entry(Kind.BURGEON, new Profile(0xEC8243, 1.51f, 3.82f, 0.40f, 0.35f)), Map.entry(Kind.HYPERBLOOM, new Profile(0xB7D957, 1.55f, 3.57f, 0.32f, 0.28f)), Map.entry(Kind.BLOCK, new Profile(0xCDA779, 0.60f, 1.66f, 0.17f, 0.15f)), Map.entry(Kind.PARRY, new Profile(0xF0C67A, 1.25f, 2.78f, 0.29f, 0.25f)),
+            Map.entry(Kind.OVERLOAD, new Profile(0xF27845, 2.32f, 4.55f, 0.48f, 0.42f)),
+            Map.entry(Kind.SUPERCONDUCT, new Profile(0x779FE6, 1.92f, 4.25f, 0.44f, 0.39f)),
+            Map.entry(Kind.CRYSTALLIZE, new Profile(0xE5B562, 1.46f, 3.45f, 0.34f, 0.29f)),
+            Map.entry(Kind.BLOOM, new Profile(0x80D836, 2.32f, 4.65f, 0.48f, 0.41f)),
+            Map.entry(Kind.BURGEON, new Profile(0xEE763B, 2.40f, 4.72f, 0.50f, 0.44f)),
+            Map.entry(Kind.HYPERBLOOM, new Profile(0xA0D93D, 2.25f, 4.38f, 0.43f, 0.37f)),
+            Map.entry(Kind.BLOCK, new Profile(0xD0A15D, 0.94f, 2.19f, 0.20f, 0.17f)),
+            Map.entry(Kind.PARRY, new Profile(0xF5C165, 1.85f, 3.48f, 0.36f, 0.31f)),
             Map.entry(Kind.SWIRL, new Profile(0x68E2C9, 1.95f, 3.7f, 0.43f, 0.37f)),
             Map.entry(Kind.MELT, new Profile(0xFF8657, 1.76f, 3.3f, 0.39f, 0.33f)),
             Map.entry(Kind.VAPORIZE, new Profile(0x6FCBFF, 1.74f, 3.45f, 0.38f, 0.33f)),
@@ -58,7 +69,8 @@ public final class ReactionClientVisuals {
     );
 
     private static final Map<ZoneKey, Ambient> ZONES = new HashMap<>();
-    private static final Map<Integer, Ambient> SHARDS = new HashMap<>(); private static final Map<Integer, Long> BURST_CORES = new HashMap<>();
+    private static final Map<Integer, Ambient> SHARDS = new HashMap<>();
+    private static final Map<Integer, Long> BURST_CORES = new HashMap<>();
     private static ClientLevel world;
 
     private ReactionClientVisuals() {}
@@ -73,14 +85,25 @@ public final class ReactionClientVisuals {
         if (flash != null) {
             String key = "reaction." + packet.kind().name().toLowerCase(Locale.ROOT);
             var scale = AaapLightExtraBoost.scale(key);
-            int rgb = packet.color() == 0 ? flash.color() : packet.color();
+            int rgb = packet.color() == 0 || packet.kind() == Kind.BLOOM || packet.kind() == Kind.HYPERBLOOM ? flash.color() : packet.color();
             if (packet.kind() == Kind.SWIRL) scale = AaapLightExtraBoost.scale(key + "." + swirlKey(rgb), scale);
 
             AaapTransientLights.spawnCustom(new AaapTransientLights.Spec(red(rgb), green(rgb), blue(rgb),
                     flash.intensity(), flash.radius(), false), scale, at.x, at.y, at.z, 1f, flash.duration(), flash.fade());
 
             switch (packet.kind()) {
-                case BLOOM, BURGEON, HYPERBLOOM -> { DendroCoreEntity nearest = null; double distance = 0.85 * 0.85; for (Entity entity : level.entitiesForRendering()) { if (!(entity instanceof DendroCoreEntity core) || core.isRemoved() || core.isHoming() != (packet.kind() == Kind.HYPERBLOOM)) continue; double d = Math.min(core.position().distanceToSqr(at), core.position().add(0, core.visualHeight(0f), 0).distanceToSqr(at)); if (d <= distance) { distance = d; nearest = core; } } if (nearest != null) BURST_CORES.put(nearest.getId(), level.getGameTime() + 5L); ReactionFragments.bloom(level, at, packet.kind()); }
+                case BLOOM, BURGEON, HYPERBLOOM -> {
+                    DendroCoreEntity nearest = null;
+                    double distance = 0.85 * 0.85;
+                    for (Entity entity : level.entitiesForRendering()) {
+                        if (!(entity instanceof DendroCoreEntity core) || core.isRemoved()
+                                || core.isHoming() != (packet.kind() == Kind.HYPERBLOOM)) continue;
+                        double d = Math.min(core.position().distanceToSqr(at), core.position().add(0, core.visualHeight(0f), 0).distanceToSqr(at));
+                        if (d <= distance) { distance = d; nearest = core; }
+                    }
+                    if (nearest != null) BURST_CORES.put(nearest.getId(), level.getGameTime() + 8L);
+                    ReactionFragments.bloom(level, at, packet.kind());
+                }
                 case SHIELD_BREAK -> ReactionFragments.shield(level, at, rgb, packet.radius(), packet.key());
                 default -> {}
             }
@@ -147,20 +170,29 @@ public final class ReactionClientVisuals {
             zone.position = at;
             float fade = zone.fade(now);
             double distance = at.distanceToSqr(listener);
-            if (distance <= 20 * 20) {
-                float density = 0f;
-                for (Ambient near : ZONES.values()) {
-                    if (near != zone && near.expires > now && near.position.distanceToSqr(at) <= 25.0) density++;
-                }
-                zone.gain = fade * 0.36f / (float) Math.sqrt(1f + density * 0.85f); zone.play(SoundEvents.BEEHIVE_WORK, entry.getKey().kind() == Kind.ELECTRO_WATER ? 1.97f : 1.75f); if (zone.gain > 0.06f && Math.floorMod(now + entry.getKey().key(), 17L) == 0L) level.playLocalSound(at.x, at.y, at.z, SoundEvents.CONDUIT_AMBIENT_SHORT, SoundSource.BLOCKS, zone.gain * 0.60f, 1.70f + level.random.nextFloat() * 0.22f, false);
-            } else {
-                zone.stop();
-            }
-
-            if (distance < 34 * 34 && (now + entry.getKey().key()) % 3L == 0L) {
-                electroParticles(level, at, zone.radius, fade, entry.getKey().kind() == Kind.ELECTRO_WATER);
+            boolean water = entry.getKey().kind() == Kind.ELECTRO_WATER;
+            if (distance < 34 * 34 && Math.floorMod(now + entry.getKey().key(), 3L) == 0L)
+                electroParticles(level, at, zone.radius, fade, water);
+        }
+        Ambient waterZone = null;
+        Ambient entityZone = null;
+        double waterDistance = 18 * 18;
+        double entityDistance = 13 * 13;
+        for (var entry : ZONES.entrySet()) {
+            var zone = entry.getValue();
+            double d = zone.position.distanceToSqr(listener);
+            if (entry.getKey().kind() == Kind.ELECTRO_WATER) {
+                if (d < waterDistance) { waterZone = zone; waterDistance = d; }
+            } else if (d < entityDistance) {
+                entityZone = zone;
+                entityDistance = d;
             }
         }
+        for (var zone : ZONES.values()) {
+            if (zone != waterZone && zone != entityZone) zone.stop();
+        }
+        if (waterZone != null) waterZone.electric(level, now, 0.92f, 1.52f);
+        if (entityZone != null) entityZone.electric(level, now, waterZone == null ? 0.68f : 0.40f, 1.69f);
     }
 
     public static void collect(List<AaapLightRegistry.Light> lights, ClientLevel level, Vec3 camera, float partial) {
@@ -172,7 +204,8 @@ public final class ReactionClientVisuals {
             if (entity.isRemoved() || entity.distanceToSqr(camera) > 44 * 44) continue;
             Vec3 at = entity.getPosition(partial);
             if (entity instanceof DendroCoreEntity core) {
-                if (BURST_CORES.containsKey(core.getId()) || core.remainingVisualTicks(partial) <= 0f) continue; float fade = tail(core.lifeFraction(partial), 0.25f);
+                if (BURST_CORES.containsKey(core.getId()) || core.remainingVisualTicks(partial) <= 0f) continue;
+                float fade = tail(core.lifeFraction(partial), 0.25f);
                 add(lights, core.isHoming() ? "ambient.missile" : "ambient.core",
                         core.isHoming() ? MISSILE : CORE, at.add(0, core.visualHeight(partial), 0), 0, fade, 1f);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
@@ -305,6 +338,18 @@ public final class ReactionClientVisuals {
         float radius;
         float gain;
         AmbientSound sound;
+        long retrySoundAt;
+        long nextZap;
+
+        void electric(ClientLevel level, long now, float volume, float pitch) {
+            gain = volume * fade(now);
+            play(SoundEvents.SCULK_SENSOR_CLICKING, pitch);
+            if (gain > 0.05f && now >= nextZap) {
+                nextZap = now + 10 + level.random.nextInt(8);
+                level.playLocalSound(position.x, position.y, position.z, SoundEvents.CONDUIT_AMBIENT_SHORT,
+                        SoundSource.BLOCKS, gain * 0.55f, 1.57f + level.random.nextFloat() * 0.25f, false);
+            }
+        }
 
         float fade(double now) {
             return tail((float) ((expires - now) / Math.max(1, duration)), 0.30f);
@@ -318,15 +363,23 @@ public final class ReactionClientVisuals {
         }
 
         void play(SoundEvent event, float pitch) {
-            if (sound != null || gain <= 0.005f) return;
+            if (gain <= 0.005f) { stop(); return; }
+            var manager = Minecraft.getInstance().getSoundManager();
+            var level = Minecraft.getInstance().level;
+            if (level == null) return;
+            long now = level.getGameTime();
+            if (sound != null && (now < retrySoundAt || manager.isActive(sound))) return;
+            if (sound != null) manager.stop(sound);
+            retrySoundAt = now + 20L;
             sound = new AmbientSound(this, event, pitch);
-            Minecraft.getInstance().getSoundManager().play(sound);
+            manager.play(sound);
         }
 
         void stop() {
             if (sound == null) return;
             Minecraft.getInstance().getSoundManager().stop(sound);
             sound = null;
+            retrySoundAt = 0L;
         }
     }
 

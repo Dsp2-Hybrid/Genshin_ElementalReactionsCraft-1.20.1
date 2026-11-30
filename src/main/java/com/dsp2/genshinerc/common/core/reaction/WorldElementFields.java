@@ -193,9 +193,16 @@ public final class WorldElementFields {
             for (LivingEntity target : level.getEntitiesOfClass(LivingEntity.class, broad,
                     entity -> entity.isAlive() && !entity.isSpectator()
                             && !(entity instanceof net.minecraft.world.entity.decoration.ArmorStand)
-                            && ReactionTargets.isEnemy(owner, entity))) {
-                if (!hitsSlice(target.getBoundingBox(), pos, height, cell.mask) || !hit.add(target)) continue;
-                ReactionDamage.dealElectroCharged(target, owner, cell.stats, cell.owner == null);
+                            && (entity instanceof net.minecraft.world.entity.player.Player || ReactionTargets.isEnemy(owner, entity)))) {
+                AABB body = target.getBoundingBox();
+                boolean contact = hitsSlice(body, pos, height, cell.mask);
+                if (!contact && target instanceof net.minecraft.world.entity.player.Player && target.isInWater()
+                        && body.minY < pos.getY() + height
+                        && body.maxY >= pos.getY() - 0.12) {
+                    contact = hitsSlice(body.expandTowards(0, Math.max(0, pos.getY() + height + 0.025 - body.maxY), 0), pos, height, cell.mask);
+                }
+                if (!contact || !hit.add(target)) continue;
+                ReactionDamage.dealWaterField(target);
             }
         }
 

@@ -14,7 +14,15 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
                                 boolean decaying, @Nullable ClashResult clash, float clashPoint, int staggerTicks,
                                 float breakPower, float crushPower, float resolve,
                                 float breakResistance, float crushResistance, float critForce,
-                                long paralysisStart, long paralysisEnd) {
+                                long paralysisStart, long paralysisEnd, float modelYaw) {
+
+    public SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhenBuff, boolean mieBuff,
+                            boolean decaying, @Nullable ClashResult clash, float clashPoint, int staggerTicks,
+                            float breakPower, float crushPower, float resolve, float breakResistance,
+                            float crushResistance, float critForce, long paralysisStart, long paralysisEnd) {
+        this(entityId, zhen, mie, zhenBuff, mieBuff, decaying, clash, clashPoint, staggerTicks, breakPower,
+                crushPower, resolve, breakResistance, crushResistance, critForce, paralysisStart, paralysisEnd, Float.NaN);
+    }
 
     public SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhenBuff, boolean mieBuff,
                             boolean decaying, @Nullable ClashResult clash, float clashPoint, int staggerTicks,
@@ -40,6 +48,7 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
         buf.writeFloat(critForce);
         buf.writeLong(paralysisStart);
         buf.writeLong(paralysisEnd);
+        buf.writeFloat(modelYaw);
     }
 
     public static SyncZhenMiePacket decode(FriendlyByteBuf buf) {
@@ -58,7 +67,9 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
         float breakResistance = buf.readFloat();
         float crushResistance = buf.readFloat();
         float critForce = buf.readFloat();
-
+        long start = buf.readLong();
+        long end = buf.readLong();
+        float yaw = buf.readableBytes() >= Float.BYTES ? buf.readFloat() : Float.NaN;
         return new SyncZhenMiePacket(id, zhen, mie,
                 (flags & 1) != 0,
                 (flags & 2) != 0,
@@ -71,7 +82,7 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
                 resolve,
                 breakResistance,
                 crushResistance,
-                critForce, buf.readLong(), buf.readLong());
+                critForce, start, end, yaw);
     }
 
     public static void handle(SyncZhenMiePacket msg, Supplier<NetworkEvent.Context> ctx) {

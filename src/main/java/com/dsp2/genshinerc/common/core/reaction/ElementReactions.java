@@ -97,7 +97,6 @@ public final class ElementReactions {
             @Nullable Entity attacker,
             ElementType trigger,
             float units) {
-        thawProbeTarget(target, attacker, trigger, units);
         return run(target, attacker, trigger, units, false, false, true, false);
     }
 
@@ -107,7 +106,6 @@ public final class ElementReactions {
             ElementType trigger,
             float units,
             float falloff) {
-        thawProbeTarget(target, attacker, trigger, units);
         ReactionResult result = run(target, attacker, trigger, units, false, false, true, true);
         if (target != attacker && ReactionTargets.isEnemy(attacker, target)) {
             ReactionDamage.dealProbeFalloff(target, attacker, DamageKind.fromElement(trigger),
@@ -116,11 +114,6 @@ public final class ElementReactions {
         return result;
     }
 
-    private static void thawProbeTarget(LivingEntity target, @Nullable Entity attacker, ElementType trigger, float units) {
-        if (trigger == ElementType.PYRO && target != attacker && Float.isFinite(units) && units > EPS) {
-            com.dsp2.genshinerc.common.core.element.FrozenEscape.thaw(target, true);
-        }
-    }
 
     public static void forceSendText(LivingEntity target, ReactionResult rr) {
         if (rr == null || rr.reactions().isEmpty()) return;
@@ -133,7 +126,17 @@ public final class ElementReactions {
         return resolveNatural(target, type, units, true).reaction().remaining();
     }
 
-    public static float naturalSupply(LivingEntity target, NaturalSource source, ElementType type, float units, int interval) { if (!Float.isFinite(units) || units<=EPS || interval<1 || target.level().isClientSide() || !target.isAlive()) return 0f; var p=com.dsp2.genshinerc.common.core.element.EnvironmentPressure.class; float scale=com.dsp2.genshinerc.common.core.element.EnvironmentPressure.scale(target,source); float effective=units*scale; NaturalResult result=resolveNatural(target,type,effective,true); float fraction=Math.max(0f,Math.min(1f,result.reactedUnits()/effective)); com.dsp2.genshinerc.common.core.element.EnvironmentPressure.supplied(target,source,type,scale,fraction,interval,result.reaction().remaining()); if(source==NaturalSource.IGNITION && fraction>EPS && !result.reaction().reactions().isEmpty()) com.dsp2.genshinerc.common.core.damage.PlayerEnvironmentalFire.spendReactionFire(target,result.reaction().reactions().size()); return result.reaction().remaining(); }
+    public static float naturalSupply(LivingEntity target, NaturalSource source, ElementType type, float units, int interval) {
+        if (!Float.isFinite(units) || units <= EPS || interval < 1 || target.level().isClientSide() || !target.isAlive()) return 0f;
+        float scale = com.dsp2.genshinerc.common.core.element.EnvironmentPressure.scale(target, source);
+        float effective = units * scale;
+        NaturalResult result = resolveNatural(target, type, effective, true);
+        float fraction = Math.max(0f, Math.min(1f, result.reactedUnits() / effective));
+        com.dsp2.genshinerc.common.core.element.EnvironmentPressure.supplied(target, source, type, scale, fraction, interval, result.reaction().remaining());
+        if (source == NaturalSource.IGNITION && fraction > EPS && !result.reaction().reactions().isEmpty())
+            com.dsp2.genshinerc.common.core.damage.PlayerEnvironmentalFire.spendReactionFire(target, result.reaction().reactions().size());
+        return result.reaction().remaining();
+    }
     private static NaturalResult resolveNatural(LivingEntity target, ElementType trigger,
                                                  float units, boolean allowElectroCharged) {
         ReactionResult result = new ReactionResult();

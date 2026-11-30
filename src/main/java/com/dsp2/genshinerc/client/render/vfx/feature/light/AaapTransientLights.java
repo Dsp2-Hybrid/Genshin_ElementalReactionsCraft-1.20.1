@@ -15,6 +15,7 @@ public final class AaapTransientLights {
 
     private static final Map<ResourceLocation, Spec> SPECS = new HashMap<>();
     private static final List<Entry> ACTIVE = new ArrayList<>();
+    private static final java.util.Set<ResourceLocation> TRAIL_IDS = new java.util.HashSet<>();
     private static final int CAPACITY = 128;
     private static double clock;
     private static long previousNanos;
@@ -62,14 +63,14 @@ public final class AaapTransientLights {
         public void release(float seconds) {
             if (entry.dead || Double.isFinite(entry.fadeStart)) return;
             entry.fadeStart = clock;
-            entry.fadeSeconds = Float.isFinite(seconds) ? Math.max(0.03f, seconds) : 0.12f;
+            entry.fadeSeconds = Float.isFinite(seconds) ? Mth.clamp(seconds, 0.05f, entry.spec.isTrail() ? 0.25f : 1.0f) : 0.15f;
         }
     }
 
     private AaapTransientLights() {}
 
     public static void register(ResourceLocation id, Spec spec) {
-        SPECS.put(id, spec);
+        SPECS.put(id, spec); if (spec.isTrail()) TRAIL_IDS.add(id);
     }
 
     public static Spec spec(ResourceLocation id) {
@@ -78,8 +79,9 @@ public final class AaapTransientLights {
 
     static Spec color(ResourceLocation id, boolean trail) {
         Spec registered = spec(id);
-        if (registered != null) return registered;
-        String path = id == null ? "" : id.getPath(); trail |= isTrailEffect(id);
+        trail |= isTrailEffect(id);
+        if (registered != null) return !trail || registered.isTrail() ? registered : new Spec(registered.r(), registered.g(), registered.b(), registered.intensity(), registered.radiusPerSize(), true);
+        String path = id == null ? "" : id.getPath();
         int rgb = path.contains("hydro") || path.contains("water") ? 0x4EC4FF
                 : path.contains("cryo") || path.contains("ice") ? 0x8EDFFF
                 : path.contains("electro") || path.contains("lightning") ? 0xB078FF
@@ -87,11 +89,17 @@ public final class AaapTransientLights {
                 : path.contains("anemo") || path.contains("wind") ? 0x73E1CF
                 : path.contains("geo") ? 0xE8B944
                 : path.contains("pyro") || path.contains("fire") || path.contains("flame") ? 0xFF813A
-                : 0xFFC18A;
+                : trail ? 0xE7A75D : 0xDFAB72;
         return new Spec(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f,
-                trail ? 0.50f : 0.90f, trail ? 1.35f : 2.35f, trail);
+                trail ? 0.88f : 1.24f, trail ? 1.80f : 2.85f, trail);
     }
-    static boolean isTrailEffect(ResourceLocation id) { if (id == null) return false; String p = id.getPath(); return p.contains("trail") || p.contains("swing") || p.contains("sweep") || p.contains("slash"); }
+    static boolean isTrailEffect(ResourceLocation id) {
+        if (id == null) return false;
+        if (TRAIL_IDS.contains(id)) return true;
+        String path = id.getPath();
+        return path.contains("trail") || path.contains("swing") || path.contains("sweep") || path.contains("slash");
+    }
+
     public static void spawnCustom(ResourceLocation id, double x, double y, double z, float size,
                                    float duration, float fade) {
         if (id == null) return;
@@ -108,12 +116,28 @@ public final class AaapTransientLights {
     public static void spawnCustom(ResourceLocation id, Spec spec, double x, double y, double z, float size,
                                    float duration, float fade) {
         if (spec == null) return;
+        if (id != null && spec.isTrail()) TRAIL_IDS.add(id);
         spawnCustom(spec, effectScale(id, spec.isTrail()), x, y, z, size, duration, fade);
     }
 
     static void spawnCustom(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size,
                             float duration, float fade) {
-        if (spec == null || !Float.isFinite(duration) || duration <= 0f) return; if (spec.isTrail()) { duration = Math.min(duration, 0.14f); for (int i = ACTIVE.size() - 1; i >= 0; --i) { Entry other = ACTIVE.get(i); if (!other.spec.isTrail() || !Double.isFinite(other.fadeStart) || clock >= other.fadeStart + other.fadeSeconds) continue; double dx = x - other.x, dy = y - other.y, dz = z - other.z; if (dx * dx + dy * dy + dz * dz < 0.36) return; } } Entry entry = add(spec, scale, x, y, z, size); if (entry == null) return; float requested = Float.isFinite(fade) && fade > 0f ? fade : duration * 0.74f; entry.fadeSeconds = Math.min(duration, Math.max(0.025f, requested)); entry.fadeStart = clock + duration - entry.fadeSeconds;
+        if (spec == null || !Float.isFinite(duration) || duration <= 0f) return;
+        if (spec.isTrail()) {
+            duration = Mth.clamp(duration, 0.10f, 0.29f);
+            for (int i = ACTIVE.size() - 1; i >= 0; i--) {
+                Entry other = ACTIVE.get(i);
+                if (!other.spec.isTrail() || !Double.isFinite(other.fadeStart) || clock >= other.fadeStart) continue;
+                if (Math.abs(spec.r() - other.spec.r()) + Math.abs(spec.g() - other.spec.g()) + Math.abs(spec.b() - other.spec.b()) > 0.30f) continue;
+                double dx = x - other.x, dy = y - other.y, dz = z - other.z;
+                if (dx * dx + dy * dy + dz * dz < 0.38) return;
+            }
+        }
+        Entry entry = add(spec, scale, x, y, z, size);
+        if (entry == null) return;
+        float requested = Float.isFinite(fade) && fade > 0f ? fade : duration * 0.74f;
+        entry.fadeSeconds = Math.min(duration, Math.max(0.040f, requested));
+        entry.fadeStart = clock + duration - entry.fadeSeconds;
     }
 
     public static Handle attach(Spec spec, double x, double y, double z, float size) {
@@ -122,6 +146,7 @@ public final class AaapTransientLights {
 
     public static Handle attach(ResourceLocation id, Spec spec, double x, double y, double z, float size) {
         if (spec == null) return null;
+        if (id != null && spec.isTrail()) TRAIL_IDS.add(id);
         Entry entry = add(spec, effectScale(id, spec.isTrail()), x, y, z, size);
         return entry == null ? null : new Handle(entry);
     }
@@ -175,13 +200,12 @@ public final class AaapTransientLights {
                     * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(spec.isTrail())
                     * entry.scale.radius();
             if (spec.isTrail()) {
-                radius = Math.min(radius * 0.56f, Float.isFinite((float) entry.fadeStart) ? 1.16f : 1.46f);
-                intensity = Math.min(intensity * 0.52f, Float.isFinite((float) entry.fadeStart)
-                        ? 0.31f : 0.44f) * (0.35f + 0.65f * fade);
+                boolean fading = Double.isFinite(entry.fadeStart);
+                radius = Math.min(radius * 0.79f, fading ? 1.76f : 1.91f);
+                intensity = Math.min(intensity * 0.79f, (fading ? 0.84f : 0.97f) * fade);
             }
-            AaapLightRegistry.put(entry,
-                    new AaapLightRegistry.Light(entry.x, entry.y, entry.z, radius, 0f, spec.r(), spec.g(), spec.b(), intensity));
-
+            AaapLightRegistry.put(entry, new AaapLightRegistry.Light(entry.x, entry.y, entry.z, radius, 0f,
+                    spec.r(), spec.g(), spec.b(), intensity));
         }
     }
 

@@ -87,6 +87,11 @@ public final class ReactionDamage {
         deal(target, attacker, DamageKind.ELECTRO, Reaction.ELECTRO_CHARGED, stats, 1f, natural);
     }
 
+    static void dealWaterField(LivingEntity target) {
+        if (target instanceof net.minecraft.world.entity.player.Player player && player.getAbilities().invulnerable) return;
+        deal(target, null, DamageKind.ELECTRO, Reaction.ELECTRO_CHARGED, ElementalStats.NONE, 1f, true, 0.78f);
+    }
+
     static void dealSwirlScaled(LivingEntity target, @Nullable Entity attacker, DamageKind kind,
                                 ElementalStats stats, float scale) {
         deal(target, attacker, kind, Reaction.SWIRL, stats, 1f, false,

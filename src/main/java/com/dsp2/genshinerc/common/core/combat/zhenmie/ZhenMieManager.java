@@ -60,6 +60,7 @@ public final class ZhenMieManager {
         double flightStartY;
         double flightRise;
         long paralysisStart;
+        float downYaw = Float.NaN;
 
         boolean idle(long now) {
             return zhen <= 0f && mie <= 0f && !zhenBuff && !mieBuff && recentClashes == 0
@@ -277,7 +278,7 @@ public final class ZhenMieManager {
         state.hitStaggerUntil = 0L;
         state.recentClashes = Math.min(4, state.recentClashes + 1);
         state.clashPoint = point;
-        state.clash = result;
+        state.clash = result; state.downYaw = Float.NaN;
 
         StunType motion = result.stunType();
         if (motion == StunType.KNOCKDOWN && !airborne && !ZhenMieImpactAPI.canLaunch(entity)) motion = StunType.LONG;
@@ -428,7 +429,29 @@ public final class ZhenMieManager {
         StunType type = state.pendingMotion;
         state.pendingMotion = null;
         state.waitForLanding = false;
-        if (remaining >= 3) { if (state.paralysisUntil > now) { var motion=EfCombatBridge.paralysisMotion(entity,type); int required=EfCombatBridge.paralysisMotionTicks(motion); if(required>remaining){long add=required-remaining;state.paralysisUntil+=add;state.paralysisRecoveryUntil+=add;state.hitStaggerRecoveryUntil+=add;state.resistanceUntil+=add;DIRTY.add(entity);} state.ownedMotion=EfCombatBridge.playParalysisMotion(entity,motion,remaining); } else state.ownedMotion=EfCombatBridge.playControlMotion(entity,type,remaining); }
+        if (remaining >= 3) {
+            if (state.paralysisUntil > now) {
+                var motion = EfCombatBridge.paralysisMotion(entity, type);
+                int required = EfCombatBridge.paralysisMotionTicks(motion);
+                if (required > remaining) {
+                    long add = required - remaining;
+                    state.paralysisUntil += add;
+                    state.paralysisRecoveryUntil += add;
+                    state.hitStaggerRecoveryUntil += add;
+                    state.resistanceUntil += add;
+                    remaining = required;
+                }
+                if (entity instanceof Player) {
+                    if (!Float.isFinite(state.downYaw)) state.downYaw = EfCombatBridge.modelYaw(entity);
+                    EfCombatBridge.lockPlayerModelYaw(entity, state.downYaw);
+                }
+                state.ownedMotion = EfCombatBridge.playParalysisMotion(entity, motion, remaining);
+                if (Float.isFinite(state.downYaw)) EfCombatBridge.lockPlayerModelYaw(entity, state.downYaw);
+                DIRTY.add(entity);
+            } else {
+                state.ownedMotion = EfCombatBridge.playControlMotion(entity, type, remaining);
+            }
+        }
     }
 
     private static void recoverResistance(State state, long now) {
@@ -553,7 +576,8 @@ public final class ZhenMieManager {
                 (float) ZhenMieAttributeAPI.breakPower(entity), (float) ZhenMieAttributeAPI.crushPower(entity),
                 (float) ZhenMieAttributeAPI.resolve(entity), (float) ZhenMieAttributeAPI.breakResistance(entity),
                 (float) ZhenMieAttributeAPI.crushResistance(entity), (float) ZhenMieAttributeAPI.critForce(entity),
-                remaining > 0 ? state.paralysisStart : 0L, remaining > 0 ? state.paralysisUntil : 0L);
+                remaining > 0 ? state.paralysisStart : 0L, remaining > 0 ? state.paralysisUntil : 0L,
+                remaining > 0 ? state.downYaw : Float.NaN);
     }
 
     public static void save(LivingEntity entity) {
@@ -579,6 +603,7 @@ public final class ZhenMieManager {
         data.putInt("recentClashes", state.recentClashes);
         data.putFloat("clashPoint", state.clashPoint);
         data.putLong("paralysisStart", state.paralysisStart);
+        if (Float.isFinite(state.downYaw)) data.putFloat("downYaw", state.downYaw);
         data.putBoolean("pendingKnockdown", state.waitForLanding);
         data.putInt("flightTicks", state.flightParalysisTicks);
         if (state.flightParalysisTicks > 0) {
@@ -605,6 +630,7 @@ public final class ZhenMieManager {
                 : data.getLong("staggerUntil");
         state.paralysisUntil = deadline(savedParalysis, now, ZhenMieRules.MAX_PARALYSIS_TICKS);
         state.paralysisStart = data.contains("paralysisStart") ? Math.min(now, data.getLong("paralysisStart")) : now;
+        if (data.contains("downYaw", 99)) { float yaw = data.getFloat("downYaw"); if (Float.isFinite(yaw)) state.downYaw = Mth.wrapDegrees(yaw); }
         state.flightParalysisTicks = Mth.clamp(data.getInt("flightTicks"), 0, ZhenMieRules.MAX_PARALYSIS_TICKS);
         if (state.flightParalysisTicks > 0) {
             state.flightTimeout = Math.max(now, Math.min(now + 45L, data.getLong("flightTimeout")));

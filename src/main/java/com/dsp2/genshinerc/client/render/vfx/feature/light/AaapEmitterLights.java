@@ -57,7 +57,7 @@ public final class AaapEmitterLights {
                     track.alpha = com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterAlpha.get(emitter);
                 });
             }));
-            TRACKS.values().removeIf(track -> now - track.seen >= 5L);
+            TRACKS.values().removeIf(track -> now - track.seen >= 6L);
         }
 
         int explicitCount = lights.size();
@@ -70,7 +70,7 @@ public final class AaapEmitterLights {
             for (int i = 0; i < explicitCount; i++) {
                 var explicit = lights.get(i);
                 double dx = at.x - explicit.x(), dy = at.y - explicit.y(), dz = at.z - explicit.z();
-                if (dx * dx + dy * dy + dz * dz < 1.45 && explicit.intensity() > 0.07f) {
+                if (dx * dx + dy * dy + dz * dz < 0.70 && explicit.intensity() > 0.10f) {
                     covered = true;
                     break;
                 }
@@ -79,12 +79,29 @@ public final class AaapEmitterLights {
 
             boolean trail = AaapTransientLights.isTrailEffect(track.id);
             var spec = AaapTransientLights.color(track.id, trail);
-            var scale = AaapLightExtraBoost.scale("aaa." + track.id, AaapLightExtraBoost.scale("aaa.emitter"));
-            float life = Mth.clamp(1f - (now - track.seen + partial) / 5f, 0f, 1f);
-            float intensity = spec.intensity() * 0.61f * life * track.alpha
+            var scale = AaapLightExtraBoost.scale("aaa." + track.id, AaapLightExtraBoost.scale(trail ? "aaa.trail" : "aaa.emitter"));
+            var emitter = entry.getKey();
+            float fade = 1f, opacity = track.alpha;
+            if (emitter.exists() && emitter.isVisible() && track.seen == now) {
+                opacity = com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterAlpha.get(emitter);
+                track.alpha = opacity;
+            } else {
+                float left = 1f - (now - track.seen + partial) / (trail ? 3.6f : 5.4f);
+                left = Mth.clamp(left, 0f, 1f);
+                fade = left * left * (3f - 2f * left);
+            }
+            if (!Float.isFinite(opacity)) opacity = 1f;
+            float gain = fade * Mth.clamp(opacity, 0f, 1f);
+            float intensity = spec.intensity() * (trail ? 0.76f : 0.70f) * gain
                     * scale.intensity() * AaapLightExtraBoost.worldIntensity();
-            float radius = spec.radiusPerSize() * 0.88f * scale.radius() * AaapLightExtraBoost.worldRadius();
-            if (trail) { radius = Math.min(radius, 1.10f); intensity = Math.min(intensity, 0.27f * life * track.alpha); } if (intensity > 0.004f) lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f, spec.r(), spec.g(), spec.b(), intensity));
+            float radius = spec.radiusPerSize() * (trail ? 0.82f : 0.94f)
+                    * scale.radius() * AaapLightExtraBoost.worldRadius();
+            if (trail) {
+                radius = Math.min(radius, 1.62f);
+                intensity = Math.min(intensity, 0.72f * gain);
+            }
+            if (intensity > 0.004f) lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
+                    spec.r(), spec.g(), spec.b(), intensity));
         }
     }
 }

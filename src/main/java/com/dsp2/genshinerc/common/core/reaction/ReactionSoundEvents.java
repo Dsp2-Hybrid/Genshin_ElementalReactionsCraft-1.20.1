@@ -62,13 +62,16 @@ public final class ReactionSoundEvents {
         ServerLevel level = level(entity);
         if (level == null) return;
         Vec3 at = center(entity);
-        level.playSound(null,at.x,at.y,at.z,SoundEvents.CONDUIT_ATTACK_TARGET,SoundSource.PLAYERS,jitter(0.77f,0.08f),jitter(1.14f,0.09f)); level.playSound(null,at.x,at.y,at.z,SoundEvents.AMETHYST_BLOCK_HIT,SoundSource.PLAYERS,jitter(0.48f,0.06f),jitter(1.68f,0.10f));
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.CONDUIT_ATTACK_TARGET, SoundSource.PLAYERS,
+                jitter(0.92f, 0.06f), jitter(1.12f, 0.07f));
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.AMETHYST_BLOCK_HIT, SoundSource.PLAYERS,
+                jitter(0.70f, 0.06f), jitter(1.68f, 0.12f));
     }
 
 
     public static void playElectroAmbient(ServerLevel l, BlockPos pos) {
         if (l == null) return;
-        play(l,pos,SoundEvents.CONDUIT_AMBIENT_SHORT,jitter(0.60f,0.09f),jitter(1.76f,0.14f),8,4);
+        l.playSound(null, pos, SoundEvents.SCULK_SENSOR_CLICKING, SoundSource.BLOCKS, jitter(0.63f, 0.06f), jitter(1.53f, 0.13f));
     }
 
     public static void playOverload(LivingEntity e) {
