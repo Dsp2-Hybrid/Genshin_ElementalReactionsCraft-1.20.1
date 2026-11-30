@@ -45,7 +45,6 @@ public final class AaapEmitterLights {
             seenTick = now;
             EffectRegistry.entries().forEach(entry -> entry.getValue().lazyGet().ifPresent(definition -> {
                 ResourceLocation id = entry.getKey();
-                if (id.getNamespace().equals("genshinerc") && id.getPath().equals("hydro_eff")) return;
                 definition.emitters(ParticleEmitter.Type.WORLD).forEach(emitter -> {
                     Vec3 position = POSITIONS.get(emitter);
                     if (position == null || !emitter.exists() || !emitter.isVisible()
@@ -78,15 +77,14 @@ public final class AaapEmitterLights {
             }
             if (covered) continue;
 
-            boolean trail = track.id.getPath().contains("trail");
+            boolean trail = AaapTransientLights.isTrailEffect(track.id);
             var spec = AaapTransientLights.color(track.id, trail);
             var scale = AaapLightExtraBoost.scale("aaa." + track.id, AaapLightExtraBoost.scale("aaa.emitter"));
             float life = Mth.clamp(1f - (now - track.seen + partial) / 5f, 0f, 1f);
             float intensity = spec.intensity() * 0.61f * life * track.alpha
                     * scale.intensity() * AaapLightExtraBoost.worldIntensity();
             float radius = spec.radiusPerSize() * 0.88f * scale.radius() * AaapLightExtraBoost.worldRadius();
-            lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
-                    spec.r(), spec.g(), spec.b(), intensity));
+            if (trail) { radius = Math.min(radius, 1.10f); intensity = Math.min(intensity, 0.27f * life * track.alpha); } if (intensity > 0.004f) lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f, spec.r(), spec.g(), spec.b(), intensity));
         }
     }
 }

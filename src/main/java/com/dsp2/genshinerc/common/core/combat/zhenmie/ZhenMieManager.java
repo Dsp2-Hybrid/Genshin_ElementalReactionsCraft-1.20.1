@@ -281,7 +281,7 @@ public final class ZhenMieManager {
 
         StunType motion = result.stunType();
         if (motion == StunType.KNOCKDOWN && !airborne && !ZhenMieImpactAPI.canLaunch(entity)) motion = StunType.LONG;
-        if (airborne && exposure >= 0f) {
+        if (airborne) {
             state.flightParalysisTicks = ticks;
             state.flightTimeout = now + 45L;
             state.flightStartY = entity.getY();
@@ -428,9 +428,7 @@ public final class ZhenMieManager {
         StunType type = state.pendingMotion;
         state.pendingMotion = null;
         state.waitForLanding = false;
-        if (remaining >= 3) {
-            state.ownedMotion = EfCombatBridge.playControlMotion(entity, type, remaining);
-        }
+        if (remaining >= 3) { if (state.paralysisUntil > now) { var motion=EfCombatBridge.paralysisMotion(entity,type); int required=EfCombatBridge.paralysisMotionTicks(motion); if(required>remaining){long add=required-remaining;state.paralysisUntil+=add;state.paralysisRecoveryUntil+=add;state.hitStaggerRecoveryUntil+=add;state.resistanceUntil+=add;DIRTY.add(entity);} state.ownedMotion=EfCombatBridge.playParalysisMotion(entity,motion,remaining); } else state.ownedMotion=EfCombatBridge.playControlMotion(entity,type,remaining); }
     }
 
     private static void recoverResistance(State state, long now) {

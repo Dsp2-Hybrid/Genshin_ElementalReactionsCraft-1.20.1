@@ -76,7 +76,7 @@ public final class ClientZhenMieState {
     void update(long nowMs, BarConfig cfg) {
         zhen.update(nowMs, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
         mie.update(nowMs, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
-        if (!flash.active()) return;
+        if (clash != null && controlRemaining() <= 0f) { clash=null; controlStart=controlEnd=0L; staggerEndMs=nowMs; flash.reset(); return; } if (!flash.active()) return;
         float phase = controlPhase();
         flash.position(phase, mie.main());
         staggerEndMs = nowMs + Math.round(controlRemaining() * 50f);
@@ -88,7 +88,7 @@ public final class ClientZhenMieState {
         return Mth.clamp(1f - controlRemaining() / duration, 0f, 1f);
     }
 
-    public float controlRemaining() {
+    public int controlTicks() { var level=net.minecraft.client.Minecraft.getInstance().level; return clash==null || level==null ? 0 : (int)Math.max(0L,controlEnd-level.getGameTime()); } public float controlRemaining() {
         if (clash == null) return 0f;
         var mc = net.minecraft.client.Minecraft.getInstance();
         if (mc.level == null) return 0f;

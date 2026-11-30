@@ -18,7 +18,7 @@ import java.io.IOException;
 @SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(modid = GenshinERC.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class CrystallizeShardRenderTypes extends RenderStateShard {
-    private static ShaderInstance shader;
+    private static ShaderInstance shader, coreBody, coreGlaze; private static final ShaderStateShard SEED = new ShaderStateShard(() -> coreBody == null ? GameRenderer.getPositionColorShader() : coreBody), GLAZE = new ShaderStateShard(() -> coreGlaze == null ? GameRenderer.getPositionColorShader() : coreGlaze); public static final RenderType CORE_SOLID = core("seed_body",SEED,true), CORE_SOFT = core("seed_soft",SEED,false), CORE_GLAZE = core("seed_glaze",GLAZE,false); private static RenderType core(String id,ShaderStateShard material,boolean solid){return RenderType.create(id,DefaultVertexFormat.POSITION_COLOR,VertexFormat.Mode.TRIANGLES,1024,false,false,RenderType.CompositeState.builder().setShaderState(material).setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(CULL).setDepthTestState(LEQUAL_DEPTH_TEST).setWriteMaskState(solid?COLOR_DEPTH_WRITE:COLOR_WRITE).createCompositeState(false));}
 
     private static final ShaderStateShard MATERIAL = new ShaderStateShard(
             () -> shader == null ? GameRenderer.getPositionColorShader() : shader);
@@ -45,6 +45,6 @@ public final class CrystallizeShardRenderTypes extends RenderStateShard {
     public static void register(RegisterShadersEvent event) throws IOException {
         event.registerShader(new ShaderInstance(event.getResourceProvider(),
                         new ResourceLocation(GenshinERC.MODID, "entity/drops/shard_alpha"), DefaultVertexFormat.POSITION_COLOR),
-                loaded -> shader = loaded);
+                loaded -> shader = loaded); event.registerShader(new ShaderInstance(event.getResourceProvider(),new ResourceLocation(GenshinERC.MODID,"entity/drops/dendro_body"),DefaultVertexFormat.POSITION_COLOR),loaded->coreBody=loaded); event.registerShader(new ShaderInstance(event.getResourceProvider(),new ResourceLocation(GenshinERC.MODID,"entity/drops/dendro_glaze"),DefaultVertexFormat.POSITION_COLOR),loaded->coreGlaze=loaded);
     }
 }

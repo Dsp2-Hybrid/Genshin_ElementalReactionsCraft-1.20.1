@@ -131,38 +131,7 @@ public final class AaapLightRenderer {
             shader.safeGetUniform("OutSize").set((float) width, (float) height);
             shader.safeGetUniform("IProjMat").set(new Matrix4f(PROJECTION).invert());
 
-            for (Sample light : lights) {
-                int[] box = light.box();
-                RenderSystem.enableScissor(box[0], box[1], box[2], box[3]);
-                float strength = light.power();
-                if (shaders) {
-                    float overlap = 0f;
-                    for (Sample nearby : lights) {
-                        if (nearby == light) continue;
-                        float reach = Math.max(light.radius(), nearby.radius());
-                        float distance = light.view().distance(nearby.view());
-                        if (distance >= reach) continue;
-                        float t = 1f - distance / reach;
-                        overlap += t * t * Math.min(1f, nearby.power() * 0.65f);
-                    }
-                    strength /= (float) Math.sqrt(1f + overlap * Mth.lerp(light.ambient(), 0.35f, 1.10f));
-                } else {
-                    strength *= 0.60f;
-                }
-                var source = light.light();
-                float peak = Math.max(source.r(), Math.max(source.g(), source.b()));
-                float tint = shaders ? 0f : 0.17f;
-                shader.safeGetUniform("LightPos").set(light.view().x, light.view().y, light.view().z, light.radius());
-                shader.safeGetUniform("LightColor").set(
-                        Mth.lerp(tint, source.r(), peak) * strength,
-                        Mth.lerp(tint, source.g(), peak * 0.68f) * strength,
-                        Mth.lerp(tint, source.b(), peak * 0.41f) * strength, light.ambient());
-                shader.apply();
-                RenderSystem.enableBlend();
-                RenderSystem.blendEquation(GL14.GL_FUNC_ADD);
-                RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR);
-                draw(width, height);
-            }
+            for (Sample light : lights) { int[] box = light.box(); RenderSystem.enableScissor(box[0], box[1], box[2], box[3]); float overlap = 0f; for (Sample near : lights) { if (near == light) continue; float reach = (light.radius() + near.radius()) * 0.68f; float d = light.view().distance(near.view()); if (d < reach) { float t = 1f - d / reach; overlap += t * t * Math.min(0.85f, near.power()); } } float power = Math.min(light.power(), 1.65f) / (1f + overlap * Mth.lerp(light.ambient(), 0.85f, 1.75f)); var s = light.light(); float r = s.r(), g = s.g(), b = s.b(); if (!shaders) { r = g = b = 1f; power *= 0.50f; } shader.safeGetUniform("LightPos").set(light.view().x, light.view().y, light.view().z, light.radius()); shader.safeGetUniform("LightColor").set(r * power, g * power, b * power, light.ambient()); shader.apply(); RenderSystem.enableBlend(); RenderSystem.blendEquation(GL14.GL_FUNC_ADD); RenderSystem.blendFunc(GL11.GL_ONE, GL11.GL_ONE_MINUS_SRC_COLOR); draw(width, height); }
         } catch (IOException | RuntimeException ex) {
             LogUtils.getLogger().warn("Dynamic light pass failed", ex);
             retry = 200;
@@ -195,7 +164,7 @@ public final class AaapLightRenderer {
                     || source.intensity() < 0.004f || source.radius() < 0.05f) continue;
             double x = source.x() - camera.x, y = source.y() - camera.y, z = source.z() - camera.z;
             double distance = x * x + y * y + z * z;
-            float radius = Math.min(shaders ? 13f : 8f, source.radius() * (shaders ? 1f : 0.82f));
+            float radius = Math.min(9f, source.radius());
             if (!Double.isFinite(distance) || distance > (52.0 + radius) * (52.0 + radius)) continue;
 
             Vector3f view = VIEW.transformPosition((float) x, (float) y, (float) z, new Vector3f());
@@ -206,7 +175,7 @@ public final class AaapLightRenderer {
             float block = level.getBrightness(LightLayer.BLOCK, pos) / 15f;
             float ambient = Mth.clamp(Math.max(sky, 0.78f * block), 0f, 1f);
             float t = ambient * ambient * (3f - 2f * ambient);
-            float power = source.intensity() * Mth.lerp(t, 1.47f, 0.74f);
+            float power = source.intensity() * Mth.lerp(t, 1.0f, 0.44f);
             result.add(new Sample(source, view, radius, power, ambient, distance, box));
         }
 

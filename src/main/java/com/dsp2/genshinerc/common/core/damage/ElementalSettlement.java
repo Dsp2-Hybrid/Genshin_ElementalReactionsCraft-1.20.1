@@ -40,11 +40,7 @@ public final class ElementalSettlement {
         boolean explosion = source.is(DamageTypeTags.IS_EXPLOSION);
         DamageKind kind = DamageMapper.classify(source);
 
-        if ((kind == DamageKind.PYRO && victim instanceof MagmaCube && !explosion)
-                || (kind == DamageKind.DENDRO && victim instanceof Slime && !(victim instanceof MagmaCube))) {
-            event.setCanceled(true);
-            return;
-        }
+        if (DamageImmunity.block(victim, source, kind, event.getAmount())) { event.setCanceled(true); return; }
         if (ReactionDamage.isDealing() || kind.isTrue()) return;
 
         double damage = EfElementalHit.apply(victim, source, kind, event.getAmount());

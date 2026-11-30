@@ -28,29 +28,18 @@ import java.util.UUID;
 public final class ElementReactions {
     public enum NaturalSource {
         WATER, SWAMP_WATER, RAIN, SNOWFALL, POWDER_SNOW, LAVA, FIRE, SOUL_FIRE,
-        NEAR_SWAMP, SNOW_SUPPORT, PLANT
+        NEAR_SWAMP, SNOW_SUPPORT, PLANT, IGNITION
     }
 
     private static final float EPS = 1.0e-4f;
     private static final String BLOOM_COOLDOWN = "GenshinERC_BloomReadyTick";
     private static final int BLOOM_INTERVAL = 20;
-    private static final float MIN_NATURAL_SCALE = 0.25f;
-    private static final float PRESSURE_PER_TICK = 0.016f;
-    private static final float RECOVERY_PER_TICK = 0.0125f;
 
     private static final Map<LivingEntity, Long> CRYSTALLIZE_AT = new java.util.WeakHashMap<>();
     private static final Map<LivingEntity, java.util.EnumMap<Reaction, Long>> REACTION_COOLDOWNS =
             new java.util.WeakHashMap<>();
     private static final Map<LivingEntity, java.util.EnumMap<Reaction, Long>> NATURAL_EFFECTS =
             new java.util.WeakHashMap<>();
-    private static final Map<LivingEntity, java.util.EnumMap<NaturalSource, NaturalPressure>> NATURAL_PRESSURE =
-            new java.util.WeakHashMap<>();
-
-    private static final class NaturalPressure {
-        float scale = 1f;
-        long lastSupply = Long.MIN_VALUE;
-        int interval;
-    }
 
     private record NaturalResult(ReactionResult reaction, float reactedUnits) {}
     public static float calcAmplify(ElementType trigger, ElementType aura) {
@@ -92,7 +81,6 @@ public final class ElementReactions {
         CRYSTALLIZE_AT.clear();
         REACTION_COOLDOWNS.clear();
         NATURAL_EFFECTS.clear();
-        NATURAL_PRESSURE.clear();
     }
     public static float tntGauge(double distance, double radius) {
         if (radius <= 1.0e-4) return TNT_GAUGE_CENTER;
@@ -145,37 +133,7 @@ public final class ElementReactions {
         return resolveNatural(target, type, units, true).reaction().remaining();
     }
 
-    public static float naturalSupply(LivingEntity target, NaturalSource source,
-                                      ElementType type, float units, int interval) {
-        if (!Float.isFinite(units) || units <= EPS || interval < 1
-                || target.level().isClientSide() || !target.isAlive()) return 0f;
-
-        long now = target.level().getGameTime();
-        NaturalPressure pressure = NATURAL_PRESSURE
-                .computeIfAbsent(target, ignored -> new java.util.EnumMap<>(NaturalSource.class))
-                .computeIfAbsent(source, ignored -> new NaturalPressure());
-
-        if (pressure.lastSupply != Long.MIN_VALUE) {
-            long elapsed = now - pressure.lastSupply;
-            if (elapsed < 0L) {
-                pressure.scale = 1f;
-            } else {
-                long quietTicks = Math.max(0L, elapsed - pressure.interval);
-                pressure.scale = Math.min(1f, pressure.scale + RECOVERY_PER_TICK * Math.min(120L, quietTicks));
-            }
-        }
-
-        float effective = units * pressure.scale;
-        NaturalResult result = resolveNatural(target, type, effective, true);
-        int weight = Math.min(interval, 4);
-        float fraction = Math.max(0f, Math.min(1f, result.reactedUnits() / effective));
-        pressure.scale = fraction > EPS
-                ? Math.max(MIN_NATURAL_SCALE, pressure.scale - PRESSURE_PER_TICK * weight * fraction)
-                : Math.min(1f, pressure.scale + RECOVERY_PER_TICK * weight);
-        pressure.lastSupply = now;
-        pressure.interval = interval;
-        return result.reaction().remaining();
-    }
+    public static float naturalSupply(LivingEntity target, NaturalSource source, ElementType type, float units, int interval) { if (!Float.isFinite(units) || units<=EPS || interval<1 || target.level().isClientSide() || !target.isAlive()) return 0f; var p=com.dsp2.genshinerc.common.core.element.EnvironmentPressure.class; float scale=com.dsp2.genshinerc.common.core.element.EnvironmentPressure.scale(target,source); float effective=units*scale; NaturalResult result=resolveNatural(target,type,effective,true); float fraction=Math.max(0f,Math.min(1f,result.reactedUnits()/effective)); com.dsp2.genshinerc.common.core.element.EnvironmentPressure.supplied(target,source,type,scale,fraction,interval,result.reaction().remaining()); if(source==NaturalSource.IGNITION && fraction>EPS && !result.reaction().reactions().isEmpty()) com.dsp2.genshinerc.common.core.damage.PlayerEnvironmentalFire.spendReactionFire(target,result.reaction().reactions().size()); return result.reaction().remaining(); }
     private static NaturalResult resolveNatural(LivingEntity target, ElementType trigger,
                                                  float units, boolean allowElectroCharged) {
         ReactionResult result = new ReactionResult();

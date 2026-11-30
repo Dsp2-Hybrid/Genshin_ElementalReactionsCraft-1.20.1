@@ -108,7 +108,7 @@ public final class PlayerEnvironmentalFire {
         if (event.getSource().is(DamageTypes.LAVA)) ignite(player, LAVA_SECONDS, now);
         else if (event.getSource().is(DamageTypes.IN_FIRE)) ignite(player, FIRE_SECONDS, now);
     }
-
+    public static void spendReactionFire(net.minecraft.world.entity.LivingEntity entity,int reactions) { if (entity.level().isClientSide() || reactions<=0) return; long now=entity.level().getGameTime(); var n=entity.getPersistentData(); long owned=Math.max(0L,Math.min(300L,n.getLong(BURN_UNTIL)-now)); int before=Math.max(entity.getRemainingFireTicks(),(int)owned); if(before<=0)return; int left=(int)Math.max(0L,before-60L*reactions); if(left==0)entity.clearFire();else entity.setRemainingFireTicks(left); if(entity instanceof ServerPlayer player){if(owned>0){if(left>0)n.putLong(BURN_UNTIL,now+left);else clearOwnedFire(player);}fireFlag(player,left>0);} }
     private static void ignite(ServerPlayer player, int seconds, long now) {
         var data = player.getPersistentData();
         long old = data.getLong(BURN_UNTIL);

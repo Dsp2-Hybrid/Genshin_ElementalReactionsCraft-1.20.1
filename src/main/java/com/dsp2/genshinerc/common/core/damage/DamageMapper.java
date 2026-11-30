@@ -7,7 +7,7 @@ import net.minecraft.world.damagesource.DamageTypes;
 public final class DamageMapper {
     private DamageMapper() {}
 
-    public static DamageKind classify(DamageSource source) {
+    public static DamageKind classify(DamageSource source) { if (source.is(DamageTypes.FALL)) return DamageKind.TRUE;
         DamageKind converted = com.dsp2.genshinerc.common.core.combat.epicfight.EfElementalHit.convertedKind(source);
         if (converted != null) return converted;
         for (DamageKind k : DamageKind.values()) {

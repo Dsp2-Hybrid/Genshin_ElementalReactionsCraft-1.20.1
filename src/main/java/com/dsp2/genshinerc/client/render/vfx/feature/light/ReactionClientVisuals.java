@@ -39,20 +39,9 @@ public final class ReactionClientVisuals {
     private record Profile(int color, float intensity, float radius, float duration, float fade) {}
     private record ZoneKey(Kind kind, long key) {}
 
-    private static final Profile CORE = new Profile(0x7CE744, 0.95f, 2.05f, 0, 0);
-    private static final Profile MISSILE = new Profile(0xB2FF6E, 1.35f, 2.60f, 0, 0);
-    private static final Profile SHARD = new Profile(0xEBC865, 0.98f, 2.18f, 0, 0);
-    private static final Profile SHIELD = new Profile(0xEBC865, 0.79f, 2.35f, 0, 0);
-    private static final Profile ELECTRIC = new Profile(0xAC79FF, 1.05f, 2.65f, 0, 0);
+    private static final Profile CORE = new Profile(0x82BA43, 0.55f, 1.62f, 0, 0), MISSILE = new Profile(0xB1D659, 0.81f, 2.05f, 0, 0), SHARD = new Profile(0xE0B966, 0.53f, 1.72f, 0, 0), SHIELD = new Profile(0xD6AF64, 0.43f, 1.86f, 0, 0), ELECTRIC = new Profile(0x9F75DB, 0.52f, 2.10f, 0, 0);
     private static final Map<Kind, Profile> FLASHES = Map.ofEntries(
-            Map.entry(Kind.OVERLOAD, new Profile(0xFF6E3F, 2.75f, 5.0f, 0.55f, 0.49f)),
-            Map.entry(Kind.SUPERCONDUCT, new Profile(0xA4BBFF, 2.35f, 4.6f, 0.49f, 0.42f)),
-            Map.entry(Kind.CRYSTALLIZE, new Profile(0xFFD181, 1.75f, 3.6f, 0.40f, 0.35f)),
-            Map.entry(Kind.BLOOM, new Profile(0x9FED46, 2.54f, 4.75f, 0.53f, 0.46f)),
-            Map.entry(Kind.BURGEON, new Profile(0xFF7939, 2.76f, 5.15f, 0.57f, 0.50f)),
-            Map.entry(Kind.HYPERBLOOM, new Profile(0xB6FF60, 2.50f, 4.6f, 0.47f, 0.40f)),
-            Map.entry(Kind.BLOCK, new Profile(0xEFC686, 1.12f, 2.35f, 0.24f, 0.20f)),
-            Map.entry(Kind.PARRY, new Profile(0xFFE496, 2.24f, 3.85f, 0.43f, 0.37f)),
+            Map.entry(Kind.OVERLOAD, new Profile(0xFA8146, 1.52f, 3.75f, 0.38f, 0.34f)), Map.entry(Kind.SUPERCONDUCT, new Profile(0x94B4E8, 1.33f, 3.45f, 0.34f, 0.30f)), Map.entry(Kind.CRYSTALLIZE, new Profile(0xE6BA6D, 0.93f, 2.68f, 0.29f, 0.25f)), Map.entry(Kind.BLOOM, new Profile(0x9BCE46, 1.36f, 3.45f, 0.37f, 0.33f)), Map.entry(Kind.BURGEON, new Profile(0xEC8243, 1.51f, 3.82f, 0.40f, 0.35f)), Map.entry(Kind.HYPERBLOOM, new Profile(0xB7D957, 1.55f, 3.57f, 0.32f, 0.28f)), Map.entry(Kind.BLOCK, new Profile(0xCDA779, 0.60f, 1.66f, 0.17f, 0.15f)), Map.entry(Kind.PARRY, new Profile(0xF0C67A, 1.25f, 2.78f, 0.29f, 0.25f)),
             Map.entry(Kind.SWIRL, new Profile(0x68E2C9, 1.95f, 3.7f, 0.43f, 0.37f)),
             Map.entry(Kind.MELT, new Profile(0xFF8657, 1.76f, 3.3f, 0.39f, 0.33f)),
             Map.entry(Kind.VAPORIZE, new Profile(0x6FCBFF, 1.74f, 3.45f, 0.38f, 0.33f)),
@@ -69,7 +58,7 @@ public final class ReactionClientVisuals {
     );
 
     private static final Map<ZoneKey, Ambient> ZONES = new HashMap<>();
-    private static final Map<Integer, Ambient> SHARDS = new HashMap<>();
+    private static final Map<Integer, Ambient> SHARDS = new HashMap<>(); private static final Map<Integer, Long> BURST_CORES = new HashMap<>();
     private static ClientLevel world;
 
     private ReactionClientVisuals() {}
@@ -91,7 +80,7 @@ public final class ReactionClientVisuals {
                     flash.intensity(), flash.radius(), false), scale, at.x, at.y, at.z, 1f, flash.duration(), flash.fade());
 
             switch (packet.kind()) {
-                case BLOOM, BURGEON, HYPERBLOOM -> ReactionFragments.bloom(level, at, packet.kind());
+                case BLOOM, BURGEON, HYPERBLOOM -> { DendroCoreEntity nearest = null; double distance = 0.85 * 0.85; for (Entity entity : level.entitiesForRendering()) { if (!(entity instanceof DendroCoreEntity core) || core.isRemoved() || core.isHoming() != (packet.kind() == Kind.HYPERBLOOM)) continue; double d = Math.min(core.position().distanceToSqr(at), core.position().add(0, core.visualHeight(0f), 0).distanceToSqr(at)); if (d <= distance) { distance = d; nearest = core; } } if (nearest != null) BURST_CORES.put(nearest.getId(), level.getGameTime() + 5L); ReactionFragments.bloom(level, at, packet.kind()); }
                 case SHIELD_BREAK -> ReactionFragments.shield(level, at, rgb, packet.radius(), packet.key());
                 default -> {}
             }
@@ -121,13 +110,13 @@ public final class ReactionClientVisuals {
         useLevel(level);
         if (level == null || minecraft.player == null || minecraft.isPaused()) return;
 
-        long now = level.getGameTime();
+        long now = level.getGameTime(); BURST_CORES.values().removeIf(end -> end <= now);
         Vec3 listener = minecraft.player.position();
         var audibleShards = new HashSet<Integer>();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity.isRemoved() || entity.distanceToSqr(listener) > 38 * 38) continue;
             if (entity instanceof DendroCoreEntity core) {
-                coreParticles(level, core, now);
+                if (!BURST_CORES.containsKey(core.getId()) && core.remainingVisualTicks(0f) > 0f) coreParticles(level, core, now);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
                     && !CrystallizeShardDrop.expired(shard)) {
                 CrystallizeShardClientVisuals.particles(level, shard);
@@ -163,8 +152,7 @@ public final class ReactionClientVisuals {
                 for (Ambient near : ZONES.values()) {
                     if (near != zone && near.expires > now && near.position.distanceToSqr(at) <= 25.0) density++;
                 }
-                zone.gain = fade * 0.87f / (float) Math.sqrt(1f + density * 0.70f);
-                zone.play(SoundEvents.FURNACE_FIRE_CRACKLE, entry.getKey().kind() == Kind.ELECTRO_WATER ? 1.43f : 1.68f);
+                zone.gain = fade * 0.36f / (float) Math.sqrt(1f + density * 0.85f); zone.play(SoundEvents.BEEHIVE_WORK, entry.getKey().kind() == Kind.ELECTRO_WATER ? 1.97f : 1.75f); if (zone.gain > 0.06f && Math.floorMod(now + entry.getKey().key(), 17L) == 0L) level.playLocalSound(at.x, at.y, at.z, SoundEvents.CONDUIT_AMBIENT_SHORT, SoundSource.BLOCKS, zone.gain * 0.60f, 1.70f + level.random.nextFloat() * 0.22f, false);
             } else {
                 zone.stop();
             }
@@ -184,13 +172,13 @@ public final class ReactionClientVisuals {
             if (entity.isRemoved() || entity.distanceToSqr(camera) > 44 * 44) continue;
             Vec3 at = entity.getPosition(partial);
             if (entity instanceof DendroCoreEntity core) {
-                float fade = tail(core.lifeFraction(partial), 0.25f);
+                if (BURST_CORES.containsKey(core.getId()) || core.remainingVisualTicks(partial) <= 0f) continue; float fade = tail(core.lifeFraction(partial), 0.25f);
                 add(lights, core.isHoming() ? "ambient.missile" : "ambient.core",
                         core.isHoming() ? MISSILE : CORE, at.add(0, core.visualHeight(partial), 0), 0, fade, 1f);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
                     && !CrystallizeShardDrop.expired(shard)) {
                 add(lights, "ambient.shard", SHARD, at.add(0, CrystallizeShardDrop.visualCenter(shard, partial), 0),
-                        CrystallizeShardDrop.color(shard.getItem()), CrystallizeShardDrop.lightFraction(shard, partial), 1f);
+                        CrystallizeShardDrop.color(shard.getItem()), tail(CrystallizeShardDrop.life(shard, partial), 0.25f), 1f);
             } else if (entity instanceof LivingEntity living && living.isAlive() && !living.isInvisible()) {
                 var shield = ClientCombatBars.shield(entity.getId());
                 if (shield == null) continue;
@@ -301,7 +289,7 @@ public final class ReactionClientVisuals {
         ZONES.values().forEach(Ambient::stop);
         SHARDS.values().forEach(Ambient::stop);
         ZONES.clear();
-        SHARDS.clear();
+        SHARDS.clear(); BURST_CORES.clear();
         if (world != null) {
             AaapTransientLights.clear();
             AaapLightRegistry.clear();

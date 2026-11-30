@@ -89,13 +89,13 @@ public final class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity> {
                 ordered.add(new DrawFace(face, center.z));
             }
             ordered.sort(Comparator.comparingDouble(DrawFace::depth));
-            VertexConsumer buffer = buffers.getBuffer(CrystallizeShardRenderTypes.EDGE);
+            VertexConsumer buffer = buffers.getBuffer(CrystallizeShardRenderTypes.CORE_SOFT);
             for (DrawFace draw : ordered) draw(buffer, model, draw.face(), age, alpha, missile);
         } else {
-            VertexConsumer buffer = buffers.getBuffer(CrystallizeShardRenderTypes.BODY);
+            VertexConsumer buffer = buffers.getBuffer(CrystallizeShardRenderTypes.CORE_SOLID);
             for (Face face : HULL) draw(buffer, model, face, age, alpha, missile);
         }
-        stack.popPose();
+        VertexConsumer glaze=buffers.getBuffer(CrystallizeShardRenderTypes.CORE_GLAZE); Matrix4f shell=new Matrix4f(model).scale(1.046f,1.028f,1.046f); Matrix4f ribs=new Matrix4f(model).scale(1.017f,1.012f,1.017f); for(Face face:HULL){var n=new Vector3f(face.b()).sub(face.a()).cross(new Vector3f(face.c()).sub(face.a())).normalize(); float light=Math.max(0f,n.dot(LIGHT)); draw(glaze,shell,face,age,alpha*(0.06f+0.14f*light),missile); if(light>0.43f)draw(glaze,ribs,face,age,alpha*0.13f,missile);} stack.popPose();
         super.render(core, yaw, partial, stack, buffers, packedLight);
     }
 
@@ -144,9 +144,7 @@ public final class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity> {
     private static void draw(VertexConsumer buffer, Matrix4f model, Face face, float age, float opacity, boolean missile) {
         var normal = new Vector3f(face.b()).sub(face.a()).cross(new Vector3f(face.c()).sub(face.a())).normalize();
         float shade = 0.44f + 0.56f * Math.max(0f, normal.dot(LIGHT));
-        float shine = 0.14f + 0.10f * Mth.sin(age * 0.12f + normal.y * 3f) + (missile ? 0.17f : 0f);
-        int color = ReactionFragments.mix(0x21331A, face.color(), shade);
-        int ridge = ReactionFragments.mix(color, 0xD9F88E, shine);
+        float shine = 0.18f + 0.14f*Mth.sin(age*0.12f+normal.y*3f)+(missile?0.14f:0f); int color=ReactionFragments.mix(0x162D24,face.color(),shade); int ridge=ReactionFragments.mix(color,0xC2E46E,shine);
         int alpha = Math.round(opacity * 255f);
         ReactionFragments.vertex(buffer, model, face.a(), ridge, alpha);
         ReactionFragments.vertex(buffer, model, face.b(), color, alpha);

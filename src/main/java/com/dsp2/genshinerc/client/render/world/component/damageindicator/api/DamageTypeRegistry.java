@@ -18,7 +18,7 @@ public class DamageTypeRegistry {
     public static final DamageType CRYO            = register("cryo",            NP+"cryo",            CP+"cryo");
     public static final DamageType GEO             = register("geo",             NP+"geo",             CP+"geo");
     public static final DamageType OVERLOAD        = register("overload",        NP+"overload",        CP+"overload");
-    public static final DamageType TRUE            = register("true",            NP+"true",            CP+"true");
+    public static final DamageType TRUE = register("true", NP+"true", CP+"true"); public static final DamageType WITHER = register("wither", NP+"wither", CP+"wither"); static { REGISTRY.put("configured_true", TRUE); }
     public static final DamageType SUPERCONDUCT    = register("superconduct",    NP+"superconduct",    CP+"superconduct");
     public static final DamageType ELECTRO_CHARGED = register("electro_charged", NP+"electro_charged", CP+"electro_charged");
     public static final DamageType SHATTER         = register("shatter",         NP+"shatter",         CP+"shatter");

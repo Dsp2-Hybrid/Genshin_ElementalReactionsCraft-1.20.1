@@ -38,17 +38,13 @@ public final class FrozenControl {
     private static final String NO_GRAVITY_MEMORY =
             "GenshinERC_FrozenWaterNoGravityBefore";
 
-    private static final TagKey<EntityType<?>> IMMUNE =
+    public static final TagKey<EntityType<?>> IMMUNE =
             TagKey.create(
                     Registries.ENTITY_TYPE,
                     new ResourceLocation("genshinerc", "freeze_immune"));
 
     private FrozenControl() {}
-
-    public static double resistance(LivingEntity entity) {
-        if (entity.getType().is(IMMUNE)) {
-            return 1.0;
-        }
+    public static boolean isImmune(LivingEntity entity) { return entity.getType().is(IMMUNE); } public static double resistance(LivingEntity entity) { if (isImmune(entity)) return 1.0;
 
         AttributeInstance attribute =
                 entity.getAttribute(ModAttributes.FREEZE_RESISTANCE.get());
@@ -59,8 +55,7 @@ public final class FrozenControl {
     }
 
     public static boolean active(LivingEntity entity) {
-        return entity.isAlive()
-                && ElementAuraManager.hasAura(entity, ElementType.FROZEN);
+        return entity.isAlive() && !isImmune(entity) && ElementAuraManager.hasAura(entity, ElementType.FROZEN);
     }
 
     public static boolean locked(LivingEntity entity) {

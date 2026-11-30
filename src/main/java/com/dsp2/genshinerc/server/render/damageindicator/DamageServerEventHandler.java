@@ -94,8 +94,7 @@ public class DamageServerEventHandler {
         float damage = accepted ? Math.max(0f, rawHealth - hit.nestedHealth) : 0f;
         float absorbed = hit.shield + (accepted ? Math.max(0f, rawAbsorption - hit.nestedAbsorption) : 0f);
         if (damage < 0.001f && absorbed < 0.001f) return;
-        DamageIndicatorNetworkHandler.sendDamage(entity, hit.key, damage, hit.critical,
-                damage > 0f && !entity.isAlive(), false, absorbed, hit.palette, null, false, false);
+        boolean wither = source.is(net.minecraft.world.damagesource.DamageTypes.WITHER); String key = wither ? "wither" : DamageMapper.classify(source).isTrue() ? "true" : hit.key; DamageIndicatorNetworkHandler.sendDamage(entity, key, damage, hit.critical, damage > 0f && !entity.isAlive(), false, absorbed, wither || "true".equals(key) ? null : hit.palette, null, false, false);
     }
 
     public static void discount(LivingEntity entity, float health, float absorb) {
