@@ -2,6 +2,7 @@ package com.dsp2.genshinerc.common.core.reaction;
 
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.core.BlockPos;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -11,6 +12,7 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.concurrent.ThreadLocalRandom;
 
+@SuppressWarnings({"deprecation", "removal"})
 public final class ReactionSoundEvents {
     private ReactionSoundEvents() {}
 
@@ -62,8 +64,9 @@ public final class ReactionSoundEvents {
         ServerLevel level = level(e);
         if (level == null) return;
         Vec3 at = center(e);
-        level.playSound(null, at.x, at.y, at.z, SoundEvents.SCULK_SENSOR_CLICKING, SoundSource.PLAYERS,
-                jitter(0.95f, 0.09f), jitter(1.52f, 0.14f));
+        level.playSound(null, at.x, at.y, at.z,
+                SoundEvent.createVariableRangeEvent(new ResourceLocation("minecraft:block.sculk_sensor.clicking")),
+                SoundSource.PLAYERS, 1.0F, 1.0F);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.REDSTONE_TORCH_BURNOUT, SoundSource.PLAYERS,
                 jitter(0.65f, 0.07f), jitter(1.62f, 0.12f));
     }
