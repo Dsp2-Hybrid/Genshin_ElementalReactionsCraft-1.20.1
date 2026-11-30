@@ -102,6 +102,16 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         return !isRemoved() && !exploded && !isHoming();
     }
 
+    public float remainingVisualTicks(float partialTick) {
+        long deadline = entityData.get(DEADLINE);
+        return deadline == UNARMED ? Float.POSITIVE_INFINITY
+                : Math.max(0f, (float) (deadline - level().getGameTime()) - partialTick);
+    }
+
+    public int initialVisualTicks() {
+        return Math.max(1, entityData.get(LIFE_TICKS));
+    }
+
     public float lifeFraction(float partialTick) {
         long deadline = entityData.get(DEADLINE);
         if (deadline == UNARMED) return 1f;

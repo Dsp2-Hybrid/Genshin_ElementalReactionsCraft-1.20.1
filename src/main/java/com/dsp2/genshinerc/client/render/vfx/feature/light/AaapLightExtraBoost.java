@@ -11,21 +11,22 @@ import java.util.Map;
 import java.util.Properties;
 
 public final class AaapLightExtraBoost {
-    public static float instantIntensity = 0.7f;
-    public static float instantRadius = 1.25f;
-    public static float trailExtraIntensity = 0.7f;
-    public static float trailRadius = 0.9f;
+    public static float instantIntensity = 1.06f;
+    public static float instantRadius = 1.12f;
+    public static float trailExtraIntensity = 0.77f;
+    public static float trailRadius = 0.95f;
 
     public record Scale(float intensity, float radius) {}
 
     private static final Scale DEFAULT = new Scale(1f, 1f);
+
     public static final Map<String, Scale> TUNING = Map.ofEntries(
-            Map.entry("reaction.overload", new Scale(1.04f, 1.08f)),
-            Map.entry("reaction.superconduct", new Scale(0.92f, 0.96f)),
-            Map.entry("reaction.crystallize", new Scale(0.90f, 0.94f)),
-            Map.entry("reaction.bloom", new Scale(1.03f, 1.02f)),
-            Map.entry("reaction.burgeon", new Scale(1.05f, 1.04f)),
-            Map.entry("reaction.hyperbloom", new Scale(1.00f, 1.01f)),
+            Map.entry("reaction.overload", new Scale(1.15f, 1.08f)),
+            Map.entry("reaction.superconduct", new Scale(1.08f, 1f)),
+            Map.entry("reaction.crystallize", DEFAULT),
+            Map.entry("reaction.bloom", new Scale(1.08f, 1.04f)),
+            Map.entry("reaction.burgeon", new Scale(1.14f, 1.07f)),
+            Map.entry("reaction.hyperbloom", new Scale(1.10f, 1.04f)),
             Map.entry("reaction.block", DEFAULT),
             Map.entry("reaction.parry", DEFAULT),
             Map.entry("reaction.swirl", DEFAULT),
@@ -40,31 +41,34 @@ public final class AaapLightExtraBoost {
             Map.entry("reaction.spread", DEFAULT),
             Map.entry("reaction.bloom_start", DEFAULT),
             Map.entry("reaction.shield_hit", DEFAULT),
-            Map.entry("ambient.core", new Scale(0.90f, 0.87f)),
+            Map.entry("reaction.shield_break", DEFAULT),
+            Map.entry("ambient.core", new Scale(1f, 0.94f)),
             Map.entry("ambient.missile", DEFAULT),
-            Map.entry("ambient.shard", new Scale(0.91f, 0.90f)),
+            Map.entry("ambient.shard", DEFAULT),
             Map.entry("ambient.shield", DEFAULT),
             Map.entry("ambient.electro_water", DEFAULT),
             Map.entry("ambient.electro_entity", DEFAULT),
-            Map.entry("aaa.genshinerc:hit_fire_c01", new Scale(0.85f, 0.90f)),
+            Map.entry("ambient.hydro", DEFAULT),
             Map.entry("aaa.instant", DEFAULT),
-            Map.entry("aaa.trail", DEFAULT)
+            Map.entry("aaa.trail", DEFAULT),
+            Map.entry("aaa.emitter", DEFAULT),
+            Map.entry("aaa.genshinerc:hit_fire_c01", new Scale(1.06f, 1f))
     );
 
     private static volatile Properties overrides;
 
     private AaapLightExtraBoost() {}
 
-    public static float getIntensityMultiplier(boolean isTrail) {
-        return isTrail ? instantIntensity * trailExtraIntensity : instantIntensity;
+    public static float getIntensityMultiplier(boolean trail) {
+        return instantIntensity * (trail ? trailExtraIntensity : 1f);
     }
 
-    public static float getRadiusMultiplier(boolean isTrail) {
-        return isTrail ? trailRadius : instantRadius;
+    public static float getRadiusMultiplier(boolean trail) {
+        return trail ? trailRadius : instantRadius;
     }
 
     public static float worldIntensity() {
-        return Mth.clamp(VFXConfig.get().aaaLightIntensity * 0.5f, 0f, 5f);
+        return Mth.clamp(VFXConfig.get().aaaLightIntensity / 2f, 0f, 5f);
     }
 
     public static float worldRadius() {
@@ -72,36 +76,33 @@ public final class AaapLightExtraBoost {
     }
 
     public static Scale scale(String key) {
-        return scale(key, TUNING.getOrDefault(key, DEFAULT));
+        return scale(key, DEFAULT);
     }
 
     public static Scale scale(String key, Scale fallback) {
         Scale base = TUNING.getOrDefault(key, fallback);
-        Properties properties = overrides;
-        if (properties == null) {
-            reload();
-            properties = overrides;
-        }
-        return new Scale(number(properties, key + ".intensity", base.intensity()),
-                number(properties, key + ".radius", base.radius()));
+        if (overrides == null) reload();
+        Properties values = overrides;
+        return new Scale(number(values, key + ".intensity", base.intensity()),
+                number(values, key + ".radius", base.radius()));
     }
 
     public static void reload() {
-        Properties properties = new Properties();
+        Properties values = new Properties();
         var file = FMLPaths.CONFIGDIR.get().resolve("genshinerc-light.properties");
         if (Files.isRegularFile(file)) {
             try (var reader = Files.newBufferedReader(file)) {
-                properties.load(reader);
+                values.load(reader);
             } catch (IOException | IllegalArgumentException ex) {
-                LogUtils.getLogger().warn("Could not load genshinerc-light.properties", ex);
-                properties.clear();
+                LogUtils.getLogger().warn("Could not read genshinerc-light.properties", ex);
+                values.clear();
             }
         }
-        overrides = properties;
+        overrides = values;
     }
 
-    private static float number(Properties properties, String key, float fallback) {
-        String value = properties.getProperty(key);
+    private static float number(Properties values, String key, float fallback) {
+        String value = values.getProperty(key);
         if (value == null) return fallback;
         try {
             float parsed = Float.parseFloat(value.trim());

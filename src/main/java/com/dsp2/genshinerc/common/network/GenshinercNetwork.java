@@ -8,6 +8,7 @@ import com.dsp2.genshinerc.common.network.base.element.ReactionSoundPacket;
 import com.dsp2.genshinerc.common.network.base.element.ReactionTextPacket;
 import com.dsp2.genshinerc.common.network.base.element.SyncAuraPacket;
 import com.dsp2.genshinerc.common.network.sync.packet.SyncPlayerHudPacket;
+import com.dsp2.genshinerc.common.network.base.element.FrozenEscapePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.network.NetworkDirection;
 import net.minecraftforge.network.NetworkRegistry;
@@ -15,7 +16,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 @SuppressWarnings({"deprecation", "removal"})
 public final class GenshinercNetwork {
-    private static final String VERSION = "11";
+    private static final String VERSION = "12";
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
             new ResourceLocation("genshinerc", "main"), () -> VERSION, VERSION::equals, VERSION::equals);
 
@@ -71,6 +72,18 @@ public final class GenshinercNetwork {
                 .encoder(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket::encode)
                 .decoder(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket::decode)
                 .consumerMainThread(com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket::handle)
+                .add();
+
+        CHANNEL.messageBuilder(FrozenEscapePacket.Press.class, id++, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(FrozenEscapePacket.Press::encode)
+                .decoder(FrozenEscapePacket.Press::decode)
+                .consumerMainThread(FrozenEscapePacket.Press::handle)
+                .add();
+
+        CHANNEL.messageBuilder(FrozenEscapePacket.State.class, id++, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(FrozenEscapePacket.State::encode)
+                .decoder(FrozenEscapePacket.State::decode)
+                .consumerMainThread(FrozenEscapePacket.State::handle)
                 .add();
     }
 }

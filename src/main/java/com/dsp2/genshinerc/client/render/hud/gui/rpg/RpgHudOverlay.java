@@ -366,7 +366,7 @@ public final class RpgHudOverlay {
         int mc = z.mieBuff() ? cycle(mieBase, cfg.mieBuffColor.getRGB() & 0xFFFFFF, cfg.zhenMieBuffCycleHz, now) : mieBase;
 
         float zm = Mth.clamp(z.zhen(), 0f, 1f);
-        float mm = Mth.clamp(z.mie(), 0f, 1f);
+        float mm = Mth.clamp(Math.max(z.mie(), Math.min(z.mieTarget(), 0.018f)), 0f, 1f);
         float md = flash.fill(mm);
 
         if (flashing) {
@@ -386,7 +386,8 @@ public final class RpgHudOverlay {
         int mBase = flashing ? mc : HudDraw.lerpRgb(mc, WHITE, z.mieWhite(now, cfg));
 
         int zFinal = HudDraw.lerpRgb(bg, applyBlend(bg, zBase, cfg.zhenMieBlendMode), cfg.zhenMieBlendStrength);
-        int mFinal = HudDraw.lerpRgb(bg, applyBlend(bg, mBase, cfg.zhenMieBlendMode), cfg.zhenMieBlendStrength);
+        int mBlend = HudDraw.lerpRgb(bg, applyBlend(bg, mBase, cfg.zhenMieBlendMode), cfg.zhenMieBlendStrength);
+        int mFinal = HudDraw.lerpRgb(mBase, mBlend, 0.64f);
 
         if (zm > 0.001f) {
             int sx1 = (int)(ox + absBox.x() * cfg.rpgHudScale);
@@ -399,10 +400,10 @@ public final class RpgHudOverlay {
         }
 
         if (md > 0.001f) {
-            int sx1 = (int)(ox + (absBox.x() + absBox.w() * (1f - md)) * cfg.rpgHudScale);
-            int sy1 = (int)(oy + absBox.y() * cfg.rpgHudScale);
-            int sx2 = (int)(ox + absBox.x2() * cfg.rpgHudScale);
-            int sy2 = (int)(oy + absBox.y2() * cfg.rpgHudScale);
+            int sx2 = (int) Math.ceil(ox + absBox.x2() * cfg.rpgHudScale);
+            int sx1 = Math.min(sx2 - 1, (int) Math.floor(ox + (absBox.x() + absBox.w() * (1f - md)) * cfg.rpgHudScale));
+            int sy1 = (int) Math.floor(oy + absBox.y() * cfg.rpgHudScale);
+            int sy2 = (int) Math.ceil(oy + absBox.y2() * cfg.rpgHudScale);
             g.enableScissor(sx1, sy1, sx2, sy2);
             GuiQuad.blit(g, ZM_BAR, absBox.x(), absBox.y(), absBox.x2(), absBox.y2(), 0f, 0f, 1f, 1f, argb(a, mFinal));
             g.disableScissor();
@@ -426,7 +427,7 @@ public final class RpgHudOverlay {
 
         ClashResult clash = z.clash();
         if (clash != null) {
-            float fade = 1f - Mth.clamp((now - z.clashStartMs()) / (clash.visualSeconds() * 1000f), 0f, 1f);
+            float fade = Math.max(0.26f, 1f - z.controlPhase());
             float mx = absBox.x() + absBox.w() * z.clashPoint();
             float half = absBox.h() * CLASH_MARKER_WIDTH / 2f;
             HudGeom.rect(g, mx - half, absBox.y(), mx + half, absBox.y2(), argb(a * fade, WHITE));

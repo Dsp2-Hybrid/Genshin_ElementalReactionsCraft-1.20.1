@@ -18,11 +18,15 @@ public record ReactionVisualPacket(ResourceLocation dimension, Kind kind, Vec3 p
     public enum Kind {
         OVERLOAD, SUPERCONDUCT, CRYSTALLIZE, BLOOM, BURGEON, HYPERBLOOM, BLOCK, PARRY,
         ELECTRO_WATER, ELECTRO_ENTITY, SWIRL, MELT, VAPORIZE, FREEZE, SHATTER, ELECTRO_PULSE,
-        BURNING, CATALYZE, AGGRAVATE, SPREAD, BLOOM_START, SHIELD_HIT
+        BURNING, CATALYZE, AGGRAVATE, SPREAD, BLOOM_START, SHIELD_HIT, SHIELD_BREAK
     }
 
     public static void flash(ServerLevel level, Kind kind, Vec3 at, int color) {
         send(level, kind, at, color, -1, 0L, 0L, 0, 0f);
+    }
+
+    public static void shieldBreak(ServerLevel level, Vec3 center, int color, float radius) {
+        send(level, Kind.SHIELD_BREAK, center, color, -1, level.random.nextLong(), 0L, 0, radius);
     }
 
     public static void ambient(ServerLevel level, Kind kind, Vec3 at, int entityId, long key,

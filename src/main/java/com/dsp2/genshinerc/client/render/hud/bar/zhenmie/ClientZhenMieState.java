@@ -25,7 +25,8 @@ public final class ClientZhenMieState {
 
     float zhenTarget, mieTarget;
     boolean decaying;
-
+    private long controlStart;
+    private long controlEnd;
     public void apply(SyncZhenMiePacket msg, long nowMs, BarConfig cfg) {
                 boolean trail = !msg.decaying();
         zhenTarget = (float) msg.zhen();
@@ -42,16 +43,31 @@ public final class ClientZhenMieState {
         breakResistance = msg.breakResistance();
         crushResistance = msg.crushResistance();
         critForce = msg.critForce();
-        staggerEndMs = nowMs + Math.max(0, msg.staggerTicks()) * 50L;
-        if (msg.staggerTicks() <= 0) clash = null;
-        if (msg.clash() != null && msg.staggerTicks() > 0 && clash == null) {
-            clash = msg.clash();
-            clashStartMs = nowMs;
-            clashPoint = msg.clashPoint();
-            zhen.flash(nowMs);
-            mie.flash(nowMs);
-            flash.start(msg.clash(), nowMs);
+        if (msg.clash() == null || msg.staggerTicks() <= 0) {
+            clash = null;
+            controlStart = controlEnd = 0L;
+            staggerEndMs = nowMs;
+            flash.reset();
+            return;
         }
+
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        long now = level == null ? 0L : level.getGameTime();
+        long end = msg.paralysisEnd() > 0L ? msg.paralysisEnd() : now + msg.staggerTicks();
+        long start = msg.paralysisEnd() > 0L ? Math.min(msg.paralysisStart(), end - 1L) : now;
+        if (clash != msg.clash() || controlEnd != end) {
+            if (clash == null || start != controlStart) {
+                clashStartMs = nowMs;
+                zhen.flash(nowMs);
+                mie.flash(nowMs);
+                flash.start(msg.clash(), nowMs);
+            }
+        }
+        clash = msg.clash();
+        clashPoint = msg.clashPoint();
+        controlStart = start;
+        controlEnd = end;
+        update(nowMs, cfg);
     }
 
     public float zhen() { return zhen.main(); }
@@ -60,9 +76,31 @@ public final class ClientZhenMieState {
     void update(long nowMs, BarConfig cfg) {
         zhen.update(nowMs, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
         mie.update(nowMs, cfg.subBarFillSpeed, cfg.subBarWhiteDrainSpeed);
-        if (clash != null && nowMs >= staggerEndMs && !flash.active()) clash = null;
+        if (!flash.active()) return;
+        float phase = controlPhase();
+        flash.position(phase, mie.main());
+        staggerEndMs = nowMs + Math.round(controlRemaining() * 50f);
+    }
 
-        flash.update(nowMs, Mth.clamp(mieTarget, 0f, 1f));
+    public float controlPhase() {
+        if (clash == null) return 1f;
+        float duration = Math.max(1L, controlEnd - controlStart);
+        return Mth.clamp(1f - controlRemaining() / duration, 0f, 1f);
+    }
+
+    public float controlRemaining() {
+        if (clash == null) return 0f;
+        var mc = net.minecraft.client.Minecraft.getInstance();
+        if (mc.level == null) return 0f;
+        return Math.max(0f, (float) (controlEnd - mc.level.getGameTime()) - mc.getFrameTime());
+    }
+
+    public float stance() {
+        if (clash == null) return 0f;
+        float elapsed = Math.max(0f, controlEnd - controlStart - controlRemaining());
+        float lower = Mth.clamp(elapsed / 6f, 0f, 1f);
+        float rise = Mth.clamp(controlRemaining() / 18f, 0f, 1f);
+        return (lower * lower * (3f - 2f * lower)) * (rise * rise * (3f - 2f * rise));
     }
 
     boolean isIdle(long nowMs, BarConfig cfg) {

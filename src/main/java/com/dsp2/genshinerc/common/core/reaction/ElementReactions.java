@@ -109,6 +109,7 @@ public final class ElementReactions {
             @Nullable Entity attacker,
             ElementType trigger,
             float units) {
+        thawProbeTarget(target, attacker, trigger, units);
         return run(target, attacker, trigger, units, false, false, true, false);
     }
 
@@ -118,12 +119,19 @@ public final class ElementReactions {
             ElementType trigger,
             float units,
             float falloff) {
+        thawProbeTarget(target, attacker, trigger, units);
         ReactionResult result = run(target, attacker, trigger, units, false, false, true, true);
         if (target != attacker && ReactionTargets.isEnemy(attacker, target)) {
             ReactionDamage.dealProbeFalloff(target, attacker, DamageKind.fromElement(trigger),
                     ElementalStats.of(attacker), falloff);
         }
         return result;
+    }
+
+    private static void thawProbeTarget(LivingEntity target, @Nullable Entity attacker, ElementType trigger, float units) {
+        if (trigger == ElementType.PYRO && target != attacker && Float.isFinite(units) && units > EPS) {
+            com.dsp2.genshinerc.common.core.element.FrozenEscape.thaw(target, true);
+        }
     }
 
     public static void forceSendText(LivingEntity target, ReactionResult rr) {
@@ -576,8 +584,9 @@ public final class ElementReactions {
             ReactionParticles.spawnSwirl(near, swirled, Math.min(1.0, radius * 0.3));
             float spreadUnits = spread * falloff;
             if (spreadUnits > EPS) {
+                thawProbeTarget(near, atk, swirled, spreadUnits);
                 ReactionResult spreadResult = trigger(near, atk, swirled, spreadUnits);
-                if (!spreadResult.reactions().isEmpty()) forceSendText(near, spreadResult);
+                forceSendText(near, spreadResult);
             }
         }
     }

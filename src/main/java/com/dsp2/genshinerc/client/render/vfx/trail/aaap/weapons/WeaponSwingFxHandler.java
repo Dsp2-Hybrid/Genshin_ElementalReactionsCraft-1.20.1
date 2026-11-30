@@ -160,13 +160,12 @@ public final class WeaponSwingFxHandler {
 
         
         
-        com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights.Spec spec = 
-            com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights.spec(id);
-        if (spec == null) {
-            spec = new com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights.Spec(1.0f, 0.6f, 0.2f, 2.0f, 3.0f, true);
-        }
-
-        tracker.light = com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights.attach(spec, p.x, p.y, p.z, SWING_LIGHT_SIZE);
+        var registered = AaapTransientLights.spec(id);
+        var spec = registered == null
+                ? new AaapTransientLights.Spec(1f, 0.59f, 0.24f, 1.7f, 3f, true)
+                : new AaapTransientLights.Spec(registered.r(), registered.g(), registered.b(),
+                        registered.intensity(), registered.radiusPerSize(), true);
+        tracker.light = AaapTransientLights.attach(id, spec, p.x, p.y, p.z, SWING_LIGHT_SIZE);
     }
 
     private static void spawnInSweptQuad(ClientLevel level, SwingFxProfile profile, SwingTracker tracker,
@@ -191,8 +190,8 @@ public final class WeaponSwingFxHandler {
                     ? new AaapTransientLights.Spec(1f, 0.62f, 0.22f, 1f, 2.5f, true)
                     : new AaapTransientLights.Spec(source.r(), source.g(), source.b(),
                             source.intensity() * 0.52f, source.radiusPerSize() * 0.72f, true);
-            AaapTransientLights.spawnCustom(spec, lightAt.x, lightAt.y, lightAt.z,
-                    Math.max(0.55f, profile.sweptScale()), 0.19f, 0.15f);
+            AaapTransientLights.spawnCustom(profile.sweptEffect(), spec, lightAt.x, lightAt.y, lightAt.z,
+                    Math.max(0.55f, profile.sweptScale()), 0.22f, 0.18f);
         }
         if (hideParticles) {
             tracker.spawnedThisFrame += count;

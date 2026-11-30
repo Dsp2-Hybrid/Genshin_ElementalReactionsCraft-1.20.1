@@ -18,19 +18,36 @@ public abstract class MixinLivingEntityArmor {
 
     @Inject(method = "getDamageAfterArmorAbsorb", at = @At("HEAD"), cancellable = true)
     private void genshinerc$skipVanillaArmor(DamageSource source, float amount, CallbackInfoReturnable<Float> cir) {
+        if (com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.bypassesProtection(source)) {
+            cir.setReturnValue(amount);
+            return;
+        }
         if (!source.is(DamageTypeTags.BYPASSES_ARMOR)) {
             this.hurtArmor(source, amount);
         }
         cir.setReturnValue(amount);
     }
 
+    @Inject(method = "getDamageAfterMagicAbsorb", at = @At("HEAD"), cancellable = true)
+    private void genshinerc$skipTrueDamageMitigation(DamageSource source, float amount, CallbackInfoReturnable<Float> cir) {
+        if (com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.bypassesProtection(source)) {
+            var entity = (LivingEntity) (Object) this;
+            if (!entity.level().isClientSide()) {
+                com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.skipAbsorption(entity, source);
+            }
+            cir.setReturnValue(amount);
+        }
+    }
+
     @Inject(method = "hurt", at = @At("HEAD"))
     private void genshinerc$beginHit(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+        com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.begin((LivingEntity) (Object) this, source);
         DamageServerEventHandler.begin((LivingEntity) (Object) this, source);
     }
 
     @Inject(method = "hurt", at = @At("RETURN"))
     private void genshinerc$endHit(DamageSource source, float amount, CallbackInfoReturnable<Boolean> cir) {
+        com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.end((LivingEntity) (Object) this, source);
         DamageServerEventHandler.end((LivingEntity) (Object) this, source, cir.getReturnValue());
     }
 }

@@ -2,7 +2,6 @@ package com.dsp2.genshinerc.common.core.reaction;
 
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.core.BlockPos;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
 import net.minecraft.sounds.SoundEvents;
@@ -12,7 +11,6 @@ import net.minecraft.world.phys.Vec3;
 
 import java.util.concurrent.ThreadLocalRandom;
 
-@SuppressWarnings({"deprecation", "removal"})
 public final class ReactionSoundEvents {
     private ReactionSoundEvents() {}
 
@@ -60,15 +58,14 @@ public final class ReactionSoundEvents {
         send(l, c.x, c.y, c.z, SoundEvents.BEEHIVE_WORK, jitter(3.2f, 0.4f), jitter(2.3f, 0.3f), 20, 8);
     }
 
-    public static void playElectroCharged(LivingEntity e) {
-        ServerLevel level = level(e);
+    public static void playElectroCharged(LivingEntity entity) {
+        ServerLevel level = level(entity);
         if (level == null) return;
-        Vec3 at = center(e);
-        level.playSound(null, at.x, at.y, at.z,
-                SoundEvent.createVariableRangeEvent(new ResourceLocation("minecraft:block.sculk_sensor.clicking")),
-                SoundSource.PLAYERS, 1.0F, 1.0F);
+        Vec3 at = center(entity);
         level.playSound(null, at.x, at.y, at.z, SoundEvents.REDSTONE_TORCH_BURNOUT, SoundSource.PLAYERS,
-                jitter(0.65f, 0.07f), jitter(1.62f, 0.12f));
+                jitter(1.06f, 0.09f), jitter(1.68f, 0.12f));
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.CONDUIT_ATTACK_TARGET, SoundSource.PLAYERS,
+                jitter(0.72f, 0.08f), jitter(1.32f, 0.10f));
     }
 
 

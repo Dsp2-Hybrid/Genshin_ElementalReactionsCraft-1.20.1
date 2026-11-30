@@ -82,7 +82,7 @@ public final class ZhenMieBarRenderer {
         }
 
         float zm = Mth.clamp(s.zhen.main(), 0f, 1f);
-        float mm = Mth.clamp(s.mie.main(), 0f, 1f);
+        float mm = Mth.clamp(Math.max(s.mie.main(), Math.min(s.mieTarget(), 0.018f)), 0f, 1f);
         ClashFlash flash = s.flash();
         boolean flashing = flash.active();
         float md = flash.fill(mm);
@@ -112,8 +112,8 @@ public final class ZhenMieBarRenderer {
         int mBase = flashing ? mc : HudDraw.lerpRgb(mc, 0xFFFFFF, s.mie.whiteness(now, cfg.subBarFlashTime));
 
         int zFinal = HudDraw.lerpRgb(bgColor, applyBlend(bgColor, zBase, cfg.zhenMieBlendMode), cfg.zhenMieBlendStrength);
-        int mFinal = HudDraw.lerpRgb(bgColor, applyBlend(bgColor, mBase, cfg.zhenMieBlendMode), cfg.zhenMieBlendStrength);
-
+        int mBlend = HudDraw.lerpRgb(bgColor, applyBlend(bgColor, mBase, cfg.zhenMieBlendMode), cfg.zhenMieBlendStrength);
+        int mFinal = HudDraw.lerpRgb(mBase, mBlend, 0.64f);
         if (zm > 0f) SlicedBar.draw(m, buffers, BarTextures.FILL, fill, q, l, l + span * zm, z, zFinal, alpha);
 
         float rMie = r + MIE_RIGHT_OFFSET;
@@ -138,7 +138,7 @@ public final class ZhenMieBarRenderer {
         }
 
         if (s.clash != null) {
-            float fade = Mth.clamp((float) (s.staggerEndMs - now) / Math.max(1L, s.staggerEndMs - s.clashStartMs), 0f, 1f);
+            float fade = Math.max(0.26f, 1f - s.controlPhase());
             fade *= 0.78f + 0.22f * (float) (0.5 + 0.5 * Math.sin(now / 90.0));
             float x = Mth.lerp(s.clashPoint, l, r);
             float half = (topY - bottomY) * MARKER_WIDTH / 2f;

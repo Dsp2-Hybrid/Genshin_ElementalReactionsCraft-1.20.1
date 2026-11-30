@@ -35,6 +35,7 @@ public final class ElementalSettlement {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
         DamageSource source = event.getSource();
+        if (EnvironmentDamageHandler.bypassesProtection(source)) return;
         if (!ReactionDamage.isDealing()) EfElementalHit.prepare(source);
         boolean explosion = source.is(DamageTypeTags.IS_EXPLOSION);
         DamageKind kind = DamageMapper.classify(source);
@@ -47,8 +48,6 @@ public final class ElementalSettlement {
         if (ReactionDamage.isDealing() || kind.isTrue()) return;
 
         double damage = EfElementalHit.apply(victim, source, kind, event.getAmount());
-        double original = damage;
-
         if (explosion) {
             Vec3 center = source.getSourcePosition();
             if (center == null && source.getEntity() != null) center = source.getEntity().position();
@@ -78,8 +77,6 @@ public final class ElementalSettlement {
         Attribute perElem = ElementalMath.toughnessAttribute(kind);
         if (perElem != null) tough += value(victim, perElem);
         damage = ElementalMath.toughnessDamage(damage, victim.getHealth(), tough, kind);
-
-        if (source.is(DamageTypes.DROWN)) damage = Math.max(damage, original * ServerConfig.DROWN_FLOOR.get());
 
         event.setAmount((float) damage);
     }

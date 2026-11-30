@@ -13,7 +13,16 @@ import java.util.function.Supplier;
 public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhenBuff, boolean mieBuff,
                                 boolean decaying, @Nullable ClashResult clash, float clashPoint, int staggerTicks,
                                 float breakPower, float crushPower, float resolve,
-                                float breakResistance, float crushResistance, float critForce) {
+                                float breakResistance, float crushResistance, float critForce,
+                                long paralysisStart, long paralysisEnd) {
+
+    public SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhenBuff, boolean mieBuff,
+                            boolean decaying, @Nullable ClashResult clash, float clashPoint, int staggerTicks,
+                            float breakPower, float crushPower, float resolve, float breakResistance,
+                            float crushResistance, float critForce) {
+        this(entityId, zhen, mie, zhenBuff, mieBuff, decaying, clash, clashPoint, staggerTicks,
+                breakPower, crushPower, resolve, breakResistance, crushResistance, critForce, 0L, 0L);
+    }
 
     public void encode(FriendlyByteBuf buf) {
         buf.writeVarInt(entityId);
@@ -29,6 +38,8 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
         buf.writeFloat(breakResistance);
         buf.writeFloat(crushResistance);
         buf.writeFloat(critForce);
+        buf.writeLong(paralysisStart);
+        buf.writeLong(paralysisEnd);
     }
 
     public static SyncZhenMiePacket decode(FriendlyByteBuf buf) {
@@ -60,7 +71,7 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
                 resolve,
                 breakResistance,
                 crushResistance,
-                critForce);
+                critForce, buf.readLong(), buf.readLong());
     }
 
     public static void handle(SyncZhenMiePacket msg, Supplier<NetworkEvent.Context> ctx) {

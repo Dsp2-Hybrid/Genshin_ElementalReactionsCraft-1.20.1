@@ -121,6 +121,15 @@ public final class WorldReactionProbe {
         Vec3 fireBlast = null;
         Vec3 lavaBlast = null;
         List<BlockPos> tnt = new ArrayList<>();
+        if (element == ElementType.PYRO) {
+            for (net.minecraft.server.level.ServerPlayer player : level.getEntitiesOfClass(
+                    net.minecraft.server.level.ServerPlayer.class, bounds,
+                    target -> target != attacker && com.dsp2.genshinerc.common.core.element.FrozenControl.active(target))) {
+                if (intersects.test(player.getBoundingBox())) {
+                    handled |= com.dsp2.genshinerc.common.core.element.FrozenEscape.thaw(player, true);
+                }
+            }
+        }
 
         BlockPos min = BlockPos.containing(bounds.minX, Math.max(bounds.minY, level.getMinBuildHeight()), bounds.minZ);
         BlockPos max = BlockPos.containing(bounds.maxX, Math.min(bounds.maxY, level.getMaxBuildHeight() - 1), bounds.maxZ);

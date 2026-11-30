@@ -61,9 +61,19 @@ public final class StatusDamageScaling {
 
         String key = trackKey(source);
         if (key == null) return;
+        if (source.is(DamageTypes.ON_FIRE) && PlayerEnvironmentalFire.owns(source, victim)) return;
         int level = trackedLevel(victim, key);
         if (level <= 0) return;
         event.setAmount((float) (event.getAmount() * Math.pow(200.0, Math.min(120, level) / 100.0)));
+    }
+
+    public static boolean hasTrackedSource(LivingEntity victim, DamageSource source) {
+        String key = trackKey(source);
+        if (key == null) return false;
+        CompoundTag root = victim.getPersistentData().getCompound(ROOT);
+        if (!root.contains(key, Tag.TAG_COMPOUND)) return false;
+        CompoundTag entry = root.getCompound(key);
+        return entry.hasUUID("id") && victim.level().getGameTime() <= entry.getLong("until");
     }
 
     private static void trackFire(LivingEntity victim, DamageSource source, LivingEntity attacker) {

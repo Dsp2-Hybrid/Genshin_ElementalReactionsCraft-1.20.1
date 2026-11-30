@@ -35,12 +35,7 @@ public final class FinalCombatHooks {
         LivingEntity entity = event.getEntity();
         if (!FrozenControl.active(entity)) return;
         float vanillaDamage = Mth.ceil(Math.max(0f, event.getDistance() - 3f) * event.getDamageMultiplier());
-        var attribute = DamageKind.PHYSICAL.resistanceAttribute();
-        var instance = attribute == null ? null : entity.getAttribute(attribute);
-        double resistance = instance == null ? 1.0 : ElementalMath.resistanceMultiplier(instance.getValue());
-        double expectedDamage = vanillaDamage / VANILLA_BASE_HEALTH * entity.getMaxHealth() * resistance;
-        if (expectedDamage > entity.getMaxHealth() * 0.5 && ElementReactions.blunt(entity, null)) {
-            event.setCanceled(true);
-        }
+        double ratio = vanillaDamage / VANILLA_BASE_HEALTH;
+        if (ratio > 0.5 && ElementReactions.blunt(entity, null)) event.setCanceled(true);
     }
 }

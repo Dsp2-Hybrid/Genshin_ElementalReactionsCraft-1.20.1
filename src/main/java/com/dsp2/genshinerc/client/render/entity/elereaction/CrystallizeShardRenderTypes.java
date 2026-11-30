@@ -23,14 +23,14 @@ public final class CrystallizeShardRenderTypes extends RenderStateShard {
     private static final ShaderStateShard MATERIAL = new ShaderStateShard(
             () -> shader == null ? GameRenderer.getPositionColorShader() : shader);
 
-    static final RenderType BODY = RenderType.create("genshinerc_crystallize_body",
+    public static final RenderType BODY = RenderType.create("genshinerc_crystallize_body",
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 512, false, false,
             RenderType.CompositeState.builder().setShaderState(MATERIAL)
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(CULL)
                     .setDepthTestState(LEQUAL_DEPTH_TEST).setWriteMaskState(COLOR_WRITE)
                     .createCompositeState(false));
 
-    static final RenderType EDGE = RenderType.create("genshinerc_crystallize_edge",
+    public static final RenderType EDGE = RenderType.create("genshinerc_crystallize_edge",
             DefaultVertexFormat.POSITION_COLOR, VertexFormat.Mode.TRIANGLES, 512, false, false,
             RenderType.CompositeState.builder().setShaderState(MATERIAL)
                     .setTransparencyState(TRANSLUCENT_TRANSPARENCY).setCullState(NO_CULL)

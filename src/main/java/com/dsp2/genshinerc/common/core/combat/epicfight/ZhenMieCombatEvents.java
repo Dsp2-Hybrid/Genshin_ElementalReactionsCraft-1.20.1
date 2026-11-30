@@ -81,6 +81,7 @@ public final class ZhenMieCombatEvents {
         if (victim.level().isClientSide() || !Float.isFinite(damage) || damage <= 0f) return;
 
         DamageSource source = event.getSource();
+        if (com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.bypassesProtection(source)) return;
         LivingEntity attacker = attacker(source);
         float amount = (float) Math.min(Float.MAX_VALUE,
                 (double) damage * ZhenMieManager.incomingMultiplier(victim, attacker));
@@ -99,6 +100,25 @@ public final class ZhenMieCombatEvents {
         ZhenMieManager.applyDefense(victim, attacker, profile, DefenseOutcome.HIT, damage, rollStagger);
     }
 
+
+    public static void onElementShielded(LivingEntity defender, DamageSource source, float incoming, float blocked) {
+        if (blocked <= 0f || !Float.isFinite(incoming) || defender.level().isClientSide()
+                || inGuardScope(defender, source)) return;
+        LivingEntity attacker = attacker(source);
+        Reaction reaction = ReactionDamage.reactionOf(source);
+        if (attacker == defender || (attacker == null && reaction == null)
+                || (reaction != null && reaction != Reaction.SUPERCONDUCT)) return;
+        var targets = SHIELD_BLOCKS.computeIfAbsent(source, ignored -> new WeakHashMap<>());
+        long now = defender.level().getGameTime();
+        Long previous = targets.put(defender, now);
+        if (previous != null && previous == now) return;
+
+        var profile = ZhenMieAttackAPI.resolve(source).edit().buildup(0f, ZhenMieAttackAPI.resolve(source).mieMultiplier())
+                .flatBuildup(0f, ZhenMieAttackAPI.resolve(source).flatMie())
+                .stagger(0f, 0f, 0f).launch(0f).build();
+        float force = blocked * 0.84f + Math.max(0f, incoming - blocked);
+        ZhenMieManager.applyDefense(defender, attacker, profile, DefenseOutcome.HIT, force, false);
+    }
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onShieldAttempt(ShieldBlockEvent event) {
         LivingEntity defender = event.getEntity();

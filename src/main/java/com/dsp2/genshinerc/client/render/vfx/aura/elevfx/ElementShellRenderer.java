@@ -227,11 +227,14 @@ public final class ElementShellRenderer {
             double z = Mth.lerp(partialTick, entity.zo, entity.getZ());
             emitter.setPosition((float) x, (float) y, (float) z);
 
-            float lightI = cfg.aaaLightIntensity * alpha;
-            if (cfg.aaaLightEnabled && lightI > 0.0005f) {
-                AaapLightRegistry.put(emitter, new AaapLightRegistry.Light(x, y, z,
-                        smoothedSize * cfg.aaaLightRadiusScale, smoothedSize * 0.5f,
-                        HYDRO_LIGHT[0], HYDRO_LIGHT[1], HYDRO_LIGHT[2], lightI));
+            var scale = com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost.scale("ambient.hydro");
+            float power = 1.65f * alpha * scale.intensity()
+                    * com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost.worldIntensity();
+            float radius = (1.85f + smoothedSize * 0.85f) * scale.radius()
+                    * com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost.worldRadius();
+            if (cfg.aaaLightEnabled && power > 0.0005f) {
+                AaapLightRegistry.put(emitter, new AaapLightRegistry.Light(x, y, z, radius, 0f,
+                        HYDRO_LIGHT[0], HYDRO_LIGHT[1], HYDRO_LIGHT[2], power));
             } else {
                 AaapLightRegistry.remove(emitter);
             }

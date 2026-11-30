@@ -55,6 +55,7 @@ public final class ShieldManager {
         float blocked = 0f;
         float spent = 0f;
         boolean broke = false;
+        boolean playedSound = false;
         float remainingDamage = damage;
         ElementType displayElement = null;
         float displayAmount = -1f;
@@ -78,8 +79,12 @@ public final class ShieldManager {
             blocked += shieldBlock;
             remainingDamage -= shieldBlock;
 
-            if (shieldBlock > 0f && available <= consumed + 0.001f) broke = true;
-
+            if (shieldBlock > 0f && shield.amount() <= 0.001f) {
+                if (shield.amount() > 0f) shield.damage(shield.amount());
+                broke = true;
+                playBreak(entity, shield.element(), !playedSound);
+                playedSound = true;
+            }
             if (available > displayAmount) {
                 displayAmount = available;
                 displayElement = shield.element();
@@ -103,6 +108,27 @@ public final class ShieldManager {
         List<ShieldInstance> list = SHIELDS.get(entity);
         if (list == null) return false;
         return list.stream().anyMatch(shield -> shield.amount() > 0f);
+    }
+
+    private static void playBreak(LivingEntity entity, @Nullable ElementType element, boolean sound) {
+        if (!(entity.level() instanceof net.minecraft.server.level.ServerLevel level)) return;
+        var center = entity.getBoundingBox().getCenter();
+        int color = element == null ? 0xE7D7AD : switch (element) {
+            case PYRO, BURNING -> 0xFF753F;
+            case HYDRO -> 0x48C8FF;
+            case ELECTRO -> 0xBE7BFF;
+            case CRYO, FROZEN -> 0xB3F3FF;
+            case DENDRO, QUICKEN -> 0x90E65A;
+            case ANEMO -> 0x69E0C8;
+            case GEO -> 0xEBC766;
+        };
+        float radius = net.minecraft.util.Mth.clamp(Math.max(entity.getBbWidth(), entity.getBbHeight() * 0.53f), 0.58f, 2.1f);
+        com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.shieldBreak(level, center, color, radius);
+        if (!sound) return;
+        level.playSound(null, center.x, center.y, center.z, net.minecraft.sounds.SoundEvents.GLASS_BREAK,
+                net.minecraft.sounds.SoundSource.PLAYERS, 1.23f, 1.12f + level.random.nextFloat() * 0.20f);
+        level.playSound(null, center.x, center.y, center.z, net.minecraft.sounds.SoundEvents.AMETHYST_CLUSTER_BREAK,
+                net.minecraft.sounds.SoundSource.PLAYERS, 0.92f, 0.73f + level.random.nextFloat() * 0.14f);
     }
 
     public static boolean protectsFromImpact(LivingEntity entity) {
