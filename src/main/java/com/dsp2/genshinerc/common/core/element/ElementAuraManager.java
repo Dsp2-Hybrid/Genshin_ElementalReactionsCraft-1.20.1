@@ -75,9 +75,18 @@ public final class ElementAuraManager {
         float effective = raw * (1f - 0.65f * adaptation);
         float rate = frozenRate(entity, age);
 
+        boolean playerTarget = entity instanceof ServerPlayer;
         if (current != null) {
-            float refill = effective * (gradual ? 0.20f : 0.54f);
-            float cap = Math.min(FrozenControl.MAX_GAUGE, current.peak * (gradual ? 0.64f : 1.22f));
+            float refill;
+            float cap;
+            if (playerTarget && gradual) {
+                float refillFactor = Math.max(0f, 1f - age / 64f);
+                refill = effective * refillFactor;
+                cap = FrozenControl.MAX_GAUGE;
+            } else {
+                refill = effective * (gradual ? 0.20f : 0.54f);
+                cap = Math.min(FrozenControl.MAX_GAUGE, current.peak * (gradual ? 0.64f : 1.22f));
+            }
             float candidate = Math.min(cap, current.amount + refill);
             if (candidate > current.amount + EPSILON) raise(entity, ElementType.FROZEN, candidate, rate, age);
             return false;
@@ -96,9 +105,13 @@ public final class ElementAuraManager {
         }
 
         int baseTicks = (int)Math.ceil((39f - 24f * adaptation) * (1.0 - protection));
+        if (playerTarget) baseTicks = Math.max(MIN_FREEZE_TICKS, baseTicks);
         float minimum = 0f;
         for (int tick = 0; tick < baseTicks; tick++) minimum += frozenRate(entity, age + tick);
-        float candidate = Math.min(FrozenControl.MAX_GAUGE, Math.max(minimum, charge) + 0.28f * charge);
+        float initialGauge = playerTarget
+                ? minimum + 1.12f * charge
+                : Math.max(minimum, charge) + 0.28f * charge;
+        float candidate = Math.min(FrozenControl.MAX_GAUGE, initialGauge);
         if (candidate < rate * 2f) return false;
 
         data.remove(FREEZE_CHARGE);
@@ -318,9 +331,12 @@ public final class ElementAuraManager {
         markDirty(entity, flash ? type : null);
     }
     private static float frozenRate(LivingEntity entity, int age) {
-        double resistance = Math.max(0.04, 1.0 - FrozenControl.resistance(entity));
+        double susceptible = Math.max(0.04, 1.0 - FrozenControl.resistance(entity));
         double fatigue = 1.0 - Math.exp(-Math.min(MAX_FREEZE_AGE, Math.max(0, age)) / 102.0);
-        return (float)((0.0165 + 0.037 * fatigue) / resistance);
+        float rate = (float)((0.0165 + 0.037 * fatigue) / susceptible);
+        return entity instanceof ServerPlayer
+                ? Math.min(rate, FrozenControl.MAX_GAUGE / MIN_FREEZE_TICKS)
+                : rate;
     }
 
     private static void rememberFrozen(LivingEntity entity, Aura aura) {

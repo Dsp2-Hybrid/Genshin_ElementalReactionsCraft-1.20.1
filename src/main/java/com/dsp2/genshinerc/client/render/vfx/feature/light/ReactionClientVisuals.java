@@ -343,7 +343,7 @@ public final class ReactionClientVisuals {
 
         void electric(ClientLevel level, long now, float volume, float pitch) {
             gain = volume * fade(now);
-            play(SoundEvents.SCULK_SENSOR_CLICKING, pitch);
+            play(SoundEvents.AMETHYST_BLOCK_RESONATE, pitch);
             if (gain > 0.05f && now >= nextZap) {
                 nextZap = now + 10 + level.random.nextInt(8);
                 level.playLocalSound(position.x, position.y, position.z, SoundEvents.CONDUIT_AMBIENT_SHORT,

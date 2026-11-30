@@ -114,11 +114,12 @@ public final class ElectroChargedTracker {
             if (now >= state.nextTick) {
                 state.nextTick = now + PERIOD;
                 Entity owner = state.source == null ? null : level.getEntity(state.source);
+                boolean environmental = state.natural || state.source == null;
                 if (coexist) {
                     ElementAuraManager.consume(target, ElementType.HYDRO, STEP, false);
                     ElementAuraManager.consume(target, ElementType.ELECTRO, STEP, false);
                 }
-                ReactionDamage.dealElectroCharged(target, owner, state.stats, state.natural);
+                ReactionDamage.dealElectroCharged(target, owner, state.stats, environmental);
                 if (coexist && radius > 0.0) {
                     var center = target.getBoundingBox().getCenter();
                     for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class,
@@ -129,7 +130,7 @@ public final class ElectroChargedTracker {
                                     && ElementAuraManager.hasAura(entity, ElementType.HYDRO)
                                     && !coexist(entity))) {
                         ReactionParticles.spawnElectroCharged(near);
-                        ReactionDamage.dealElectroCharged(near, owner, state.stats, state.natural);
+                        ReactionDamage.dealElectroCharged(near, owner, state.stats, environmental);
                     }
                 }
             }

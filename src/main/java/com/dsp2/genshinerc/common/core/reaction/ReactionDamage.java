@@ -5,6 +5,7 @@ import com.dsp2.genshinerc.common.core.damage.DamageKind;
 import com.dsp2.genshinerc.common.core.damage.ElementalDamage;
 import com.dsp2.genshinerc.common.core.damage.ElementalMath;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
+import com.dsp2.genshinerc.common.level.WorldLevelScaling;
 import com.dsp2.genshinerc.common.network.base.damageindicator.DamageIndicatorNetworkHandler;
 import com.dsp2.genshinerc.server.render.damageindicator.DamageServerEventHandler;
 import net.minecraft.server.level.ServerLevel;
@@ -178,6 +179,9 @@ public final class ReactionDamage {
             amount *= 0.05;
         }
         amount = ElementalMath.capReaction(amount, target) * damageScale;
+        if (reaction == Reaction.ELECTRO_CHARGED && naturalElectroCharged) {
+            amount *= WorldLevelScaling.damageMultiplier();
+        }
         if (!Double.isFinite(amount) || amount <= 0.0) return;
 
         DamageSource source = ElementalDamage.source(level, kind, direct, attacker);
@@ -215,11 +219,15 @@ public final class ReactionDamage {
 
         float lostHp = Math.max(0f, hp - target.getHealth());
         float lostAbsorb = Math.max(0f, absorb - target.getAbsorptionAmount());
-        if (accepted || lostHp > 0f || lostAbsorb > 0f) rememberAttacker(target, attacker);
-        if (reaction == Reaction.ELECTRO_CHARGED && (accepted || lostHp > 0f || lostAbsorb > 0f)) {
-            ReactionSoundEvents.playElectroCharged(target);
-            ReactionVFX.flash(level, com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind.ELECTRO_PULSE,
-                    target.getBoundingBox().getCenter(), 0);
+        boolean damageApplied = lostHp > 0f || lostAbsorb > 0f;
+        boolean hitSettled = accepted || damageApplied;
+        if (hitSettled) rememberAttacker(target, attacker);
+        if (reaction == Reaction.ELECTRO_CHARGED) {
+            if (damageApplied) ReactionSoundEvents.playElectroCharged(target);
+            if (hitSettled) {
+                ReactionVFX.flash(level, com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind.ELECTRO_PULSE,
+                        target.getBoundingBox().getCenter(), 0);
+            }
         }
         if (lostHp < 0.001f && lostAbsorb < 0.001f) return;
         DamageServerEventHandler.discount(target, lostHp, lostAbsorb);

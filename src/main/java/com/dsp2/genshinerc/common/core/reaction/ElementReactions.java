@@ -545,7 +545,6 @@ public final class ElementReactions {
             ReactionParticles.spawnSwirl(near, swirled, Math.min(1.0, radius * 0.3));
             float spreadUnits = spread * falloff;
             if (spreadUnits > EPS) {
-                thawProbeTarget(near, atk, swirled, spreadUnits);
                 ReactionResult spreadResult = trigger(near, atk, swirled, spreadUnits);
                 forceSendText(near, spreadResult);
             }
