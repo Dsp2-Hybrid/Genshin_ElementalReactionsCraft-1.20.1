@@ -22,7 +22,6 @@ public abstract class MixinVanillaEntityOverlayRender {
                                           MultiBufferSource buffers, int packedLight) {
         model.renderToBuffer(pose, vertices, light, overlay, red, green, blue, alpha);
         float coating = FrozenSurface.alpha(entity, partial);
-
         if (coating > 0f) {
             model.renderToBuffer(pose, buffers.getBuffer(FrozenSurface.layer(entity, false)),
                     light, OverlayTexture.NO_OVERLAY, 1f, 1f, 1f, coating);
