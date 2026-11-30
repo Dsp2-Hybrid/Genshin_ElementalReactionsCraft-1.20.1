@@ -26,6 +26,9 @@ public final class ElementPersistenceEvents {
         if (event.isWasDeath()) return;
         Player newPlayer = event.getEntity();
         Player oldPlayer = event.getOriginal();
+        ElementAuraManager.copyFreezeHistory(oldPlayer, newPlayer);
+        var electro = oldPlayer.getPersistentData().get("GenshinERC_ElectroCharged");
+        if (electro != null) newPlayer.getPersistentData().put("GenshinERC_ElectroCharged", electro.copy());
         newPlayer.getPersistentData().put("GenshinAuras", oldPlayer.getPersistentData().getCompound("GenshinAuras").copy());
         newPlayer.getPersistentData().put("GenshinShields", oldPlayer.getPersistentData().getCompound("GenshinShields").copy());
         newPlayer.getPersistentData().put("GenshinZhenMie", oldPlayer.getPersistentData().getCompound("GenshinZhenMie").copy());

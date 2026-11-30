@@ -36,6 +36,21 @@ public class DamageTracker {
         forceLifeTime = 0;
     }
 
+    public static void addCustomText(net.minecraft.world.phys.Vec3 position, String text,
+                                     String first, String second, float scale) {
+        DamageIndicatorConfig cfg = DamageIndicatorConfig.get();
+        Minecraft mc = Minecraft.getInstance();
+        if (!cfg.indicatorEnabled || !cfg.serverEnabled || mc.player == null
+                || mc.player.position().distanceTo(position) > cfg.serverMaxDistance) return;
+        CustomColor color1 = CustomColor.fromHexString(first);
+        CustomColor color2 = second == null ? null : CustomColor.fromHexString(second);
+        TextParticle particle = new TextParticle(position.x, position.y + cfg.offsetY, position.z,
+                0.0, 0.0, 0.0, Component.literal(text), color1, color2,
+                cfg.velocityMultiplier, cfg.gravityStrength, 24, scale, cfg.drawShadow, false, cfg);
+        if (ScreenDamage.enabled()) ScreenDamage.add(particle, true);
+        else PARTICLES.add(particle);
+    }
+
     public static void addParticle(DamageInfo info) {
         DamageIndicatorConfig cfg = DamageIndicatorConfig.get();
         if (!cfg.indicatorEnabled || !cfg.serverEnabled || info.entity == null) return;

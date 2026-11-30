@@ -7,6 +7,16 @@ import com.dsp2.genshinerc.common.core.element.ElementAttachment;
 import com.dsp2.genshinerc.common.core.element.ElementAuraManager;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import com.dsp2.genshinerc.common.core.element.apply.probe.ElementImbue;
+import com.dsp2.genshinerc.common.core.reaction.ReactionText;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttackAPI;
+import net.minecraft.world.damagesource.DamageTypes;
+import net.minecraftforge.event.entity.living.LivingAttackEvent;
+import net.minecraftforge.eventbus.api.EventPriority;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import java.lang.ref.WeakReference;
 import com.dsp2.genshinerc.common.core.reaction.ElementReactions;
 import com.dsp2.genshinerc.common.core.reaction.ReactionResult;
 import com.dsp2.genshinerc.mixin.core.damage.DamageSourceTypeAccessor;
@@ -25,6 +35,7 @@ import yesman.epicfight.world.damagesource.StunType;
 import java.util.Map;
 import java.util.WeakHashMap;
 
+@Mod.EventBusSubscriber(modid = "genshinerc")
 public final class EfElementalHit {
     public enum AttachMode { STANDARD, REFRESH, SKIP }
 
@@ -42,9 +53,16 @@ public final class EfElementalHit {
     private static final class Cast {
         final AttackAnimation animation;
         final Map<LivingEntity, java.util.BitSet> refreshed = new WeakHashMap<>();
+        final Map<Float, ReactionText.Scope> phaseText = new java.util.HashMap<>();
+        float elapsed = -1f;
+        long touched = Long.MIN_VALUE;
 
         Cast(AttackAnimation animation) {
             this.animation = animation;
+        }
+
+        ReactionText.Scope text(float phase) {
+            return phaseText.computeIfAbsent(phase, ignored -> new ReactionText.Scope());
         }
 
         boolean firstRefresh(LivingEntity target, int phase) {
@@ -55,9 +73,8 @@ public final class EfElementalHit {
         }
     }
 
-    private record HitContext(ElementImbue.State imbue, @Nullable PhaseRule rule,
-                              @Nullable Cast cast, int phase) {}
-
+    private record HitContext(WeakReference<LivingEntity> attacker, ElementImbue.State imbue,
+                              @Nullable PhaseRule rule, @Nullable Cast cast, int phase, ReactionText.Scope text) {}
     private static final Map<DamageSource, HitContext> IMBUED = new WeakHashMap<>();
     private static final Map<LivingEntity, Cast> CASTS = new WeakHashMap<>();
     private static final Map<AttackAnimation, Map<Integer, PhaseRule>> PROFILES = new java.util.IdentityHashMap<>();
@@ -77,22 +94,96 @@ public final class EfElementalHit {
 
     public static void beginCast(Entity entity, AttackAnimation animation) {
         if (entity instanceof LivingEntity attacker && !attacker.level().isClientSide()) {
-            CASTS.put(attacker, new Cast(animation));
+            Cast cast = new Cast(animation);
+            cast.touched = attacker.level().getGameTime();
+            CASTS.put(attacker, cast);
         }
+    }
+
+    private static Cast cast(LivingEntity attacker, AttackAnimation animation) {
+        Cast cast = CASTS.get(attacker);
+        if (cast == null || cast.animation != animation) {
+            cast = new Cast(animation);
+            CASTS.put(attacker, cast);
+        }
+        return cast;
+    }
+
+    public static ReactionText.Scope sweepText(LivingEntity attacker, AttackAnimation animation, float phase, float elapsed) {
+        Cast cast = cast(attacker, animation);
+        long now = attacker.level().getGameTime();
+        if (cast.touched > now || (cast.touched != Long.MIN_VALUE && now - cast.touched > 24L)
+                || elapsed + 0.001f < cast.elapsed) {
+            beginCast(attacker, animation);
+            cast = CASTS.get(attacker);
+        }
+        cast.touched = now;
+        cast.elapsed = elapsed;
+        return cast.text(phase);
     }
 
     private EfElementalHit() {}
 
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void prepareAttack(LivingAttackEvent event) {
+        if (!event.getEntity().level().isClientSide() && event.getAmount() > 0f) prepare(event.getSource());
+    }
+
+    public static void prepare(DamageSource source) {
+        if (source == null || converted(source) || !(source.getEntity() instanceof LivingEntity attacker)
+                || (source.getDirectEntity() != null && source.getDirectEntity() != attacker)
+                || attacker.level().isClientSide() || source.is(DamageTypeTags.IS_PROJECTILE)
+                || source.is(DamageTypeTags.IS_EXPLOSION)
+                || com.dsp2.genshinerc.common.core.reaction.ReactionDamage.isDealing()) return;
+
+        boolean epicSource = source instanceof EpicFightDamageSource;
+        if (!epicSource && !source.is(DamageTypes.PLAYER_ATTACK) && !source.is(DamageTypes.MOB_ATTACK)) return;
+
+        AttackAnimation animation = null;
+        if (source instanceof EpicFightDamageSource epic && epic.getAnimation() != null
+                && epic.getAnimation().get() instanceof AttackAnimation attack) {
+            animation = attack;
+        }
+        AttackAnimation.Phase phase = null;
+        var patch = EpicFightCapabilities.getEntityPatch(attacker, LivingEntityPatch.class);
+        if (patch != null && patch.getAnimator() != null) {
+            var player = patch.getAnimator().getPlayerFor(null);
+            if (player != null && !player.isEmpty() && player.getAnimation() != null
+                    && player.getAnimation().get() instanceof AttackAnimation active) {
+                float elapsed = player.getElapsedTime();
+                if (animation == null && (epicSource || active.getState(patch, elapsed).attacking()
+                        || active.getState(patch, player.getPrevElapsedTime()).attacking())) {
+                    animation = active;
+                }
+                if (animation == active) phase = animation.getPhaseByTime(elapsed);
+            }
+        }
+        if (animation == null && !epicSource) return;
+        if (animation != null && source instanceof EpicFightDamageSource epic) {
+            ZhenMieAttackAPI.capture(attacker, epic, animation, phase);
+        }
+        bind(attacker, source, animation, phase);
+    }
+
     public static void convert(Entity entity, EpicFightDamageSource source) {
-        convert(entity, source, null, null);
+        if (entity instanceof LivingEntity attacker && source != null) {
+            prepare(source);
+            if (!converted(source)) bind(attacker, source, null, null);
+        }
     }
 
     public static void convert(Entity entity, EpicFightDamageSource source,
                                @Nullable AttackAnimation animation, @Nullable AttackAnimation.Phase phase) {
-        if (!(entity instanceof LivingEntity attacker) || attacker.level().isClientSide()
-                || source == null || DamageMapper.classify(source) != DamageKind.PHYSICAL
-                || source.getEntity() != attacker || source.getDirectEntity() != attacker
-                || source.is(DamageTypeTags.IS_PROJECTILE)) return;
+        if (entity instanceof LivingEntity attacker && source != null) bind(attacker, source, animation, phase);
+    }
+
+    private static void bind(LivingEntity attacker, DamageSource source,
+                             @Nullable AttackAnimation animation, @Nullable AttackAnimation.Phase phase) {
+        if (attacker.level().isClientSide() || converted(source)
+                || (source.getEntity() != null && source.getEntity() != attacker)
+                || (source.getDirectEntity() != null && source.getDirectEntity() != attacker)
+                || source.is(DamageTypeTags.IS_PROJECTILE) || source.is(DamageTypeTags.IS_EXPLOSION)
+                || DamageMapper.classify(source) != DamageKind.PHYSICAL) return;
         int phaseIndex = -1;
         if (animation != null && phase != null) {
             for (int i = 0; i < animation.phases.length; i++) {
@@ -102,6 +193,7 @@ public final class EfElementalHit {
                 }
             }
         }
+
         PhaseRule rule = phaseIndex < 0 ? null : phaseRule(animation, phaseIndex);
         ElementImbue.State imbue = ElementImbue.get(attacker);
         if (rule != null && rule.element() != null) {
@@ -111,31 +203,48 @@ public final class EfElementalHit {
         }
         if (imbue == null || imbue.element() == null || !ElementAttachment.isTrigger(imbue.element())
                 || !Float.isFinite(imbue.units()) || imbue.units() <= 0f) return;
-        var holder = attacker.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
-                .getHolderOrThrow(DamageKind.fromElement(imbue.element()).typeKey());
-        source.typeHolder().tags().forEach(source::addRuntimeTag);
-        ((DamageSourceTypeAccessor) (Object) source).genshinerc$setType(holder);
-        Cast cast = null;
-        if (rule != null && rule.mode() == AttachMode.REFRESH) {
-            cast = CASTS.get(attacker);
-            if (cast == null || cast.animation != animation) {
-                cast = new Cast(animation);
-                CASTS.put(attacker, cast);
-            }
+
+        if (source instanceof EpicFightDamageSource epic) {
+            var holder = attacker.level().registryAccess().registryOrThrow(Registries.DAMAGE_TYPE)
+                    .getHolderOrThrow(DamageKind.fromElement(imbue.element()).typeKey());
+            source.typeHolder().tags().forEach(epic::addRuntimeTag);
+            ((DamageSourceTypeAccessor) (Object) source).genshinerc$setType(holder);
         }
-        IMBUED.put(source, new HitContext(imbue, rule, cast, phaseIndex));
+
+        Cast cast = animation == null ? null : cast(attacker, animation);
+        if (cast != null) cast.touched = attacker.level().getGameTime();
+        float phaseStart = phase == null
+                ? animation != null && animation.phases.length == 1 ? animation.phases[0].start : Float.NEGATIVE_INFINITY
+                : phase.start;
+        ReactionText.Scope scope = cast == null ? new ReactionText.Scope() : cast.text(phaseStart);
+        IMBUED.put(source, new HitContext(new WeakReference<>(attacker), imbue, rule,
+                rule != null && rule.mode() == AttachMode.REFRESH && phaseIndex >= 0 ? cast : null, phaseIndex, scope));
     }
 
     public static boolean converted(DamageSource source) {
         return IMBUED.containsKey(source);
     }
 
-    public static double apply(LivingEntity target, DamageSource source, DamageKind kind, double damage) {
-        if (damage <= 0.0 || !(source.getEntity() instanceof LivingEntity attacker)
-                || source.getDirectEntity() != attacker || source.is(DamageTypeTags.IS_PROJECTILE)
-                || source.is(DamageTypeTags.IS_EXPLOSION)) return damage;
-
+    @Nullable
+    public static DamageKind convertedKind(DamageSource source) {
         HitContext context = IMBUED.get(source);
+        return context == null ? null : DamageKind.fromElement(context.imbue().element());
+    }
+
+    public static double apply(LivingEntity target, DamageSource source, DamageKind kind, double damage) {
+        if (!(damage > 0.0) || source.is(DamageTypeTags.IS_PROJECTILE) || source.is(DamageTypeTags.IS_EXPLOSION)) return damage;
+        HitContext context = IMBUED.get(source);
+        LivingEntity attacker = context != null ? context.attacker().get()
+                : source.getEntity() instanceof LivingEntity living && source.getDirectEntity() == living ? living : null;
+        if (attacker == null || attacker == target) return damage;
+        if (context != null) {
+            return ReactionText.within(context.text(), () -> settle(target, attacker, source, kind, damage, context));
+        }
+        return settle(target, attacker, source, kind, damage, null);
+    }
+
+    private static double settle(LivingEntity target, LivingEntity attacker, DamageSource source,
+                                 DamageKind kind, double damage, @Nullable HitContext context) {
         ElementImbue.State imbue = context == null ? null : context.imbue();
         if (source instanceof EpicFightDamageSource ef && ef.getAnimation() != null && ef.getAnimation().get() instanceof AttackAnimation) {
             boolean geo = imbue != null && imbue.element() == ElementType.GEO;
@@ -153,8 +262,7 @@ public final class EfElementalHit {
         double damageBonus = modifier == null ? 0.0 : modifier.getValue();
         PhaseRule rule = context.rule();
         String slot = rule == null ? "epicfight:imbue:" + imbue.element().name() : "epicfight:skill:" + rule.slot();
-        AttachCooldown cooldown = rule == null ? AttachCooldown.STANDARD : rule.cooldown();
-
+        AttachCooldown cooldown = rule == null ? AttachCooldown.EVERY_HIT : rule.cooldown();
         if (context.cast() != null && context.cast().firstRefresh(target, context.phase())) {
             ElementAttachment.refreshWindow(target, attacker, slot);
         }
@@ -166,6 +274,4 @@ public final class EfElementalHit {
         DamageServerEventHandler.tagPalette(target, result.damagePalette(kind));
         return (damage + result.catalyzeFlat()) * Math.max(0.0, 1.0 + damageBonus) * result.amplify();
     }
-
-
 }

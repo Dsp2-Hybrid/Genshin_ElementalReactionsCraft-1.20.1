@@ -66,6 +66,7 @@ public final class AaapLightRenderer {
         captured = true;
     }
     public static void invalidate() {
+        AaapLightExtraBoost.reload();
         EffectInstance old = shader;
         shader = null;
         failures = 0;
@@ -175,40 +176,78 @@ public final class AaapLightRenderer {
         }
     }
 
+    private record Candidate(AaapLightRegistry.Light source, float radius, float ambient, float power,
+                             double distanceSquared, float x, float y, float z, int[] box) {}
+
     private static List<ViewLight> collect(int width, int height) {
         var level = Minecraft.getInstance().level;
         if (level == null) return List.of();
 
         VFXConfig config = VFXConfig.get();
-        boolean colored = OculusShaderCompat.isShaderPackActive();
+        boolean shaders = OculusShaderCompat.isShaderPackActive();
         var sources = new ArrayList<>(AaapLightRegistry.all());
         ReactionClientVisuals.collect(sources, level, camera, partialTick);
-        List<ViewLight> lights = new ArrayList<>();
-        Vector3f viewPosition = new Vector3f();
+        var candidates = new ArrayList<Candidate>();
+        Vector3f view = new Vector3f();
 
-        for (AaapLightRegistry.Light source : sources) {
-            if (!(source.intensity() > 0.0005f) || !(source.radius() > 0.01f)) continue;
+        for (var source : sources) {
+            if (!(source.intensity() > 0.0005f) || !(source.radius() > 0.01f)
+                    || !Double.isFinite(source.x()) || !Double.isFinite(source.y()) || !Double.isFinite(source.z())
+                    || !Float.isFinite(source.intensity()) || !Float.isFinite(source.radius())) continue;
+
+            float radius = shaders ? Math.min(12f, source.radius()) : Math.min(6.5f, source.radius() * 0.68f);
             double dx = source.x() - camera.x;
             double dy = source.y() - camera.y;
             double dz = source.z() - camera.z;
             double distanceSquared = dx * dx + dy * dy + dz * dz;
-            double reach = 64.0 + source.radius();
+            double reach = 64.0 + radius;
             if (distanceSquared > reach * reach) continue;
-            VIEW.transformPosition((float) dx, (float) dy, (float) dz, viewPosition);
-            int[] box = screenBox(viewPosition, source.radius(), width, height);
+
+            VIEW.transformPosition((float) dx, (float) dy, (float) dz, view);
+            int[] box = screenBox(view, radius, width, height);
             if (box == null) continue;
 
-            BlockPos position = BlockPos.containing(source.x(), source.y(), source.z());
-            float sky = Math.max(0, level.getBrightness(LightLayer.SKY, position) - level.getSkyDarken()) / 15f;
-            float block = level.getBrightness(LightLayer.BLOCK, position) / 15f;
-            float ambient = Mth.clamp(Math.max(sky, block * 0.70f), 0f, 1f);
-            float power = source.intensity() * (1f - 0.57f * ambient);
-            float neutral = Math.max(source.r(), Math.max(source.g(), source.b())) * power * 0.5f;
-            float importance = power * source.radius() * source.radius() / (float) Math.max(1.0, distanceSquared);
-            lights.add(new ViewLight(viewPosition.x, viewPosition.y, viewPosition.z, source.radius(),
-                    colored ? source.r() * power : neutral,
-                    colored ? source.g() * power : neutral,
-                    colored ? source.b() * power : neutral, ambient, box, importance));
+            BlockPos pos = BlockPos.containing(source.x(), source.y(), source.z());
+            float ambient = 0f;
+            for (BlockPos sample : new BlockPos[]{pos, pos.above(), pos.north(), pos.south(), pos.east(), pos.west()}) {
+                float sky = Math.max(0, level.getBrightness(LightLayer.SKY, sample) - level.getSkyDarken()) / 15f;
+                float block = level.getBrightness(LightLayer.BLOCK, sample) / 15f;
+                ambient += Math.max(sky, block * 0.85f);
+            }
+            ambient = Mth.clamp(ambient / 6f, 0f, 1f);
+            float day = ambient * ambient * (3f - 2f * ambient);
+            float power = source.intensity() * Mth.lerp(day, 1.15f, 0.48f);
+            power = power / (1f + 0.60f * power);
+            candidates.add(new Candidate(source, radius, ambient, power, distanceSquared, view.x, view.y, view.z, box));
+        }
+
+        var lights = new ArrayList<ViewLight>(candidates.size());
+        for (Candidate light : candidates) {
+            float overlap = 0f;
+            var source = light.source();
+            for (Candidate other : candidates) {
+                if (other == light) continue;
+                var neighbor = other.source();
+                double dx = source.x() - neighbor.x();
+                double dy = source.y() - neighbor.y();
+                double dz = source.z() - neighbor.z();
+                double distance = Math.sqrt(dx * dx + dy * dy + dz * dz);
+                double reach = Math.max(light.radius(), other.radius()) * 0.95;
+                if (distance >= reach) continue;
+                double t = 1.0 - distance / reach;
+                overlap += other.power() * t * t;
+            }
+
+            float crowd = (float) Math.sqrt(1f + 1.30f * overlap);
+            float radius = light.radius() / (1f + 0.17f * Math.min(2.5f, overlap));
+            float power = light.power() * (shaders ? 1f : 0.60f) / crowd;
+            float peak = Mth.clamp(Math.max(source.r(), Math.max(source.g(), source.b())), 0f, 1f);
+            float red = shaders ? source.r() : Mth.lerp(0.24f, source.r(), peak);
+            float green = shaders ? source.g() : Mth.lerp(0.24f, source.g(), peak * 0.70f);
+            float blue = shaders ? source.b() : Mth.lerp(0.24f, source.b(), peak * 0.43f);
+            float importance = power * radius * radius / (float) Math.max(1.0, light.distanceSquared());
+            lights.add(new ViewLight(light.x(), light.y(), light.z(), radius,
+                    red * power, green * power, blue * power, light.ambient(), light.box(), importance));
         }
 
         lights.sort(Comparator.comparingDouble(ViewLight::importance).reversed());

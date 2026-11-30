@@ -21,6 +21,7 @@ public final class AaapTransientLights {
             boolean isTrail) {}
 
     private static final class Entry {
+        final AaapLightExtraBoost.Scale scale;
         final Object key = new Object();
         final Spec spec;
         double x;
@@ -31,7 +32,8 @@ public final class AaapTransientLights {
         float fadeSec = 0.01f;
         boolean dead;
 
-        Entry(Spec spec, double x, double y, double z, float size) {
+        Entry(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size) {
+            this.scale = scale;
             this.spec = spec;
             this.x = x;
             this.y = y;
@@ -84,42 +86,56 @@ public final class AaapTransientLights {
         return SPECS.get(effectId);
     }
 
-    public static void spawnCustom(
-            Spec spec,
-            double x,
-            double y,
-            double z,
-            float size,
-            float durationSec,
-            float fadeOutSec) {
-        if (spec == null || !(size > 0f) || !(durationSec > 0f)) return;
+    public static void spawnCustom(Spec spec, double x, double y, double z, float size,
+                                   float durationSec, float fadeOutSec) {
+        var scale = AaapLightExtraBoost.scale(spec != null && spec.isTrail() ? "aaa.trail" : "aaa.instant");
+        spawnCustom(spec, scale, x, y, z, size, durationSec, fadeOutSec);
+    }
 
-        Entry entry = add(spec, x, y, z, size);
-        float fade = Mth.clamp(fadeOutSec > 0f ? fadeOutSec : durationSec * 0.55f, 0.01f, durationSec);
+    static void spawnCustom(Spec spec, AaapLightExtraBoost.Scale scale,
+                            double x, double y, double z, float size, float durationSec, float fadeOutSec) {
+        if (spec == null || !Float.isFinite(size) || !(size > 0f)
+                || !Float.isFinite(durationSec) || !(durationSec > 0f)
+                || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+
+        Entry entry = add(spec, scale, x, y, z, size);
+        float fade = Math.min(durationSec, Math.max(0.01f,
+                fadeOutSec > 0f && Float.isFinite(fadeOutSec) ? fadeOutSec : durationSec * 0.65f));
         entry.fadeStart = clock + durationSec - fade;
         entry.fadeSec = fade;
     }
 
-    public static void spawnCustom(
-            ResourceLocation effectId,
-            double x,
-            double y,
-            double z,
-            float size,
-            float durationSec,
-            float fadeOutSec) {
-        Spec spec = SPECS.getOrDefault(effectId, new Spec(1f, 0.78f, 0.48f, 0.9f, 2.5f, false));
-        spawnCustom(spec, x, y, z, size, durationSec, fadeOutSec);
+    public static void spawnCustom(ResourceLocation effectId, double x, double y, double z,
+                                   float size, float durationSec, float fadeOutSec) {
+        if (effectId == null) return;
+        Spec spec = SPECS.get(effectId);
+        if (spec == null) spec = fallback(effectId);
+        var base = AaapLightExtraBoost.scale(spec.isTrail() ? "aaa.trail" : "aaa.instant");
+        spawnCustom(spec, AaapLightExtraBoost.scale("aaa." + effectId, base), x, y, z, size, durationSec, fadeOutSec);
+    }
+
+    private static Spec fallback(ResourceLocation effectId) {
+        String path = effectId.getPath();
+        int rgb = path.contains("lightning") || path.contains("electro") ? 0xB16CFF
+                : path.contains("water") || path.contains("hydro") ? 0x43B9EE
+                : path.contains("ice") || path.contains("cryo") ? 0x92E2FF
+                : path.contains("dendro") || path.contains("bloom") ? 0x86E747
+                : path.contains("wind") || path.contains("anemo") ? 0x67DBC5
+                : path.contains("fire") || path.contains("flame") || path.contains("pyro") ? 0xFF793B
+                : 0xFFC285;
+        return new Spec(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f,
+                0.92f, 2.5f, path.contains("trail"));
     }
 
     public static Handle attach(Spec spec, double x, double y, double z, float size) {
-        if (spec == null || !(size > 0f)) return null;
-        return new Handle(add(spec, x, y, z, size));
+        if (spec == null || !Float.isFinite(size) || !(size > 0f)) return null;
+        var scale = AaapLightExtraBoost.scale(spec.isTrail() ? "aaa.trail" : "aaa.instant");
+        return new Handle(add(spec, scale, x, y, z, size));
     }
 
-    private static Entry add(Spec spec, double x, double y, double z, float size) {
+    private static Entry add(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size) {
         if (ACTIVE.size() >= MAX_ACTIVE) kill(ACTIVE.remove(0));
-        Entry entry = new Entry(spec, x, y, z, size);
+        Entry entry = new Entry(spec, scale, x, y, z, size);
         ACTIVE.add(entry);
         return entry;
     }
@@ -149,15 +165,11 @@ public final class AaapTransientLights {
             }
 
             Spec spec = entry.spec;
-            VFXConfig config = VFXConfig.get();
-            float radius = spec.radiusPerSize()
-                    * entry.size
-                    * config.aaaLightRadiusScale
-                    * AaapLightExtraBoost.getRadiusMultiplier(spec.isTrail());
-            float intensity = spec.intensity()
-                    * (float) Math.sqrt(Math.max(0f, entry.size))
-                    * fade
-                    * config.aaaLightIntensity
+            float radius = spec.radiusPerSize() * entry.size * entry.scale.radius()
+                    * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(spec.isTrail())
+                    * (0.50f + 0.50f * (float) Math.sqrt(fade));
+            float intensity = spec.intensity() * (float) Math.sqrt(Math.max(0f, entry.size))
+                    * fade * entry.scale.intensity() * AaapLightExtraBoost.worldIntensity()
                     * AaapLightExtraBoost.getIntensityMultiplier(spec.isTrail());
 
             AaapLightRegistry.put(

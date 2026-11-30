@@ -73,6 +73,17 @@ public final class ZhenMieAttackAPI {
             blockChance = bounded(blockChance, 0f, 1f);
             launchMultiplier = bounded(launchMultiplier, 0f, 4f);
         }
+
+        public Builder edit() {
+            return builder(intensity)
+                    .buildup(zhenMultiplier, mieMultiplier)
+                    .flatBuildup(flatZhen, flatMie)
+                    .severity(severity)
+                    .stagger(staggerChance, staggerMultiplier, extraStaggerSeconds)
+                    .paralysis(paralysisMultiplier, extraParalysisSeconds)
+                    .guard(blockable, blockChance)
+                    .launch(launchMultiplier);
+        }
     }
 
     public static final class Builder {

@@ -16,6 +16,7 @@ public final class ElementAuraEvents {
     public static void onServerTick(TickEvent.ServerTickEvent event) {
         if (event.phase == TickEvent.Phase.END) {
             com.dsp2.genshinerc.common.core.reaction.ElementReactions.tick();
+            com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager.tick();
             ElementAuraManager.tick();
         }
     }
@@ -32,5 +33,6 @@ public final class ElementAuraEvents {
         ElementAuraManager.reset();
         ElementAttachment.reset();
         com.dsp2.genshinerc.common.core.reaction.ElementReactions.reset();
+        com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager.reset();
     }
 }

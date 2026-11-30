@@ -59,16 +59,15 @@ public final class ReactionSoundEvents {
     }
 
     public static void playElectroCharged(LivingEntity e) {
-        ServerLevel l = level(e);
-        if (l == null) return;
-        Vec3 c = center(e);
-        SoundEvent[] crackles = { SoundEvents.BEEHIVE_WORK, SoundEvents.CONDUIT_AMBIENT_SHORT };
-        for (int i = 0; i < 3; i++) {
-            SoundEvent ev = crackles[rnd().nextInt(crackles.length)];
-            send(l, c.x, c.y, c.z, ev, jitter(3.2f, 0.5f), jitter(2.4f, 0.4f), 10, 4);
-        }
-        send(l, c.x, c.y, c.z, SoundEvents.LIGHTNING_BOLT_IMPACT, jitter(1.2f, 0.3f), jitter(2.1f, 0.25f), 10, 4);
+        ServerLevel level = level(e);
+        if (level == null) return;
+        Vec3 at = center(e);
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.SCULK_SENSOR_CLICKING, SoundSource.PLAYERS,
+                jitter(0.95f, 0.09f), jitter(1.52f, 0.14f));
+        level.playSound(null, at.x, at.y, at.z, SoundEvents.REDSTONE_TORCH_BURNOUT, SoundSource.PLAYERS,
+                jitter(0.65f, 0.07f), jitter(1.62f, 0.12f));
     }
+
 
     public static void playElectroAmbient(ServerLevel l, BlockPos pos) {
         if (l == null) return;
@@ -186,10 +185,12 @@ public final class ReactionSoundEvents {
     }
 
     public static void playBloomBurst(ServerLevel level, BlockPos pos) {
-        level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS,
-                1.18f, jitter(1.42f, 0.09f));
         level.playSound(null, pos, SoundEvents.AZALEA_LEAVES_BREAK, SoundSource.PLAYERS,
-                1.43f, jitter(0.83f, 0.08f));
+                1.37f, jitter(0.76f, 0.07f));
+        level.playSound(null, pos, SoundEvents.SLIME_SQUISH, SoundSource.PLAYERS,
+                1.05f, jitter(1.46f, 0.09f));
+        level.playSound(null, pos, SoundEvents.BONE_MEAL_USE, SoundSource.PLAYERS,
+                0.81f, jitter(1.27f, 0.07f));
     }
 
     public static void playBurgeonTrigger(LivingEntity e) {
@@ -211,9 +212,11 @@ public final class ReactionSoundEvents {
 
     public static void playBurgeonBurst(ServerLevel level, BlockPos pos) {
         level.playSound(null, pos, SoundEvents.GENERIC_EXPLODE, SoundSource.PLAYERS,
-                1.62f, jitter(0.87f, 0.08f));
+                1.47f, jitter(0.81f, 0.08f));
         level.playSound(null, pos, SoundEvents.FIRECHARGE_USE, SoundSource.PLAYERS,
-                1.05f, jitter(0.82f, 0.10f));
+                0.88f, jitter(0.70f, 0.07f));
+        level.playSound(null, pos, SoundEvents.BLAZE_SHOOT, SoundSource.PLAYERS,
+                0.59f, jitter(1.20f, 0.07f));
     }
 
     public static void playHyperbloomTrigger(LivingEntity e) {

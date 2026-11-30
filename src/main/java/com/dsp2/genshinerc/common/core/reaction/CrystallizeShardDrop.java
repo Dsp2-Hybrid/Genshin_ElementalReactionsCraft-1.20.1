@@ -167,22 +167,18 @@ public final class CrystallizeShardDrop {
     }
 
     public static float opacity(ItemEntity shard, float partialTick) {
-        double now = shard.level().getGameTime() + partialTick;
-        float base = blink((float) (birthTick(shard) + LIFETIME - now), BLINK_TICKS);
-        long retire = retirement(shard);
-        return retire == Long.MAX_VALUE ? base
-                : Math.min(base, blink((float) (retire - now), EXCESS_GRACE_TICKS));
-    }
-
-    private static float blink(float ticks, int window) {
-        if (ticks >= window) return 1f;
+        float ticks = remaining(shard, partialTick);
         if (ticks <= 0f) return 0f;
-        float progress = 1f - ticks / window;
-        double elapsed = (window - ticks) / 20.0;
-        double cycles = 0.65 * elapsed + 0.17 * elapsed * elapsed;
-        float wave = (float) (0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0));
-        return smooth(ticks / 12f) * (1f - 0.25f * smooth(progress))
-                * Mth.lerp(smooth(progress * 4f), 1f, wave);
+        float base = Mth.lerp(smooth(ticks / 120f), 0.40f, 1f);
+        if (ticks >= BLINK_TICKS) return base;
+
+        double elapsed = (BLINK_TICKS - ticks) / 20.0;
+        double length = BLINK_TICKS / 20.0;
+        double initialHz = 0.65;
+        double endingHz = 2.0 * (initialHz + 0.34 * length);
+        double cycles = initialHz * elapsed + (endingHz - initialHz) * elapsed * elapsed / (2.0 * length);
+        double wave = 0.5 + 0.5 * Math.cos(cycles * Math.PI * 2.0);
+        return Mth.lerp((float) wave, 0.15f, base);
     }
 
     private static float smooth(float factor) {

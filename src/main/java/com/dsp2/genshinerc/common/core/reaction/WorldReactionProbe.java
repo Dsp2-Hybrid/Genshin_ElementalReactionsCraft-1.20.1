@@ -52,6 +52,16 @@ public final class WorldReactionProbe {
         private boolean superconduct;
         private boolean overload;
         private final Set<ElementType> swirled = new HashSet<>();
+        private final java.util.Map<BlockPos, Integer> wetSlices = new java.util.HashMap<>();
+        private final ReactionText.Scope text;
+
+        public State() {
+            this(new ReactionText.Scope());
+        }
+
+        public State(ReactionText.Scope text) {
+            this.text = java.util.Objects.requireNonNull(text);
+        }
     }
 
     private WorldReactionProbe() {}
@@ -93,7 +103,7 @@ public final class WorldReactionProbe {
 
         CHAIN_DEPTH.set(depth + 1);
         try {
-            return applyVolume(level, attacker, element, units, bounds, intersects, effect);
+            return ReactionText.within(effect.text, () -> applyVolume(level, attacker, element, units, bounds, intersects, effect));
         } finally {
             if (depth == 0) CHAIN_DEPTH.remove();
             else CHAIN_DEPTH.set(depth);
@@ -199,8 +209,16 @@ public final class WorldReactionProbe {
                             handled = true;
                         }
                         if (water && fluidTouch) {
-                            WorldElementFields.startElectroWaterZone(level, pos, attacker);
-                            handled = true;
+                            int mask = WorldElementFields.waterMask(level, pos, intersects);
+                            if (mask != 0) {
+                                int previous = effect.wetSlices.getOrDefault(pos, 0);
+                                int fresh = mask & ~previous;
+                                if (fresh != 0) {
+                                    effect.wetSlices.put(pos.immutable(), previous | fresh);
+                                    WorldElementFields.startElectroWaterZone(level, pos, attacker, units, fresh);
+                                }
+                                handled = true;
+                            }
                         }
                         if (fire && blockTouch) {
                             if (grief) level.removeBlock(pos, false);

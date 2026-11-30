@@ -33,6 +33,8 @@ public final class ZhenMieManager {
     private static final float EPSILON = 0.0001f;
     private static final Map<LivingEntity, State> STATES = new WeakHashMap<>();
     private static final Set<LivingEntity> DIRTY = Collections.newSetFromMap(new WeakHashMap<>());
+    private static net.minecraft.server.MinecraftServer lastServer;
+    private static int lastServerTick = Integer.MIN_VALUE;
 
     private static final class State {
         float zhen;
@@ -53,10 +55,14 @@ public final class ZhenMieManager {
         @Nullable AssetAccessor<? extends StaticAnimation> ownedMotion;
         long motionAfter;
         boolean waitForLanding;
+        int flightParalysisTicks;
+        long flightTimeout;
+        double flightStartY;
+        double flightRise;
 
         boolean idle(long now) {
             return zhen <= 0f && mie <= 0f && !zhenBuff && !mieBuff && recentClashes == 0
-                    && paralysisUntil == 0L && hitStaggerUntil == 0L
+                    && paralysisUntil == 0L && hitStaggerUntil == 0L && flightParalysisTicks == 0
                     && paralysisRecoveryUntil <= now && hitStaggerRecoveryUntil <= now;
         }
     }
@@ -89,7 +95,7 @@ public final class ZhenMieManager {
         State state = STATES.get(entity);
         if (state == null) return false;
         long now = entity.level().getGameTime();
-        return state.paralysisUntil > now || state.hitStaggerUntil > now;
+        return state.flightParalysisTicks > 0 || state.paralysisUntil > now || state.hitStaggerUntil > now;
     }
 
     public static int paralysisTicksRemaining(LivingEntity entity) {
@@ -131,7 +137,7 @@ public final class ZhenMieManager {
                                     boolean rollHitStagger) {
         if (!valid(defender) || outcome == DefenseOutcome.DODGE || !Float.isFinite(damage)) return;
         if (attacker != null) markCombat(attacker);
-        if (paralyzed(defender)) return;
+        if (paralyzed(defender) || waitingForOverload(defender)) return;
 
         int defenderLevel = levelOf(defender, 0);
         int attackerLevel = levelOf(attacker, defenderLevel);
@@ -169,13 +175,19 @@ public final class ZhenMieManager {
         if (valid(entity)) add(entity, 0f, capacity(entity));
     }
 
+    public static boolean applyBuildup(LivingEntity defender, @Nullable LivingEntity attacker,
+                                       float zhen, float mie, ZhenMieAttackAPI.Profile profile) {
+        if (profile == null) return false;
+        return addInternal(defender, attacker, zhen, mie, profile);
+    }
+
     public static void add(LivingEntity entity, float dZhen, float dMie) {
         addInternal(entity, null, dZhen, dMie, ZhenMieAttackAPI.defaults(AttackIntensity.LIGHT));
     }
 
     private static boolean addInternal(LivingEntity entity, @Nullable LivingEntity attacker,
                                        float dZhen, float dMie, ZhenMieAttackAPI.Profile profile) {
-        if (!valid(entity) || paralyzed(entity) || !Float.isFinite(dZhen) || !Float.isFinite(dMie)
+        if (!valid(entity) || paralyzed(entity) || waitingForOverload(entity) || !Float.isFinite(dZhen) || !Float.isFinite(dMie)
                 || (dZhen == 0f && dMie == 0f)) return false;
 
         State state = STATES.computeIfAbsent(entity, key -> new State());
@@ -227,7 +239,7 @@ public final class ZhenMieManager {
 
     public static boolean paralyzeFromOverload(LivingEntity defender, @Nullable LivingEntity attacker,
                                               float exposure, int sourceLevel, double intensity, boolean willLaunch) {
-        if (!valid(defender) || !Float.isFinite(exposure) || paralyzed(defender)) return false;
+        if (!valid(defender) || !Float.isFinite(exposure) || paralyzed(defender) || waitingForOverload(defender)) return false;
         long now = defender.level().getGameTime();
         State state = STATES.computeIfAbsent(defender, key -> new State());
         if (now < state.paralysisRecoveryUntil) return false;
@@ -259,18 +271,66 @@ public final class ZhenMieManager {
 
         state.lastCombatTick = now;
         state.decaying = false;
-        state.paralysisUntil = now + ticks;
         state.hitStaggerUntil = 0L;
-        state.paralysisRecoveryUntil = state.paralysisUntil + ZhenMieRules.PARALYSIS_RECOVERY_TICKS;
-        state.hitStaggerRecoveryUntil = state.paralysisRecoveryUntil;
         state.recentClashes = Math.min(4, state.recentClashes + 1);
-        state.resistanceUntil = state.paralysisUntil + ZhenMieRules.STAGGER_MEMORY_STEP;
         state.clashPoint = point;
         state.clash = result;
 
         StunType motion = result.stunType();
         if (motion == StunType.KNOCKDOWN && !airborne && !ZhenMieImpactAPI.canLaunch(entity)) motion = StunType.LONG;
+        if (airborne && exposure >= 0f) {
+            state.flightParalysisTicks = ticks;
+            state.flightTimeout = now + 45L;
+            state.flightStartY = entity.getY();
+            state.flightRise = 0.0;
+            state.paralysisUntil = 0L;
+            state.resistanceUntil = state.flightTimeout + ZhenMieRules.STAGGER_MEMORY_STEP;
+            scheduleMotion(entity, state, motion, now, true);
+            FrozenControl.refresh(entity);
+            DIRTY.add(entity);
+            save(entity);
+            return;
+        }
+
+        setParalysisDeadline(state, now, ticks);
         scheduleMotion(entity, state, motion, now, airborne);
+        announceParalysis(entity);
+    }
+
+    private static boolean waitingForOverload(LivingEntity entity) {
+        State state = STATES.get(entity);
+        return state != null && state.flightParalysisTicks > 0;
+    }
+
+    private static void setParalysisDeadline(State state, long now, int ticks) {
+        state.paralysisUntil = now + ticks;
+        state.paralysisRecoveryUntil = state.paralysisUntil + ZhenMieRules.PARALYSIS_RECOVERY_TICKS;
+        state.hitStaggerRecoveryUntil = state.paralysisRecoveryUntil;
+        state.resistanceUntil = state.paralysisUntil + ZhenMieRules.STAGGER_MEMORY_STEP;
+    }
+
+    public static void finishOverloadFlight(LivingEntity entity) {
+        if (!valid(entity)) return;
+        State state = STATES.get(entity);
+        if (state == null || state.flightParalysisTicks <= 0) return;
+
+        long now = entity.level().getGameTime();
+        int ticks = state.flightParalysisTicks;
+        state.flightParalysisTicks = 0;
+        state.flightTimeout = 0L;
+        state.lastCombatTick = now;
+        StunType motion = state.pendingMotion != null ? state.pendingMotion : StunType.LONG;
+        if (state.flightRise < 0.20 && (entity.isInWater() || entity.isInLava() || !ZhenMieImpactAPI.canLaunch(entity))) {
+            motion = StunType.LONG;
+        }
+
+        setParalysisDeadline(state, now, ticks);
+        scheduleMotion(entity, state, motion, now, false);
+        announceParalysis(entity);
+        save(entity);
+    }
+
+    private static void announceParalysis(LivingEntity entity) {
         FrozenControl.refresh(entity);
         DIRTY.add(entity);
 
@@ -292,8 +352,9 @@ public final class ZhenMieManager {
 
         long now = defender.level().getGameTime();
         State existing = STATES.get(defender);
-        if (existing != null && (existing.hitStaggerUntil > now || existing.paralysisUntil > now
-                || existing.hitStaggerRecoveryUntil > now || existing.paralysisRecoveryUntil > now)) return;
+        if (existing != null && (existing.flightParalysisTicks > 0 || existing.hitStaggerUntil > now
+                || existing.paralysisUntil > now || existing.hitStaggerRecoveryUntil > now
+                || existing.paralysisRecoveryUntil > now)) return;
 
         double pressure = ZhenMieRules.levelPressure(attackerLevel, defenderLevel);
         double force = ZhenMieAttributeAPI.controlForce(attacker);
@@ -333,6 +394,19 @@ public final class ZhenMieManager {
     }
 
     private static void updateControl(LivingEntity entity, State state, long now) {
+        if (state.flightParalysisTicks > 0) {
+            state.flightRise = Math.max(state.flightRise, entity.getY() - state.flightStartY);
+            boolean canJudge = now >= state.motionAfter;
+            boolean smallLift = state.flightRise < 0.20 && entity.getDeltaMovement().y <= 0.0;
+            boolean descending = entity.getDeltaMovement().y <= 0.0;
+            if (now >= state.flightTimeout || entity.isInWater() || entity.isInLava() || entity.isPassenger()
+                    || (canJudge && (smallLift || (entity.onGround() && descending)))) {
+                finishOverloadFlight(entity);
+            } else {
+                save(entity);
+                return;
+            }
+        }
         boolean expired = false;
         if (state.paralysisUntil != 0L && state.paralysisUntil <= now) {
             state.paralysisUntil = 0L;
@@ -409,6 +483,12 @@ public final class ZhenMieManager {
     }
 
     public static void tick() {
+        var server = net.minecraftforge.server.ServerLifecycleHooks.getCurrentServer();
+        if (server == null) return;
+        int tick = server.getTickCount();
+        if (server == lastServer && tick == lastServerTick) return;
+        lastServer = server;
+        lastServerTick = tick;
         for (LivingEntity entity : new ArrayList<>(STATES.keySet())) {
             if (entity == null) continue;
             State state = STATES.get(entity);
@@ -429,7 +509,7 @@ public final class ZhenMieManager {
             recoverResistance(state, now);
             if (oldClashes != state.recentClashes) DIRTY.add(entity);
 
-            if (state.paralysisUntil > now) continue;
+            if (state.paralysisUntil > now || state.flightParalysisTicks > 0) continue;
             long quietTicks = now - state.lastCombatTick;
             float oldZhen = state.zhen;
             float oldMie = state.mie;
@@ -501,6 +581,13 @@ public final class ZhenMieManager {
         data.putLong("resistanceUntil", state.resistanceUntil);
         data.putInt("recentClashes", state.recentClashes);
         data.putFloat("clashPoint", state.clashPoint);
+        data.putBoolean("pendingKnockdown", state.waitForLanding);
+        data.putInt("flightTicks", state.flightParalysisTicks);
+        if (state.flightParalysisTicks > 0) {
+            data.putLong("flightTimeout", state.flightTimeout);
+            data.putDouble("flightStartY", state.flightStartY);
+            data.putDouble("flightRise", state.flightRise);
+        }
         if (state.clash != null) data.putString("clashResult", state.clash.name());
         persistent.put(NBT_KEY, data);
     }
@@ -518,6 +605,13 @@ public final class ZhenMieManager {
         state.lastCombatTick = Math.min(now, data.getLong("lastCombatTick"));
         long savedParalysis = data.contains("paralysisUntil") ? data.getLong("paralysisUntil")
                 : data.getLong("staggerUntil");
+        state.flightParalysisTicks = Mth.clamp(data.getInt("flightTicks"), 0, ZhenMieRules.MAX_PARALYSIS_TICKS);
+        if (state.flightParalysisTicks > 0) {
+            state.flightTimeout = Math.max(now, Math.min(now + 45L, data.getLong("flightTimeout")));
+            double savedY = data.getDouble("flightStartY");
+            state.flightStartY = Double.isFinite(savedY) && Math.abs(savedY - entity.getY()) <= 64.0 ? savedY : entity.getY();
+            state.flightRise = Math.min(64.0, ZhenMieRules.positive(data.getDouble("flightRise")));
+        }
         state.paralysisUntil = deadline(savedParalysis, now, ZhenMieRules.MAX_PARALYSIS_TICKS);
         state.hitStaggerUntil = state.paralysisUntil > now ? 0L
                 : deadline(data.getLong("hitStaggerUntil"), now, ZhenMieRules.MAX_HIT_STAGGER_TICKS);
@@ -535,8 +629,14 @@ public final class ZhenMieManager {
                 now + ZhenMieRules.MAX_PARALYSIS_TICKS + ZhenMieRules.STAGGER_MEMORY_STEP);
         state.clashPoint = (float) Math.min(1.0, ZhenMieRules.positive(data.getFloat("clashPoint")));
         recoverResistance(state, now);
-
-        if (state.paralysisUntil > now) {
+        if (state.flightParalysisTicks > 0) {
+            state.paralysisUntil = 0L;
+            state.hitStaggerUntil = 0L;
+            state.clash = ZhenMieRules.classify(state.clashPoint);
+            state.pendingMotion = state.clash.stunType();
+            state.waitForLanding = true;
+            state.motionAfter = now + 1L;
+        } else if (state.paralysisUntil > now) {
             state.clash = ZhenMieRules.classify(state.clashPoint);
             for (ClashResult result : ClashResult.values()) {
                 if (result.name().equals(data.getString("clashResult"))) {
@@ -571,5 +671,7 @@ public final class ZhenMieManager {
     public static void reset() {
         STATES.clear();
         DIRTY.clear();
+        lastServer = null;
+        lastServerTick = Integer.MIN_VALUE;
     }
 }

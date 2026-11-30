@@ -31,7 +31,7 @@ public final class VolumeReactions {
         float phase;
         float elapsed;
         long tick = Long.MIN_VALUE;
-        WorldReactionProbe.State probe = new WorldReactionProbe.State();
+        WorldReactionProbe.State probe;
     }
 
     private VolumeReactions() {}
@@ -66,7 +66,9 @@ public final class VolumeReactions {
                 || sample.elapsed() < state.elapsed || state.tick < now - 1 || state.tick > now) {
             state.animation = sample.animation();
             state.phase = sample.phaseStart();
-            state.probe = new WorldReactionProbe.State();
+            state.probe = new WorldReactionProbe.State(
+                    com.dsp2.genshinerc.common.core.combat.epicfight.EfElementalHit.sweepText(
+                            attacker, sample.animation(), sample.phaseStart(), sample.elapsed()));
         }
 
         state.elapsed = sample.elapsed();

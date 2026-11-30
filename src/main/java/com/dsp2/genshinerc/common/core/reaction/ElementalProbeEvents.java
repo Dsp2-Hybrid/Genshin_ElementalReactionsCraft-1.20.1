@@ -27,13 +27,16 @@ public final class ElementalProbeEvents {
     public static void onExplosion(ExplosionEvent.Detonate event) {
         if (!(event.getLevel() instanceof ServerLevel level)) return;
         Entity owner = event.getExplosion().getIndirectSourceEntity();
-        for (Entity entity : java.util.List.copyOf(event.getAffectedEntities())) {
-            if (entity instanceof DendroCoreEntity core && core.canTrigger()) {
-                core.detonate(Reaction.BURGEON, owner);
-            } else if (entity instanceof LivingEntity living && living.isAlive() && !living.isSpectator()) {
-                ElementReactions.triggerProbe(living, owner, ElementType.PYRO, EXPLOSION_UNITS);
+        ReactionText.within(new ReactionText.Scope(), () -> {
+            for (Entity entity : java.util.List.copyOf(event.getAffectedEntities())) {
+                if (entity instanceof DendroCoreEntity core && core.canTrigger()) {
+                    core.detonate(Reaction.BURGEON, owner);
+                } else if (entity instanceof LivingEntity living && living.isAlive() && !living.isSpectator()) {
+                    ElementReactions.triggerProbe(living, owner, ElementType.PYRO, EXPLOSION_UNITS);
+                }
             }
-        }
+            return null;
+        });
     }
 
     @SubscribeEvent
@@ -49,6 +52,7 @@ public final class ElementalProbeEvents {
 
         LivingEntity target = event.getEntity();
         Entity owner = bolt.getCause();
+        ReactionText.within(new ReactionText.Scope(), () -> {
         ElementReactions.triggerProbe(target, owner, ElementType.ELECTRO, LIGHTNING_CENTER_UNITS);
 
         Vec3 center = target.getBoundingBox().getCenter();
@@ -62,5 +66,7 @@ public final class ElementalProbeEvents {
                         <= LIGHTNING_RADIUS * LIGHTNING_RADIUS)) {
             ElementReactions.triggerProbe(nearby, owner, ElementType.ELECTRO, LIGHTNING_NEAR_UNITS);
         }
+            return null;
+        });
     }
 }

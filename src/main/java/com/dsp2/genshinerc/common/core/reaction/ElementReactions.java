@@ -220,11 +220,7 @@ public final class ElementReactions {
                         ReactionParticles.spawnShatter(target);
                         ReactionDamage.deal(target, null, DamageKind.PHYSICAL, reaction, ElementalStats.NONE);
                     }
-                    case ELECTRO_CHARGED -> {
-                        ReactionDamage.dealElectroCharged(target, null, ElementalStats.NONE, true);
-                        ReactionSoundEvents.playElectroCharged(target);
-                        ReactionParticles.spawnElectroArea(target, ServerConfig.EC_RADIUS.get());
-                    }
+                    case ELECTRO_CHARGED -> ElectroChargedTracker.startNatural(target, Math.min(input, used));
                     case BURNING -> {
                         effect(reaction, target, null, ElementalStats.NONE, trigger, aura, used, input, result);
                         ReactionDamage.deal(target, null, DamageKind.PYRO, reaction, ElementalStats.NONE);
@@ -274,6 +270,7 @@ public final class ElementReactions {
 
         int interval = switch (reaction) {
             case MELT, VAPORIZE -> 12;
+            case FREEZE -> 1;
             case FREEZE, CRYSTALLIZE, ELECTRO_CHARGED, BLOOM -> 20;
             case BURNING -> 10;
             default -> shared > 0 ? shared : 10;
@@ -521,10 +518,7 @@ public final class ElementReactions {
             ReactionParticles.spawnSuperconduct(target);
             if (target != primary) ReactionText.send(target, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
         }
-
-        if (primary == null && attacker instanceof LivingEntity living && living.isAlive()) {
-            ReactionText.send(living, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
-        }
+        if (primary == null) ReactionText.at(level, center, Reaction.SUPERCONDUCT, ElementType.ELECTRO, ElementType.CRYO);
     }
 
     private static void overload(LivingEntity t, @Nullable Entity atk, ElementalStats s) {
@@ -544,11 +538,19 @@ public final class ElementReactions {
     }
 
     private static void swirl(LivingEntity t, @Nullable Entity atk, ElementalStats s, ElementType aura, float consumed) {
+        ReactionText.within(new ReactionText.Scope(), () -> {
+            swirlVolume(t, atk, s, aura, consumed);
+            return null;
+        });
+    }
+
+    private static void swirlVolume(LivingEntity t, @Nullable Entity atk, ElementalStats s, ElementType aura, float consumed) {
         ElementType swirled = aura == ElementType.FROZEN ? ElementType.CRYO : aura;
         DamageKind kind = DamageKind.fromElement(swirled);
         double radius = Math.max(0.1, ServerConfig.SWIRL_RADIUS.get());
         float spread = Math.min(ServerConfig.SWIRL_SPREAD_UNITS.get().floatValue(), consumed * 2f);
         Vec3 origin = t.getBoundingBox().getCenter();
+        ReactionText.send(t, Reaction.SWIRL, ElementType.ANEMO, swirled);
 
         ReactionSoundEvents.playSwirl(t, swirled);
         ReactionParticles.spawnSwirl(t, swirled, radius);
@@ -576,7 +578,7 @@ public final class ElementReactions {
             float spreadUnits = spread * falloff;
             if (spreadUnits > EPS) {
                 ReactionResult spreadResult = trigger(near, atk, swirled, spreadUnits);
-                forceSendText(near, spreadResult);
+                if (!spreadResult.reactions().isEmpty()) forceSendText(near, spreadResult);
             }
         }
     }
@@ -624,6 +626,13 @@ public final class ElementReactions {
     }
 
     public static void overloadAt(ServerLevel level, @Nullable LivingEntity attacker, Vec3 at) {
+        ReactionText.within(new ReactionText.Scope(), () -> {
+            overloadVolume(level, attacker, at);
+            return null;
+        });
+    }
+
+    private static void overloadVolume(ServerLevel level, @Nullable LivingEntity attacker, Vec3 at) {
         probeExplosion(level, attacker, at,
                 Math.max(1.0f, ServerConfig.OVERLOAD_RADIUS.get().floatValue()),
                 ServerConfig.OVERLOAD_RADIUS.get());
@@ -639,9 +648,7 @@ public final class ElementReactions {
             ReactionText.send(target, Reaction.OVERLOAD, ElementType.ELECTRO, ElementType.PYRO);
             ReactionDamage.dealOverload(target, attacker, stats, at);
         }
-        if (attacker != null && attacker.isAlive()) {
-            ReactionText.send(attacker, Reaction.OVERLOAD, ElementType.ELECTRO, ElementType.PYRO);
-        }
+        ReactionText.at(level, at, Reaction.OVERLOAD, ElementType.ELECTRO, ElementType.PYRO);
         OverloadImpulse.applyAt(level, at, attacker, stats, targets);
     }
 }

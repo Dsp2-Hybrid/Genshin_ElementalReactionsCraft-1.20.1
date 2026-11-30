@@ -128,12 +128,14 @@ public final class ReactionParticles {
     public static void spawnFreeze(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.FREEZE, at, colorOf(ElementType.CRYO));
         ring(l, at, ParticleTypes.SNOWFLAKE, 46, 0.82, 0.042);
         burst(l, at, dust(ElementType.CRYO, 1.1f), 24, 0.42, 0.065);
         burst(l, at, ParticleTypes.END_ROD, 8, 0.30, 0.030);
     }
 
     public static void spawnFreeze(ServerLevel l, Vec3 at) {
+        ReactionVFX.flash(l, Kind.FREEZE, at, colorOf(ElementType.CRYO));
         ring(l, at, ParticleTypes.SNOWFLAKE, 40, 0.75, 0.04);
         burst(l, at, dust(ElementType.CRYO, 1.0f), 20, 0.4, 0.06);
     }
@@ -141,6 +143,7 @@ public final class ReactionParticles {
     public static void spawnShatter(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.SHATTER, at, 0);
         burst(l, at, new BlockParticleOption(ParticleTypes.BLOCK, Blocks.ICE.defaultBlockState()), 42, 0.5, 0.22);
         burst(l, at, ParticleTypes.SNOWFLAKE, 20, 0.45, 0.12);
     }
@@ -148,6 +151,7 @@ public final class ReactionParticles {
     public static void spawnMelt(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.MELT, at, 0);
         burst(l, at, ParticleTypes.DRIPPING_WATER, 22, 0.35, 0.07);
         burst(l, at, ParticleTypes.CLOUD, 12, 0.3, 0.04);
     }
@@ -155,6 +159,7 @@ public final class ReactionParticles {
     public static void spawnVaporize(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.VAPORIZE, at, 0);
         burst(l, at, ParticleTypes.CLOUD, 34, 0.45, 0.1);
         burst(l, at, dust(ElementType.HYDRO, 0.9f), 16, 0.35, 0.06);
     }
@@ -166,6 +171,7 @@ public final class ReactionParticles {
     }
 
     public static void spawnSwirlAt(ServerLevel l, Vec3 at, ElementType element, double radius) {
+        ReactionVFX.flash(l, Kind.SWIRL, at, colorOf(element));
         double reach = Math.max(0.7, Math.min(2.6, radius * 0.6));
         DustParticleOptions gradientMain = gradientDust(ElementType.ANEMO, element, 0.75f, 1.2f);
         DustParticleOptions gradientRing = gradientDust(ElementType.ANEMO, element, 0.75f, 1.0f);
@@ -205,6 +211,7 @@ public final class ReactionParticles {
     public static void spawnBloom(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.BLOOM_START, at, 0);
         ring(l, at, gradientDust(ElementType.DENDRO, ElementType.HYDRO, 0.30f, 1.06f), 18, 0.56, 0.04);
         burst(l, at, dust(ElementType.DENDRO, 0.82f), 15, 0.30, 0.07);
         l.sendParticles(ParticleTypes.COMPOSTER, at.x, at.y, at.z, 6, 0.20, 0.20, 0.20, 0.035);
@@ -237,18 +244,21 @@ public final class ReactionParticles {
     public static void spawnCatalyze(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.CATALYZE, at, 0);
         ring(l, at, dust(ElementType.QUICKEN, 1.0f), 22, 0.55, 0.03);
         burst(l, at, ParticleTypes.COMPOSTER, 14, 0.3, 0.05);
     }
     public static void spawnAggravate(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.AGGRAVATE, at, 0);
         burst(l, at, ParticleTypes.ELECTRIC_SPARK, 26, 0.4, 0.16);
         burst(l, at, dust(ElementType.QUICKEN, 1.05f), 16, 0.3, 0.07);
     }
     public static void spawnSpread(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.SPREAD, at, 0);
         ring(l, at, dust(ElementType.DENDRO, 1.15f), 24, 0.65, 0.04);
         burst(l, at, ParticleTypes.SPORE_BLOSSOM_AIR, 18, 0.4, 0.06);
     }
@@ -256,6 +266,7 @@ public final class ReactionParticles {
     public static void spawnBurning(LivingEntity e) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.BURNING, at, 0);
         burst(l, at, ParticleTypes.SMALL_FLAME, 16, 0.3, 0.05);
         burst(l, at, ParticleTypes.SMOKE, 10, 0.25, 0.03);
     }
@@ -263,6 +274,7 @@ public final class ReactionParticles {
     public static void spawnShieldHit(LivingEntity e, ElementType element) {
         ServerLevel l = level(e); if (l == null) return;
         Vec3 at = center(e);
+        ReactionVFX.flash(l, Kind.SHIELD_HIT, at, colorOf(element == null ? ElementType.GEO : element));
         ring(l, at, dust(element == null ? ElementType.GEO : element, 1.0f), 18, 0.8, 0.03);
         burst(l, at, ParticleTypes.CRIT, 6, 0.25, 0.04);
     }

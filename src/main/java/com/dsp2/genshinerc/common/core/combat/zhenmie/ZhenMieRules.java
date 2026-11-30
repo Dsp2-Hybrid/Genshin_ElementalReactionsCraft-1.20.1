@@ -20,9 +20,9 @@ public final class ZhenMieRules {
     public static final float SUPPRESSION_MAX = 1.85f;
     public static final float SUPPRESSION_UP_DIVISOR = 35.0f;
     public static final float SUPPRESSION_DOWN_DIVISOR = 30.0f;
-    public static final int MIN_PARALYSIS_TICKS = 64;
-    public static final int MAX_PARALYSIS_TICKS = 156;
-    public static final int MAX_HIT_STAGGER_TICKS = 32;
+    public static final int MIN_PARALYSIS_TICKS = 56;
+    public static final int MAX_PARALYSIS_TICKS = 160;
+    public static final int MAX_HIT_STAGGER_TICKS = 44;
     public static final int PARALYSIS_RECOVERY_TICKS = 20;
     public static final int HIT_STAGGER_RECOVERY_TICKS = 10;
 
@@ -93,33 +93,33 @@ public final class ZhenMieRules {
                                      double levelPressure, double force, double resistance, float exposure,
                                      ZhenMieAttackAPI.Profile profile) {
         double severity = 1.0 - Mth.clamp(meetingPoint, 0f, 1f);
-        double base = result.stunSeconds() * 20.0 + 10.0 * severity;
-        if (exposure >= 0f) base += 8.0 - 25.0 * (1.0 - Mth.clamp(exposure, 0f, 1f));
-
+        double base = exposure >= 0f
+                ? 63.0 + 9.0 * Mth.clamp(exposure, 0f, 1f) + 3.0 * severity
+                : result.stunSeconds() * 20.0 + 9.0 * severity;
         double raw = base * profile.paralysisMultiplier()
                 + 20.0 * profile.extraParalysisSeconds()
-                + 10.0 * (profile.severity() - 1.0)
-                + 13.0 * Mth.clamp(levelPressure, -1.0, 1.0)
-                + 24.0 * Mth.clamp(force, 0.0, 1.0)
-                + 14.0 * Mth.clamp(overflow, 0f, 1f)
-                - 24.0 * Mth.clamp(resistance, 0.0, 1.0)
-                - 6.0 * Mth.clamp(recentClashes, 0, 4);
-        return limitedDuration(raw, MIN_PARALYSIS_TICKS, 76, MAX_PARALYSIS_TICKS);
+                + 9.0 * (profile.severity() - 1.0)
+                + 16.0 * Mth.clamp(levelPressure, -1.0, 1.0)
+                + (exposure >= 0f ? 14.0 : 23.0) * Mth.clamp(force, 0.0, 1.0)
+                + 13.0 * Mth.clamp(overflow, 0f, 1f)
+                - 30.0 * Mth.clamp(resistance, 0.0, 1.0)
+                - 7.0 * Mth.clamp(recentClashes, 0, 4);
+        return limitedDuration(raw, MIN_PARALYSIS_TICKS, 78, MAX_PARALYSIS_TICKS);
     }
 
     public static int hitStaggerTicks(ZhenMieAttackAPI.Profile profile, double levelPressure,
                                       double force, double resistance, float damageRatio) {
         int base = switch (profile.intensity()) {
             case SILENT -> 5;
-            case LIGHT -> 7;
-            case HEAVY -> 10;
-            case ASSAULT -> 13;
-            case FINISHER -> 16;
+            case LIGHT -> 8;
+            case HEAVY -> 12;
+            case ASSAULT -> 16;
+            case FINISHER -> 21;
         };
         double raw = (base + 4.0 * (profile.severity() - 1.0)) * profile.staggerMultiplier()
-                + profile.extraStaggerSeconds() * 20.0 + 7.0 * force
-                + 3.0 * levelPressure + 5.0 * Mth.clamp(damageRatio, 0f, 1f) - 7.0 * resistance;
-        return limitedDuration(raw, 3, 8, MAX_HIT_STAGGER_TICKS);
+                + profile.extraStaggerSeconds() * 20.0 + 8.0 * force
+                + 4.0 * levelPressure + 5.0 * Mth.clamp(damageRatio, 0f, 1f) - 9.0 * resistance;
+        return limitedDuration(raw, 3, 13, MAX_HIT_STAGGER_TICKS);
     }
 
     private static int limitedDuration(double raw, int minimum, int knee, int maximum) {

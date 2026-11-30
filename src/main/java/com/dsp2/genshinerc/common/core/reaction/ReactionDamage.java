@@ -211,6 +211,11 @@ public final class ReactionDamage {
         float lostHp = Math.max(0f, hp - target.getHealth());
         float lostAbsorb = Math.max(0f, absorb - target.getAbsorptionAmount());
         if (accepted || lostHp > 0f || lostAbsorb > 0f) rememberAttacker(target, attacker);
+        if (reaction == Reaction.ELECTRO_CHARGED && (accepted || lostHp > 0f || lostAbsorb > 0f)) {
+            ReactionSoundEvents.playElectroCharged(target);
+            ReactionVFX.flash(level, com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind.ELECTRO_PULSE,
+                    target.getBoundingBox().getCenter(), 0);
+        }
         if (lostHp < 0.001f && lostAbsorb < 0.001f) return;
         DamageServerEventHandler.discount(target, lostHp, lostAbsorb);
         if (ServerConfig.ENABLED.get()) {

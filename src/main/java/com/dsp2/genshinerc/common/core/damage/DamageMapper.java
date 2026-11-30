@@ -8,6 +8,8 @@ public final class DamageMapper {
     private DamageMapper() {}
 
     public static DamageKind classify(DamageSource source) {
+        DamageKind converted = com.dsp2.genshinerc.common.core.combat.epicfight.EfElementalHit.convertedKind(source);
+        if (converted != null) return converted;
         for (DamageKind k : DamageKind.values()) {
             if (source.is(k.typeKey())) return k;
         }

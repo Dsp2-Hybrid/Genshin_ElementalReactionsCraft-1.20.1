@@ -35,6 +35,7 @@ public final class ElementalSettlement {
         LivingEntity victim = event.getEntity();
         if (victim.level().isClientSide()) return;
         DamageSource source = event.getSource();
+        if (!ReactionDamage.isDealing()) EfElementalHit.prepare(source);
         boolean explosion = source.is(DamageTypeTags.IS_EXPLOSION);
         DamageKind kind = DamageMapper.classify(source);
 

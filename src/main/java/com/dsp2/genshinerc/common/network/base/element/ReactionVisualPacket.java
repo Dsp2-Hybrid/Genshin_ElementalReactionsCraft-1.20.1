@@ -17,7 +17,8 @@ public record ReactionVisualPacket(ResourceLocation dimension, Kind kind, Vec3 p
                                    int entityId, long key, long expires, int duration, float radius) {
     public enum Kind {
         OVERLOAD, SUPERCONDUCT, CRYSTALLIZE, BLOOM, BURGEON, HYPERBLOOM, BLOCK, PARRY,
-        ELECTRO_WATER, ELECTRO_ENTITY
+        ELECTRO_WATER, ELECTRO_ENTITY, SWIRL, MELT, VAPORIZE, FREEZE, SHATTER, ELECTRO_PULSE,
+        BURNING, CATALYZE, AGGRAVATE, SPREAD, BLOOM_START, SHIELD_HIT
     }
 
     public static void flash(ServerLevel level, Kind kind, Vec3 at, int color) {
