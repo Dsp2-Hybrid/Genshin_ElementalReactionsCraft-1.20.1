@@ -240,7 +240,6 @@ public final class ReactionClientVisuals {
             } else if (entity instanceof LivingEntity living && living.isAlive() && !living.isInvisible()) {
                 var shield = ClientCombatBars.shield(entity.getId());
                 if (shield == null) continue;
-                var layer = shield.entries().stream().filter(entry -> entry.amount() > 0f)
                 var layer = shield.entries().stream()
                         .filter(entry -> entry.amount() > 0f && (entry.ticksLeft() < 0
                                 || entry.ticksLeft() > shield.visualElapsed(now)))

@@ -65,6 +65,8 @@ public final class AaapEmitterLights {
     }
 
     public static void advance(ParticleEmitter emitter, float frames) {
+    }
+
     public static void stop(ParticleEmitter emitter) {
         State state = ACTIVE.remove(emitter);
         var level = Minecraft.getInstance().level;
@@ -76,11 +78,6 @@ public final class AaapEmitterLights {
 
     private static double clock(ClientLevel level, float partial) {
         return level.getGameTime() + Mth.clamp(partial, 0f, 1f);
-    }
-
-    public static void stop(ParticleEmitter emitter) {
-        ACTIVE.remove(emitter);
-        AaapLightRegistry.remove(emitter);
     }
 
     public static void bindHit(ParticleEmitter emitter, EffectDefinition definition, ResourceLocation id,

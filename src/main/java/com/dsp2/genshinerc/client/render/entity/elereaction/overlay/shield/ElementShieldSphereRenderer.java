@@ -53,18 +53,21 @@ public final class ElementShieldSphereRenderer {
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof LivingEntity living) || living.isInvisible()
                     || (living == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson())) continue;
+
+            var shield = ClientCombatBars.shield(entity.getId());
+            if (shield == null || (!living.isAlive() && shield.amount() > 0f)) continue;
+
             float fade = shield.shellFade(now);
             float hit = shield.hitFlash(now);
             if (shield.amount() > 0f) fade = Math.max(fade, hit * 0.85f);
-            if (shield == null || (!living.isAlive() && shield.amount() > 0f)) continue;
-            float fade = shield.shellFade(now);
+
             float radius = EleShieldSurface.shellRadius(living);
             if (fade <= 0.008f || !(radius > 0f)) continue;
 
             Vec3 offset = new Vec3(
                     Mth.lerp(partial, living.xo, living.getX()) - camera.x,
                     Mth.lerp(partial, living.yo, living.getY()) - camera.y + living.getBbHeight() * 0.52,
-                    fade, shield.shellStrength(), hit));
+                    Mth.lerp(partial, living.zo, living.getZ()) - camera.z);
             if (offset.lengthSqr() > (72.0 + radius) * (72.0 + radius)) continue;
             shells.add(new Shell(offset, radius, shield.color(cfg, living.getMaxHealth(), 0),
                     fade, shield.shellStrength(), shield.hitFlash(now)));
