@@ -52,18 +52,21 @@ public final class ZhenMieClip {
             }
 
             float down = length * 0.495f;
-            float recoveryLength = Math.min(length - down, 0.45f);
-            float timeLeft = ticks * 0.05f;
             float from = Math.max(0f, natural.getFirst());
-            float to;
-            if (timeLeft > recoveryLength) {
-                to = from < down ? Math.min(down, natural.getSecond()) : Math.max(down, from);
-            } else {
-                float recovery = 1f - timeLeft / recoveryLength;
-                to = Math.max(down, down + (length - down) * recovery);
-            }
             float last = length - 0.0005f;
-            return Pair.of(Math.min(from, last), Math.min(last, Math.max(from, to)));
+            float to;
+
+            if (from < down) {
+                int entryTicks = Math.max(1, Math.min(6, ticks / 4));
+                float minimumStep = down / entryTicks;
+                to = Math.min(down, Math.max(natural.getSecond(), from + minimumStep));
+            } else if (ticks > 6) {
+                to = Math.max(down, from);
+            } else {
+                float rising = 1f - ticks / 6f;
+                to = Math.max(from, down + (last - down) * rising);
+            }
+            return Pair.of(Math.min(from, last), Math.min(last, to));
         });
     }
 }

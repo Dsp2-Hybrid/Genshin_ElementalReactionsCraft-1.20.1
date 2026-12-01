@@ -7,6 +7,7 @@
     "mixins": [
         "core.reaction.MixinLivingActionLock",
         "core.reaction.MixinFrozenControlImpulse",
+        "core.reaction.MixinOverloadControlMotion",
         "core.reaction.MixinMobActionLock",
         "core.reaction.MixinWitchFrozenLock",
         "core.reaction.CreeperPoweredAccessor",
@@ -22,6 +23,7 @@
         "mods.core.combat.epicfight.MixinBattleModeGui",
         "mods.core.combat.epicfight.MixinEfKnockdownDamage",
         "mods.core.combat.epicfight.MixinEfDownedImpulse",
+        "mods.core.combat.epicfight.MixinEfControlledAnimationMotion",
         "mods.core.combat.epicfight.MixinEfShieldStun",
         "mods.core.combat.epicfight.MixinServerAnimatorControl"
     ],

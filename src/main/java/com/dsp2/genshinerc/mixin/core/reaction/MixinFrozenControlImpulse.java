@@ -13,10 +13,10 @@ public abstract class MixinFrozenControlImpulse {
     @Redirect(method = "*", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/world/entity/LivingEntity;setDeltaMovement(DDD)V", remap = true),
             require = 0)
-    private static void genshinerc$preserveParalysisAscent(LivingEntity entity, double x, double y, double z) {
+    private static void genshinerc$preserveExternalAscent(LivingEntity entity, double x, double y, double z) {
         Vec3 old = entity.getDeltaMovement();
         if (old.y > 0.0 && y == 0.0 && x == old.x && z == old.z && !entity.isNoGravity()
-                && ZhenMieManager.paralyzed(entity)) return;
+                && ZhenMieManager.staggered(entity)) return;
         entity.setDeltaMovement(x, y, z);
     }
 }

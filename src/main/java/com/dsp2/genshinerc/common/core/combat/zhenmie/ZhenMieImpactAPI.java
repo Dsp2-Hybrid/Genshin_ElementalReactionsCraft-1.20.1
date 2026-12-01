@@ -17,6 +17,11 @@ import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 public final class ZhenMieImpactAPI {
     public static final TagKey<EntityType<?>> NO_IMPACT =
             TagKey.create(Registries.ENTITY_TYPE, new ResourceLocation("genshinerc", "no_impact"));
+    private static final ThreadLocal<LivingEntity> LAUNCH_TARGET = new ThreadLocal<>();
+
+    public static boolean dispatchingLaunch(LivingEntity entity) {
+        return entity != null && LAUNCH_TARGET.get() == entity;
+    }
 
     private ZhenMieImpactAPI() {}
 
@@ -38,30 +43,41 @@ public final class ZhenMieImpactAPI {
     }
 
     public static boolean applyKnockup(LivingEntity entity, float height, float horizontal, Vec3 direction) {
+        return applyExternalLaunch(entity, height, horizontal * 0.25f, direction);
+    }
+
+    public static boolean applyExternalLaunch(LivingEntity entity, float height, float horizontal, Vec3 direction) {
         if (!canLaunch(entity)) return false;
-        float strength = (float) Math.min(4.0, ZhenMieRules.positive(height));
-        if (strength <= 0f) return false;
-        double dx = direction == null ? 0.0 : direction.x;
-        double dz = direction == null ? 0.0 : direction.z;
-        if (!Double.isFinite(dx) || !Double.isFinite(dz)) return false;
-        var event = new LivingKnockBackEvent(entity, strength, -dx, -dz);
-        if (MinecraftForge.EVENT_BUS.post(event) || !canLaunch(entity)) return false;
-        float accepted = event.getStrength();
-        if (!Float.isFinite(accepted) || accepted <= 0f
+        float requested = (float) Math.min(4.0, ZhenMieRules.positive(height));
+        if (requested <= 0f) return false;
+
+        Vec3 away = direction == null ? Vec3.ZERO : new Vec3(direction.x, 0.0, direction.z);
+        if (!Double.isFinite(away.x) || !Double.isFinite(away.z)) return false;
+        away = away.normalize();
+        LivingKnockBackEvent event = new LivingKnockBackEvent(entity, requested, -away.x, -away.z);
+        LivingEntity previous = LAUNCH_TARGET.get();
+        LAUNCH_TARGET.set(entity);
+        try {
+            if (MinecraftForge.EVENT_BUS.post(event)) return false;
+        } finally {
+            if (previous == null) LAUNCH_TARGET.remove();
+            else LAUNCH_TARGET.set(previous);
+        }
+        if (!canLaunch(entity) || !Float.isFinite(event.getStrength()) || event.getStrength() <= 0f
                 || !Double.isFinite(event.getRatioX()) || !Double.isFinite(event.getRatioZ())) return false;
 
-        double movement = (1.0 - knockbackResistance(entity))
+        double resistance = (1.0 - knockbackResistance(entity))
                 * ZhenMieAttributeAPI.impactResistanceMultiplier(entity);
-        double up = Mth.clamp(accepted * movement, 0.0, 0.88);
-        double side = Mth.clamp(ZhenMieRules.positive(horizontal) * (accepted / strength) * movement * 0.25,
-                0.0, 0.55);
-        if (up <= 0.04) return false;
+        double vertical = Mth.clamp(event.getStrength() * resistance, 0.0, 0.88);
+        double sideways = Mth.clamp(ZhenMieRules.positive(horizontal) * resistance
+                * (event.getStrength() / requested), 0.0, 0.78);
+        if (vertical < 0.04 && sideways < 0.04) return false;
 
-        Vec3 away = new Vec3(-event.getRatioX(), 0.0, -event.getRatioZ()).normalize();
-        Vec3 velocity = entity.getDeltaMovement();
-        entity.setDeltaMovement(velocity.x + away.x * side, Math.max(0.0, velocity.y) + up,
-                velocity.z + away.z * side);
-        entity.setOnGround(false);
+        Vec3 accepted = new Vec3(-event.getRatioX(), 0.0, -event.getRatioZ()).normalize();
+        Vec3 old = entity.getDeltaMovement();
+        double y = vertical >= 0.04 ? Math.max(old.y, vertical) : old.y;
+        entity.setDeltaMovement(old.x * 0.30 + accepted.x * sideways, y, old.z * 0.30 + accepted.z * sideways);
+        if (y > 0.0) entity.setOnGround(false);
         entity.hasImpulse = true;
         entity.hurtMarked = true;
         return true;

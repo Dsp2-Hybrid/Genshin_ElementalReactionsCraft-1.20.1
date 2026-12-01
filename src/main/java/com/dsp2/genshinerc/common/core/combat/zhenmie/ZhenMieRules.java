@@ -3,9 +3,15 @@ package com.dsp2.genshinerc.common.core.combat.zhenmie;
 import net.minecraft.util.Mth;
 
 public final class ZhenMieRules {
-    public static final float LONG_STAGGER_MIN_POINT = 0.90f;
-    public static final float KNOCKDOWN_MIN_POINT = 0.50f;
-    public static final float KNOCKUP_MIN_POINT = 0.75f;
+    public static final float PARALYSIS_MAX_POINT = 0.40f;
+    public static final float LONG_STAGGER_MIN_POINT = PARALYSIS_MAX_POINT;
+    public static final float KNOCKDOWN_MIN_POINT = 0.20f;
+    public static final float KNOCKUP_MIN_POINT = 0f;
+    public static final int MIN_CLASH_STAGGER_TICKS = 4;
+    public static final double MIN_CLASH_LAUNCH_VELOCITY = 0.20;
+    public static final double MIN_CLASH_FLIGHT_RISE = 0.20;
+    public static final int MAX_PARALYSIS_FLIGHT_TICKS = 80;
+    private static final float MIN_COLLISION_FACTOR = 0.30f;
     public static final float MIE_KEPT_AFTER_CLASH = 0.50f;
     public static final int ZHEN_DECAY_DELAY_TICKS = 60;
     public static final float ZHEN_DECAY_PER_TICK = 1.0f;
@@ -25,7 +31,6 @@ public final class ZhenMieRules {
     public static final int MAX_HIT_STAGGER_TICKS = 44;
     public static final int PARALYSIS_RECOVERY_TICKS = 20;
     public static final int HIT_STAGGER_RECOVERY_TICKS = 10;
-    private static final float MIN_COLLISION_DURATION_FACTOR = 0.30f;
 
     private ZhenMieRules() {}
 
@@ -100,13 +105,14 @@ public final class ZhenMieRules {
     public static int paralysisTicks(ClashResult result, int recentClashes, float meetingPoint, float overflow,
                                      double levelPressure, double force, double resistance, float exposure,
                                      ZhenMieAttackAPI.Profile profile, float damageRatio) {
-        if (result == ClashResult.LONG_STAGGER) {
+        if (result == ClashResult.LONG_STAGGER && exposure < 0f) {
             return clashStaggerTicks(profile, recentClashes, meetingPoint, overflow, levelPressure,
                     force, resistance, damageRatio);
         }
-        boolean reaction = exposure >= 0f;
-        double base = reaction
-                ? 103.0 + 17.0 * Mth.clamp(exposure, 0f, 1f) + 8.0 * (1.0 - point(meetingPoint))
+        boolean overload = exposure >= 0f;
+        float point = safePoint(meetingPoint);
+        double base = overload
+                ? 103.0 + 17.0 * Mth.clamp(exposure, 0f, 1f) + 8.0 * (1.0 - point)
                 : 152.0;
         double multiplier = profile.paralysisMultiplier();
         double scaled = multiplier <= 1.0 ? base * multiplier
@@ -120,9 +126,7 @@ public final class ZhenMieRules {
                 - 25.0 * Mth.clamp(resistance, 0.0, 1.0)
                 - 7.0 * Mth.clamp(recentClashes, 0, 4);
         int baseline = limitedDuration(raw, MIN_PARALYSIS_TICKS, 135, MAX_PARALYSIS_TICKS);
-        if (reaction) return baseline;
-        float progress = (LONG_STAGGER_MIN_POINT - point(meetingPoint)) / LONG_STAGGER_MIN_POINT;
-        return scaleCollisionDuration(baseline, progress);
+        return overload ? baseline : Math.round(baseline * clashLaunchFactor(point));
     }
 
     public static int clashStaggerTicks(ZhenMieAttackAPI.Profile profile, int recentClashes, float meetingPoint,
@@ -133,17 +137,20 @@ public final class ZhenMieRules {
                 + 5.0 * Mth.clamp(overflow, 0f, 1f) + 7.0 * Mth.clamp(damageRatio, 0f, 1f)
                 - 10.0 * resistance - 2.0 * Mth.clamp(recentClashes, 0, 4);
         int baseline = limitedDuration(raw, 10, 30, MAX_HIT_STAGGER_TICKS);
-        float progress = (1f - point(meetingPoint)) / (1f - LONG_STAGGER_MIN_POINT);
-        return scaleCollisionDuration(baseline, progress);
+        float progress = (1f - safePoint(meetingPoint)) / (1f - PARALYSIS_MAX_POINT);
+        return Math.max(MIN_CLASH_STAGGER_TICKS, Math.round(baseline * collisionFactor(progress)));
     }
 
-    private static int scaleCollisionDuration(int baseline, float progress) {
-        return Math.max(3, Math.round(baseline * Mth.lerp(Mth.clamp(progress, 0f, 1f),
-                MIN_COLLISION_DURATION_FACTOR, 1f)));
+    public static float clashLaunchFactor(float meetingPoint) {
+        return collisionFactor((PARALYSIS_MAX_POINT - safePoint(meetingPoint)) / PARALYSIS_MAX_POINT);
     }
 
-    private static float point(float meetingPoint) {
-        return Float.isFinite(meetingPoint) ? Mth.clamp(meetingPoint, 0f, 1f) : 0f;
+    private static float collisionFactor(float progress) {
+        return Mth.lerp(Mth.clamp(progress, 0f, 1f), MIN_COLLISION_FACTOR, 1f);
+    }
+
+    private static float safePoint(float point) {
+        return Float.isFinite(point) ? Mth.clamp(point, 0f, 1f) : 0f;
     }
 
     public static int hitStaggerTicks(ZhenMieAttackAPI.Profile profile, double levelPressure,
@@ -168,17 +175,19 @@ public final class ZhenMieRules {
     }
 
     public static ClashResult classify(float meetingPoint) {
-        float value = point(meetingPoint);
-        if (value >= LONG_STAGGER_MIN_POINT) return ClashResult.LONG_STAGGER;
-        if (value >= KNOCKDOWN_MIN_POINT) return ClashResult.KNOCKDOWN;
-        return ClashResult.CRUSH;
+        float point = safePoint(meetingPoint);
+        return point > PARALYSIS_MAX_POINT ? ClashResult.LONG_STAGGER : paralysisResult(point);
+    }
+
+    public static ClashResult paralysisResult(float meetingPoint) {
+        return safePoint(meetingPoint) < KNOCKDOWN_MIN_POINT ? ClashResult.CRUSH : ClashResult.KNOCKDOWN;
     }
 
     private static float representativePoint(ClashResult result) {
         return switch (result) {
-            case LONG_STAGGER -> 0.95f;
-            case KNOCKDOWN -> 0.70f;
-            case CRUSH -> 0.25f;
+            case LONG_STAGGER -> 0.70f;
+            case KNOCKDOWN -> 0.30f;
+            case CRUSH -> 0.10f;
         };
     }
 
@@ -256,11 +265,11 @@ public final class ZhenMieRules {
     public static float meetingPoint(float oldZhen, float oldMie, float deltaZhen, float deltaMie, float capacity) {
         if (!Float.isFinite(capacity) || capacity <= 0f) return 0f;
         double start = (double) oldZhen + oldMie;
-        if (start >= capacity) return point(oldZhen / capacity);
+        if (start >= capacity) return safePoint(oldZhen / capacity);
         double speed = (double) deltaZhen + deltaMie;
         if (deltaZhen >= 0f && deltaMie >= 0f && speed > 0.0) {
             double time = Mth.clamp((capacity - start) / speed, 0.0, 1.0);
-            return point((float) ((oldZhen + deltaZhen * time) / capacity));
+            return safePoint((float) ((oldZhen + deltaZhen * time) / capacity));
         }
         double low = 0.0;
         double high = 1.0;
@@ -271,15 +280,16 @@ public final class ZhenMieRules {
             if (zhen + mie >= capacity) high = time;
             else low = time;
         }
-        return point((float) (Mth.clamp(oldZhen + deltaZhen * high, 0.0, capacity) / capacity));
+        return safePoint((float) ((oldZhen + deltaZhen * high) / capacity));
     }
 
     public static float knockupHeight(float meetingPoint, double force) {
-        float proximity = Mth.clamp((meetingPoint - KNOCKUP_MIN_POINT) / 0.25f, 0f, 1f);
-        return (0.26f + proximity * 0.16f) * critForceMultiplier(force);
+        float peak = (float) (0.69 + 0.15 * soft(force, 24.0));
+        return peak * clashLaunchFactor(meetingPoint);
     }
 
     public static float knockupHorizontal(float meetingPoint, double force) {
-        return (float) (0.22 + 0.46 * Mth.clamp(meetingPoint, 0f, 1f) + 0.65 * soft(force, 24.0));
+        float peak = (float) (0.58 + 0.20 * soft(force, 24.0));
+        return peak * clashLaunchFactor(meetingPoint);
     }
 }
