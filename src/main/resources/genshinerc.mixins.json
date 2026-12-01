@@ -50,7 +50,9 @@
                    "client.render.MixinFrozenWorldPass",
                    "client.render.MixinFrozenLevelEntities",
                    "client.render.MixinFrozenClassicModel",
-                   "client.render.MixinFrozenModelPart"
+                   "client.render.MixinFrozenModelPart",
+                   "client.render.MixinFrozenYsmCamera",
+                   "client.render.MixinFrozenYsmEpicCamera"
                ],
     "injectors":  {
                       "defaultRequire":  1

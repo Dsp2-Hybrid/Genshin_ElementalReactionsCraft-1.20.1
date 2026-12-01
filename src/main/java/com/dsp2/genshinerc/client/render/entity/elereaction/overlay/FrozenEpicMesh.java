@@ -35,15 +35,20 @@ public final class FrozenEpicMesh {
             }
         }
 
-        mesh.draw(pose, buffers, type, light, red, green, blue, alpha, overlay, armature, matrices);
-        if (alpha <= 0f || !FrozenMeshCapture.hasCoating(entity) || type.isOutline()) return;
+        boolean pushed = FrozenLocalYsmFacing.pushFrozenRoot(entity, mesh, pose);
+        try {
+            mesh.draw(pose, buffers, type, light, red, green, blue, alpha, overlay, armature, matrices);
+            if (alpha <= 0f || !FrozenMeshCapture.hasCoating(entity) || type.isOutline()) return;
 
-        OpenMatrix4f[] bound = bind(mesh, armature, matrices);
-        if (bound == null) return;
-        VertexConsumer coating = FrozenMeshCapture.epic(entity, type);
-        if (coating != null) {
-            mesh.drawPosed(pose, coating, DrawingFunction.NEW_ENTITY, light, 1f, 1f, 1f, alpha,
-                    OverlayTexture.NO_OVERLAY, null, bound);
+            OpenMatrix4f[] bound = bind(mesh, armature, matrices);
+            if (bound == null) return;
+            VertexConsumer coating = FrozenMeshCapture.epic(entity, type);
+            if (coating != null) {
+                mesh.drawPosed(pose, coating, DrawingFunction.NEW_ENTITY, light, 1f, 1f, 1f, alpha,
+                        OverlayTexture.NO_OVERLAY, null, bound);
+            }
+        } finally {
+            if (pushed) pose.popPose();
         }
     }
 

@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.gui.epicfight;
 
-import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenMeshCapture;
+import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenLocalYsmFacing;
 import com.dsp2.genshinerc.patch.core.gui.render.GuiRenderHelper;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -31,12 +31,12 @@ public class EntityRenderDispatcherMixin {
             target = "Lnet/minecraft/client/renderer/entity/EntityRenderer;render(Lnet/minecraft/world/entity/Entity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"))
     private void genshinerc$captureModel(EntityRenderer<Entity> renderer, Entity entity, float yaw, float partial,
                                          PoseStack pose, MultiBufferSource buffer, int light) {
-        FrozenMeshCapture.render(renderer, entity, yaw, partial, pose, buffer, light);
+        FrozenLocalYsmFacing.render(renderer, entity, yaw, partial, pose, buffer, light);
     }
 
     private static boolean isGuiRender() {
-        for (StackTraceElement e : Thread.currentThread().getStackTrace()) {
-            if (e.getClassName().startsWith("net.minecraft.client.gui")) {
+        for (StackTraceElement frame : Thread.currentThread().getStackTrace()) {
+            if (frame.getClassName().startsWith("net.minecraft.client.gui")) {
                 return true;
             }
         }
