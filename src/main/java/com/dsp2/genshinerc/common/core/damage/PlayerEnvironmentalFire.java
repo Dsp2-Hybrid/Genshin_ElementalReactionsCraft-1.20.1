@@ -33,13 +33,11 @@ public final class PlayerEnvironmentalFire {
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void onPlayerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || !(event.player instanceof ServerPlayer player)) return;
-
         if (!player.isAlive() || player.isSpectator() || player.fireImmune()
                 || player.getAbilities().invulnerable) {
             clearOwnedFire(player);
             return;
         }
-
         int contact = contacts(player);
         if (player.isInWaterRainOrBubble() || (contact & SNOW_CONTACT) != 0) {
             clearOwnedFire(player);
@@ -47,31 +45,26 @@ public final class PlayerEnvironmentalFire {
             fireFlag(player, false);
             return;
         }
-
         long now = player.level().getGameTime();
         boolean lava = (contact & LAVA_CONTACT) != 0 || player.isInLava();
         boolean fire = (contact & FIRE_CONTACT) != 0;
         if (lava) ignite(player, LAVA_SECONDS, now);
         else if (fire) ignite(player, FIRE_SECONDS, now);
-
         var data = player.getPersistentData();
         long remaining = data.getLong(BURN_UNTIL) - now;
         if (remaining <= 0L) {
             clearOwnedFire(player);
             return;
         }
-
         if (player.getRemainingFireTicks() < remaining) player.setRemainingFireTicks((int) Math.min(300L, remaining));
         fireFlag(player, true);
         if (lava || fire) {
             data.putLong(NEXT_BURN, now + 20L);
             return;
         }
-
         if (!data.contains(NEXT_BURN)) data.putLong(NEXT_BURN, now + 1L);
         if (now < data.getLong(NEXT_BURN)) return;
         data.putLong(NEXT_BURN, now + 20L);
-
         if (player.hasEffect(net.minecraft.world.effect.MobEffects.FIRE_RESISTANCE)) return;
         var source = player.damageSources().onFire();
         int invulnerability = player.invulnerableTime;
@@ -104,11 +97,35 @@ public final class PlayerEnvironmentalFire {
             }
             return;
         }
-
         if (event.getSource().is(DamageTypes.LAVA)) ignite(player, LAVA_SECONDS, now);
         else if (event.getSource().is(DamageTypes.IN_FIRE)) ignite(player, FIRE_SECONDS, now);
     }
-    public static void spendReactionFire(net.minecraft.world.entity.LivingEntity entity,int reactions) { if (entity.level().isClientSide() || reactions<=0) return; long now=entity.level().getGameTime(); var n=entity.getPersistentData(); long owned=Math.max(0L,Math.min(300L,n.getLong(BURN_UNTIL)-now)); int before=Math.max(entity.getRemainingFireTicks(),(int)owned); if(before<=0)return; int left=(int)Math.max(0L,before-60L*reactions); if(left==0)entity.clearFire();else entity.setRemainingFireTicks(left); if(entity instanceof ServerPlayer player){if(owned>0){if(left>0)n.putLong(BURN_UNTIL,now+left);else clearOwnedFire(player);}fireFlag(player,left>0);} }
+
+    public static void spendReactionFire(net.minecraft.world.entity.LivingEntity entity, int reactions) {
+        if (entity.level().isClientSide() || reactions <= 0) return;
+        long now = entity.level().getGameTime();
+        var n = entity.getPersistentData();
+        long owned = Math.max(0L, Math.min(300L, n.getLong(BURN_UNTIL) - now));
+        int before = Math.max(entity.getRemainingFireTicks(), (int) owned);
+        if (before <= 0) return;
+        int left = (int) Math.max(0L, before - 60L * reactions);
+        if (left == 0) {
+            entity.clearFire();
+        } else {
+            entity.setRemainingFireTicks(left);
+        }
+        if (entity instanceof ServerPlayer player) {
+            if (owned > 0) {
+                if (left > 0) {
+                    n.putLong(BURN_UNTIL, now + left);
+                } else {
+                    clearOwnedFire(player);
+                }
+            }
+            fireFlag(player, left > 0);
+        }
+    }
+
     private static void ignite(ServerPlayer player, int seconds, long now) {
         var data = player.getPersistentData();
         long old = data.getLong(BURN_UNTIL);
@@ -126,6 +143,7 @@ public final class PlayerEnvironmentalFire {
         data.remove(NEXT_BURN);
         fireFlag(player, player.getRemainingFireTicks() > 0 && !player.isSpectator() && !player.fireImmune());
     }
+
     private static void fireFlag(ServerPlayer player, boolean enabled) {
         ((EntityFireFlagAccessor) (Object) player).genshinerc$setFireFlag(ON_FIRE, enabled);
     }
