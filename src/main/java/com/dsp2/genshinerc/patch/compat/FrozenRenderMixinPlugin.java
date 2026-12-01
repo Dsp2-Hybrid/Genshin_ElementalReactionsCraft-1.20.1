@@ -1,5 +1,7 @@
 package com.dsp2.genshinerc.patch.compat;
 
+import net.minecraftforge.fml.loading.FMLLoader;
+import net.minecraftforge.fml.loading.LoadingModList;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -19,6 +21,7 @@ public final class FrozenRenderMixinPlugin implements IMixinConfigPlugin {
             if (stream == null) return;
             String name = new String(stream.readAllBytes(), StandardCharsets.UTF_8).trim();
             if (name.isEmpty()) return;
+
             Class<?> type = MixinService.getService().getClassProvider().findClass(name, true);
             delegate = type.asSubclass(IMixinConfigPlugin.class).getDeclaredConstructor().newInstance();
             delegate.onLoad(mixinPackage);
@@ -29,22 +32,35 @@ public final class FrozenRenderMixinPlugin implements IMixinConfigPlugin {
 
     @Override
     public boolean shouldApplyMixin(String target, String mixin) {
-        if (target.startsWith("com.argorice.epicysm.") || target.startsWith("com.elfmcys.")
+        if (target.startsWith("com.argorice.epicysm.")
+                || target.startsWith("com.elfmcys.")
                 || target.startsWith("software.bernie.geckolib.")) {
-            if (!hasClass(target)) return false;
-            if (mixin.endsWith(".MixinEpicYsmFrozenSurface") && !hasClass("com.elfmcys.yesstevemodel.YesSteveModel")) {
-                return false;
-            }
+            if (!hasClassResource(target)) return false;
+            if (mixin.endsWith(".MixinEpicYsmFrozenSurface") && !hasYsm()) return false;
         }
         return delegate == null || delegate.shouldApplyMixin(target, mixin);
     }
 
-    private static boolean hasClass(String name) {
-        try {
-            return MixinService.getService().getBytecodeProvider().getClassNode(name, false) != null;
-        } catch (ClassNotFoundException | IOException | LinkageError ignored) {
-            return false;
+    private static boolean hasYsm() {
+        LoadingModList mods = FMLLoader.getLoadingModList();
+        if (mods != null && (mods.getModFileById("yes_steve_model") != null
+                || mods.getModFileById("yesstevemodel") != null)) {
+            return true;
         }
+        return hasClassResource("com.elfmcys.yesstevemodel.YesSteveModel");
+    }
+
+    private static boolean hasClassResource(String binaryName) {
+        String path = binaryName.replace('.', '/') + ".class";
+
+        LoadingModList mods = FMLLoader.getLoadingModList();
+        if (mods != null && mods.findResource(path) != null) return true;
+
+        ClassLoader contextLoader = Thread.currentThread().getContextClassLoader();
+        if (contextLoader != null && contextLoader.getResource(path) != null) return true;
+
+        ClassLoader ownLoader = FrozenRenderMixinPlugin.class.getClassLoader();
+        return ownLoader != null && ownLoader != contextLoader && ownLoader.getResource(path) != null;
     }
 
     @Override

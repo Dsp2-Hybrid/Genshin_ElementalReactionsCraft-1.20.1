@@ -25,7 +25,8 @@
                    "mods.core.combat.epicfight.MixinEfDownedImpulse",
                    "mods.core.combat.epicfight.MixinEfControlledAnimationMotion",
                    "mods.core.combat.epicfight.MixinEfShieldStun",
-                   "mods.core.combat.epicfight.MixinServerAnimatorControl"
+                   "mods.core.combat.epicfight.MixinServerAnimatorControl",
+                   "core.network.MixinReactionSoundChannel"
                ],
     "client":  [
                    "client.render.MixinZhenMieCameraZoom",

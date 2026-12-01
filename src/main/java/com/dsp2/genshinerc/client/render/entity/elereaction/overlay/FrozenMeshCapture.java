@@ -48,6 +48,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
+@SuppressWarnings({"deprecation", "removal"})
 public final class FrozenMeshCapture {
     private static final int STRIDE = 10;
     private static final int MAX_VERTICES = 360_000;
