@@ -445,7 +445,6 @@ public final class ZhenMieManager {
         if (state.flightParalysisTicks > 0) {
             state.flightRise = Math.max(state.flightRise, entity.getY() - state.flightStartY);
             boolean descending = entity.getDeltaMovement().y <= 0.0;
-            boolean descending = entity.getDeltaMovement().y <= 0.0;
             boolean reachedHeight = state.flightRise >= ZhenMieRules.MIN_CLASH_FLIGHT_RISE;
             boolean ended = now >= state.flightTimeout || entity.isInWater() || entity.isInLava()
                     || entity.isPassenger() || entity.isNoGravity()
