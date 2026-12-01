@@ -124,7 +124,11 @@ public final class ReactionClientVisuals {
                     if (nearest != null) BURST_CORES.add(nearest);
                     ReactionFragments.bloom(level, at, packet.kind());
                 }
-                case SHIELD_BREAK -> ReactionFragments.shield(level, at, rgb, packet.radius(), packet.key());
+                case SHIELD_BREAK -> {
+                    ReactionFragments.shield(level, at, rgb, packet.radius(), packet.key());
+                    level.playLocalSound(at.x, at.y, at.z, SoundEvents.AMETHYST_BLOCK_CHIME,
+                            SoundSource.PLAYERS, 0.88f, 1.49f + level.random.nextFloat() * 0.12f, false);
+                }
                 default -> {}
             }
             return;
@@ -237,10 +241,14 @@ public final class ReactionClientVisuals {
                 var shield = ClientCombatBars.shield(entity.getId());
                 if (shield == null) continue;
                 var layer = shield.entries().stream().filter(entry -> entry.amount() > 0f)
+                var layer = shield.entries().stream()
+                        .filter(entry -> entry.amount() > 0f && (entry.ticksLeft() < 0
+                                || entry.ticksLeft() > shield.visualElapsed(now)))
                         .max(java.util.Comparator.comparingDouble(entry -> entry.amount())).orElse(null);
                 if (layer == null) continue;
-                float fade = layer.ticksLeft() < 0 ? 1f : tail((float)
-                        ((layer.ticksLeft() - shield.visualElapsed(now)) / Math.max(1, layer.durationTicks())), 0.25f);
+                double remaining = layer.ticksLeft() - shield.visualElapsed(now);
+                int total = layer.durationTicks() > 0 ? layer.durationTicks() : Math.max(1, layer.ticksLeft());
+                float fade = layer.ticksLeft() < 0 ? 1f : tail((float) (remaining / total), 0.25f);
                 int color = layer.element() == null ? 0xE7D7AD : ElementHudRenderer.elementColor(layer.element());
                 add(lights, "ambient.shield", SHIELD, at.add(0, living.getBbHeight() * 0.5, 0), color, fade,
                         Mth.clamp(living.getBbWidth(), 0.70f, 1.30f));
@@ -345,6 +353,7 @@ public final class ReactionClientVisuals {
         ZONES.clear();
         SHARDS.clear(); BURST_CORES.clear();
         if (world != null) {
+            AaapEmitterLights.clear();
             AaapTransientLights.clear();
             AaapLightRegistry.clear();
         }

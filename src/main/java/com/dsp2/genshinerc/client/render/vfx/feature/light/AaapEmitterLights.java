@@ -23,6 +23,10 @@ public final class AaapEmitterLights {
     private static long lastScan = Long.MIN_VALUE;
     private static boolean needsScan;
 
+    private static final Map<ParticleEmitter, Tail> TAILS = new WeakHashMap<>();
+    private static final double RELEASE_TICKS = 3.2;
+
+    private record Tail(AaapLightRegistry.Light light, double start) {}
     private static final class State {
         Vec3 position;
         ResourceLocation id;
@@ -35,6 +39,7 @@ public final class AaapEmitterLights {
         boolean hasNativeFrames;
         boolean hit;
         int moved;
+        AaapLightRegistry.Light lastLight;
     }
 
     private AaapEmitterLights() {}
@@ -60,10 +65,17 @@ public final class AaapEmitterLights {
     }
 
     public static void advance(ParticleEmitter emitter, float frames) {
-        State state = ACTIVE.get(emitter);
-        if (state == null || !Float.isFinite(frames) || frames <= 0f) return;
-        state.hasNativeFrames = true;
-        state.nativeFrames += frames;
+    public static void stop(ParticleEmitter emitter) {
+        State state = ACTIVE.remove(emitter);
+        var level = Minecraft.getInstance().level;
+        if (level != null && state != null && state.lastLight != null && !ElementEmitterAlpha.has(emitter)) {
+            TAILS.put(emitter, new Tail(state.lastLight, clock(level, Minecraft.getInstance().getFrameTime())));
+        }
+        AaapLightRegistry.remove(emitter);
+    }
+
+    private static double clock(ClientLevel level, float partial) {
+        return level.getGameTime() + Mth.clamp(partial, 0f, 1f);
     }
 
     public static void stop(ParticleEmitter emitter) {
@@ -96,6 +108,7 @@ public final class AaapEmitterLights {
     }
 
     public static void clear() {
+        TAILS.clear();
         ACTIVE.clear();
         TERMS.clear();
         lastScan = Long.MIN_VALUE;
@@ -107,7 +120,6 @@ public final class AaapEmitterLights {
         lastScan = tick;
         needsScan = false;
 
-        ACTIVE.entrySet().removeIf(entry -> tick - entry.getValue().birth > 2.0 && !entry.getKey().exists());
         if (ACTIVE.isEmpty()) return;
         EffectRegistry.entries().forEach(entry -> entry.getValue().lazyGet().ifPresent(definition ->
                 definition.emitters(ParticleEmitter.Type.WORLD).forEach(emitter -> {
@@ -142,15 +154,27 @@ public final class AaapEmitterLights {
 
     static void collect(ClientLevel level, Vec3 camera, float partial, List<AaapLightRegistry.Light> lights) {
         discover(level.getGameTime());
-        double now = level.getGameTime() + Mth.clamp(partial, 0f, 1f);
+        double now = clock(level, partial);
 
-        for (var entry : ACTIVE.entrySet()) {
+        for (var iterator = ACTIVE.entrySet().iterator(); iterator.hasNext();) {
+            var entry = iterator.next();
             ParticleEmitter emitter = entry.getKey();
             State state = entry.getValue();
+            if (!emitter.exists()) {
+                if (now - state.birth <= 2.0) continue;
+                if (state.lastLight != null && !ElementEmitterAlpha.has(emitter)) {
+                    TAILS.put(emitter, new Tail(state.lastLight, now));
+                }
+                iterator.remove();
+                continue;
+            }
+
             Vec3 at = state.position;
-            if (emitter == null || state.id == null || at == null || state.size <= 0f
-                    || at.distanceToSqr(camera) > 42.0 * 42.0
-                    || !emitter.exists() || !emitter.isVisible() || AaapLightRegistry.contains(emitter)) continue;
+            if (at == null || state.size <= 0f || at.distanceToSqr(camera) > 42.0 * 42.0
+                    || !emitter.isVisible() || AaapLightRegistry.contains(emitter)) {
+                state.lastLight = null;
+                continue;
+            }
 
             float alpha = ElementEmitterAlpha.get(emitter);
             float opacity = Float.isFinite(alpha) ? Mth.clamp(alpha, 0f, 1f) : 1f;
@@ -168,7 +192,10 @@ public final class AaapEmitterLights {
                         : Math.min(trail ? 7f : 15f, term * 0.50f);
                 opacity *= smooth((term - age) / Math.max(0.5f, tail));
             }
-            if (opacity <= 0.001f) continue;
+            if (opacity <= 0.001f) {
+                state.lastLight = null;
+                continue;
+            }
 
             var spec = AaapTransientLights.color(state.id, trail);
             var tuning = AaapLightExtraBoost.scale("aaa." + state.id,
@@ -186,9 +213,23 @@ public final class AaapEmitterLights {
             }
 
             if (strength > 0f && radius > 0f) {
-                lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
-                        spec.r(), spec.g(), spec.b(), strength * opacity));
+                state.lastLight = new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
+                        spec.r(), spec.g(), spec.b(), strength * opacity);
+                lights.add(state.lastLight);
             }
+        }
+
+        for (var iterator = TAILS.values().iterator(); iterator.hasNext();) {
+            Tail tail = iterator.next();
+            double elapsed = now - tail.start();
+            if (elapsed < 0.0 || elapsed >= RELEASE_TICKS) {
+                iterator.remove();
+                continue;
+            }
+            float fade = smooth(1f - (float) (elapsed / RELEASE_TICKS));
+            var old = tail.light();
+            lights.add(new AaapLightRegistry.Light(old.x(), old.y(), old.z(), old.radius(), old.innerRadius(),
+                    old.r(), old.g(), old.b(), old.intensity() * fade));
         }
     }
 

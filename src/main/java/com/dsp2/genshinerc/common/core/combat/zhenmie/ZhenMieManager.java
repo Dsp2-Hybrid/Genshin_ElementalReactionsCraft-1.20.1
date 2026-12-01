@@ -45,6 +45,7 @@ public final class ZhenMieManager {
         long lastCombatTick;
         long paralysisUntil;
         long hitStaggerUntil;
+        long hitStaggerStart;
         long paralysisRecoveryUntil;
         long hitStaggerRecoveryUntil;
         long resistanceUntil;
@@ -258,10 +259,11 @@ public final class ZhenMieManager {
         recoverResistance(state, now);
         int ticks = ZhenMieRules.clashStaggerTicks(profile, state.recentClashes, point, overflow,
                 ZhenMieRules.levelPressure(sourceLevel, levelOf(entity, 0)),
-                ZhenMieAttributeAPI.controlForce(attacker),
-                ZhenMieAttributeAPI.controlResistance(entity, attacker), damageRatio);
+                ZhenMieAttributeAPI.staggerAttackPressure(attacker, entity),
+                ZhenMieAttributeAPI.staggerDefensivePressure(entity, attacker), damageRatio);
         state.paralysisUntil = 0L;
         state.paralysisStart = 0L;
+        state.hitStaggerStart = now;
         state.hitStaggerUntil = now + ticks;
         state.hitStaggerRecoveryUntil = state.hitStaggerUntil + ZhenMieRules.HIT_STAGGER_RECOVERY_TICKS;
         state.recentClashes = Math.min(4, state.recentClashes + 1);
@@ -414,7 +416,10 @@ public final class ZhenMieManager {
         if (chance < 1.0 && defender.getRandom().nextFloat() >= chance) return;
 
         State state = STATES.computeIfAbsent(defender, key -> new State());
-        int ticks = ZhenMieRules.hitStaggerTicks(profile, pressure, force, resistance, damageRatio);
+        int ticks = ZhenMieRules.hitStaggerTicks(profile, pressure,
+                ZhenMieAttributeAPI.staggerAttackPressure(attacker, defender),
+                ZhenMieAttributeAPI.staggerDefensivePressure(defender, attacker), damageRatio);
+        state.hitStaggerStart = now;
         state.clash = null;
         state.downYaw = Float.NaN;
         state.hitStaggerUntil = now + ticks;
@@ -492,6 +497,8 @@ public final class ZhenMieManager {
                     if (Float.isFinite(state.downYaw)) EfCombatBridge.lockPlayerModelYaw(entity, state.downYaw);
                     DIRTY.add(entity);
                 } else {
+                    GenshinercNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity),
+                            snapshot(entity, state));
                     state.ownedMotion = EfCombatBridge.playControlMotion(entity, type, remaining);
                 }
             } finally {
@@ -619,16 +626,19 @@ public final class ZhenMieManager {
 
     private static SyncZhenMiePacket snapshot(LivingEntity entity, State state) {
         float capacity = capacity(entity);
-        int remaining = paralysisTicksRemaining(entity);
+        long now = entity.level().getGameTime();
+        boolean down = state.paralysisUntil > now;
+        boolean stagger = !down && state.hitStaggerUntil > now;
+        long end = down ? state.paralysisUntil : stagger ? state.hitStaggerUntil : 0L;
+        long start = down ? state.paralysisStart : stagger ? state.hitStaggerStart : 0L;
+        int remaining = end > now ? (int) (end - now) : 0;
         return new SyncZhenMiePacket(entity.getId(), Mth.clamp(state.zhen / capacity, 0f, 1f),
                 Mth.clamp(state.mie / capacity, 0f, 1f), state.zhenBuff, state.mieBuff,
-                state.decaying, remaining > 0 || state.hitStaggerUntil > entity.level().getGameTime()
-                        ? state.clash : null, state.clashPoint, remaining,
+                state.decaying, remaining > 0 ? state.clash : null, state.clashPoint, remaining,
                 (float) ZhenMieAttributeAPI.breakPower(entity), (float) ZhenMieAttributeAPI.crushPower(entity),
                 (float) ZhenMieAttributeAPI.resolve(entity), (float) ZhenMieAttributeAPI.breakResistance(entity),
                 (float) ZhenMieAttributeAPI.crushResistance(entity), (float) ZhenMieAttributeAPI.critForce(entity),
-                remaining > 0 ? state.paralysisStart : 0L, remaining > 0 ? state.paralysisUntil : 0L,
-                remaining > 0 ? state.downYaw : Float.NaN);
+                start, end, down ? state.downYaw : Float.NaN);
     }
 
     public static void save(LivingEntity entity) {
@@ -648,6 +658,7 @@ public final class ZhenMieManager {
         data.putLong("lastCombatTick", state.lastCombatTick);
         data.putLong("paralysisUntil", state.paralysisUntil);
         data.putLong("hitStaggerUntil", state.hitStaggerUntil);
+        data.putLong("hitStaggerStart", state.hitStaggerStart);
         data.putLong("paralysisRecoveryUntil", state.paralysisRecoveryUntil);
         data.putLong("hitStaggerRecoveryUntil", state.hitStaggerRecoveryUntil);
         data.putLong("resistanceUntil", state.resistanceUntil);
@@ -698,6 +709,8 @@ public final class ZhenMieManager {
         state.hitStaggerUntil = state.paralysisUntil > now ? 0L
                 : Math.max(state.hitStaggerUntil,
                         deadline(data.getLong("hitStaggerUntil"), now, ZhenMieRules.MAX_HIT_STAGGER_TICKS));
+        state.hitStaggerStart = data.contains("hitStaggerStart")
+                ? Math.min(now, data.getLong("hitStaggerStart")) : now;
         state.paralysisRecoveryUntil = deadline(data.getLong("paralysisRecoveryUntil"), now,
                 ZhenMieRules.MAX_PARALYSIS_TICKS + ZhenMieRules.PARALYSIS_RECOVERY_TICKS);
         if (state.paralysisUntil > now) {

@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.mixin.mods.gui.epicfight.fixguimodelbyef;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenSurface;
+import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenModelFallback;
 import com.dsp2.genshinerc.patch.core.gui.render.GuiRenderContext;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -83,9 +84,30 @@ public abstract class MixinPatchedLivingEntityRenderer {
         float coating = FrozenSurface.alpha(entity, partial);
         if (coating <= 0f) return;
 
+        String rendererClass = getClass().getName();
+        Armature armature = patch.getArmature();
+        if (rendererClass.startsWith("com.argorice.epicysm.")
+                || armature == null || poses != armature.getPoseMatrices() || !genshinerc$completeRig(armature, poses)) {
+            FrozenModelFallback.submit(entity, coating);
+            return;
+        }
+
         PatchedEntityRenderer base = (PatchedEntityRenderer) (Object) this;
-        SkinnedMesh mesh = (SkinnedMesh) base.getMeshProvider(patch).get();
+        Object candidate = base.getMeshProvider(patch).get();
+        if (!(candidate instanceof SkinnedMesh mesh)) {
+            FrozenModelFallback.submit(entity, coating);
+            return;
+        }
         mesh.drawPosed(pose, buffer.getBuffer(FrozenSurface.layer(entity, true)), DrawingFunction.NEW_ENTITY,
-                light, 1f, 1f, 1f, coating, OverlayTexture.NO_OVERLAY, patch.getArmature(), poses);
+                light, 1f, 1f, 1f, coating, OverlayTexture.NO_OVERLAY, armature, poses);
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static boolean genshinerc$completeRig(Armature armature, OpenMatrix4f[] poses) {
+        if (poses == null || poses.length == 0) return false;
+        for (int i = 0; i < poses.length; i++) {
+            if (poses[i] == null || armature.searchJointById(i) == null) return false;
+        }
+        return true;
     }
 }

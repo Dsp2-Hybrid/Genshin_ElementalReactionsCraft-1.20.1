@@ -28,6 +28,7 @@
         "mods.core.combat.epicfight.MixinServerAnimatorControl"
     ],
     "client": [
+        "client.render.MixinZhenMieCameraZoom",
         "client.render.MixinVanillaEntityOverlayRender",
         "client.render.MixinCrystallizeItemEntityRenderer",
         "client.render.FrozenCameraAccessor",

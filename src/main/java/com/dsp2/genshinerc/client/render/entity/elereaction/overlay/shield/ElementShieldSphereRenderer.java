@@ -53,7 +53,9 @@ public final class ElementShieldSphereRenderer {
         for (Entity entity : mc.level.entitiesForRendering()) {
             if (!(entity instanceof LivingEntity living) || living.isInvisible()
                     || (living == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson())) continue;
-            var shield = ClientCombatBars.shield(living.getId());
+            float fade = shield.shellFade(now);
+            float hit = shield.hitFlash(now);
+            if (shield.amount() > 0f) fade = Math.max(fade, hit * 0.85f);
             if (shield == null || (!living.isAlive() && shield.amount() > 0f)) continue;
             float fade = shield.shellFade(now);
             float radius = EleShieldSurface.shellRadius(living);
@@ -62,7 +64,7 @@ public final class ElementShieldSphereRenderer {
             Vec3 offset = new Vec3(
                     Mth.lerp(partial, living.xo, living.getX()) - camera.x,
                     Mth.lerp(partial, living.yo, living.getY()) - camera.y + living.getBbHeight() * 0.52,
-                    Mth.lerp(partial, living.zo, living.getZ()) - camera.z);
+                    fade, shield.shellStrength(), hit));
             if (offset.lengthSqr() > (72.0 + radius) * (72.0 + radius)) continue;
             shells.add(new Shell(offset, radius, shield.color(cfg, living.getMaxHealth(), 0),
                     fade, shield.shellStrength(), shield.hitFlash(now)));
@@ -111,10 +113,13 @@ public final class ElementShieldSphereRenderer {
 
             float glint = 0.5f + 0.5f * Mth.cos(phase + tile.center().y * 4f + tile.tone() * 3f);
             glint *= glint;
-            Color fill = new Color(mix(shell.rgb(), 0xFFFFFF, 0.025f + tile.tone() * 0.10f + hit * 0.19f),
-                    fade * (0.70f + 0.23f * strength + 0.06f * tile.tone() + 0.28f * hit));
-            Color edge = new Color(mix(shell.rgb(), 0xFFFFFF, 0.12f + glint * 0.13f + hit * 0.15f),
-                    fade * (0.68f + 0.20f * strength + 0.12f * glint + 0.25f * hit));
+            float flash = hit * (0.55f + 0.45f * hit);
+            float fillWhite = Math.min(0.94f, 0.035f + 0.12f * tile.tone() + 0.81f * flash);
+            float edgeWhite = Math.min(0.96f, 0.20f + 0.16f * glint + 0.65f * flash);
+            Color fill = new Color(mix(shell.rgb(), 0xFFFFFF, fillWhite),
+                    fade * (0.83f + 0.14f * strength + 0.05f * tile.tone() + 0.66f * flash));
+            Color edge = new Color(mix(shell.rgb(), 0xFFFFFF, edgeWhite),
+                    fade * (0.77f + 0.13f * strength + 0.10f * glint + 0.42f * flash));
 
             tri(out, model, normal, eye, scratch, tile.ia(), tile.ib(), tile.ic(), fill, reverse, false);
             seam(out, model, normal, eye, scratch, tile.a(), tile.b(), tile.ia(), tile.ib(), edge, reverse);
@@ -142,8 +147,9 @@ public final class ElementShieldSphereRenderer {
         float denominator = (float) Math.sqrt(scratch.lengthSquared() * p.lengthSquared());
         float facing = Mth.clamp(Math.abs(p.dot(scratch)) / Math.max(denominator, 0.0001f), 0f, 1f);
         float rim = 1f - facing;
+        rim = Mth.clamp(rim, 0f, 1f);
         rim = rim * rim * (3f - 2f * rim);
-        float opacity = seam ? 0.061f + 0.235f * rim : 0.024f + 0.182f * rim;
+        float opacity = seam ? 0.105f + 0.265f * rim : 0.066f + 0.259f * rim;
         int alpha = Math.round(255f * Mth.clamp(color.alpha() * opacity, 0f, 1f));
         CrystallizeShardRenderTypes.vertex(out, model, p, normal, color.rgb(), alpha);
     }

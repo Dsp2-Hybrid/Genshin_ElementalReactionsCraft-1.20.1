@@ -17,8 +17,8 @@ public final class ClientShieldState {
     private static final long WARNING_MS = 4000L;
     private static final double START_HZ = 0.80;
     private static final double END_HZ = 3.30;
-    private static final long HIT_RISE_MS = 42L;
-    private static final long HIT_FALL_MS = 420L;
+    private static final long HIT_HOLD_MS = 55L;
+    private static final long HIT_FALL_MS = 300L;
     private static final long BREAK_MS = 260L;
 
     public final AnimatedBarValue bar = new AnimatedBarValue();
@@ -36,7 +36,6 @@ public final class ClientShieldState {
     private int lastDuration;
     private long flashAt = -1L;
     private long breakAt = -1L;
-    private float flashFrom;
     private long visualSyncTick;
 
     public void apply(SyncShieldPacket msg, long now, BarConfig cfg) {
@@ -48,6 +47,7 @@ public final class ClientShieldState {
             if (entry.amount() > 0f && (top == null || entry.amount() > top.amount())) top = entry;
         }
 
+        float previousAmount = amount;
         boolean hadShield = amount > 0f;
         boolean expired = hadShield && warningEnd != PERMANENT && warningEnd - now <= 300L;
         if (top != null) {
@@ -74,8 +74,8 @@ public final class ClientShieldState {
         }
 
         bar.set(amount, now, cfg.subBarWhiteHoldTime, true);
-        if (msg.hit()) {
-            flashFrom = hitFlash(now);
+        boolean lostAmount = hadShield && !expired && (top == null || amount + 0.001f < previousAmount);
+        if (msg.hit() || lostAmount) {
             flashAt = now;
             bar.flash(now);
         }
@@ -175,11 +175,9 @@ public final class ClientShieldState {
     public float hitFlash(long now) {
         if (flashAt < 0L) return 0f;
         long elapsed = Math.max(0L, now - flashAt);
-        if (elapsed <= HIT_RISE_MS) {
-            return Mth.lerp(smooth(elapsed / (float) HIT_RISE_MS), flashFrom, 1f);
-        }
-        float t = Mth.clamp((elapsed - HIT_RISE_MS) / (float) HIT_FALL_MS, 0f, 1f);
-        return 1f - smooth(t);
+        if (elapsed <= HIT_HOLD_MS) return 1f;
+        float decay = Mth.clamp((elapsed - HIT_HOLD_MS) / (float) HIT_FALL_MS, 0f, 1f);
+        return 1f - smooth(decay);
     }
 
     public float shellFade(long now) {

@@ -49,6 +49,23 @@ public final class ZhenMieAttributeAPI {
         return resistance * (1.0 - 0.72 * penetrationMultiplier(attacker));
     }
 
+    public static double staggerAttackPressure(LivingEntity attacker, LivingEntity defender) {
+        double penetration = penetrationMultiplier(attacker);
+        double attack = 1.35 * staggerForce(attacker) + 0.54 * impactForce(attacker)
+                + 0.28 * breakPower(attacker) + 0.16 * crushPower(attacker)
+                + 0.25 * critForce(attacker);
+        double armor = 0.30 * breakResistance(defender) + 0.20 * crushResistance(defender);
+        return Mth.clamp(ZhenMieRules.soft(attack, 24.0) + 0.18 * penetration
+                - 0.13 * ZhenMieRules.soft(armor, 0.65) * (1.0 - penetration), 0.0, 1.0);
+    }
+
+    public static double staggerDefensivePressure(LivingEntity defender, LivingEntity attacker) {
+        double resistance = 1.32 * staggerResistance(defender) + 0.75 * resolve(defender)
+                + 0.50 * impactResistance(defender);
+        double armor = ZhenMieRules.soft(breakResistance(defender) + 0.55 * crushResistance(defender), 0.8);
+        double effective = 0.86 * ZhenMieRules.soft(resistance, 24.0) + 0.14 * armor;
+        return Mth.clamp(effective * (1.0 - 0.78 * penetrationMultiplier(attacker)), 0.0, 1.0);
+    }
     public static double staggerDurationMultiplier(LivingEntity entity) {
         return 1.0 - 0.60 * controlResistance(entity, null);
     }

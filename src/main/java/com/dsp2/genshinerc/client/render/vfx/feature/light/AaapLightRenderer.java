@@ -46,6 +46,7 @@ public final class AaapLightRenderer {
             #version 150
             uniform sampler2D DepthSampler;
             uniform sampler2D TerrainSampler;
+            uniform int HasTerrain;
             uniform mat4 InverseProjection;
             uniform vec2 TargetSize;
             uniform vec4 LightPosition;
@@ -59,12 +60,18 @@ public final class AaapLightRenderer {
                 return p.xyz / p.w;
             }
 
+            float surfaceDepth(ivec2 pixel) {
+                float depth = texelFetch(DepthSampler, pixel, 0).r;
+                if (depth > 0.0 && depth < 0.9999999) return depth;
+                if (HasTerrain != 0) return texelFetch(TerrainSampler, pixel, 0).r;
+                return 1.0;
+            }
             vec3 tangentAt(ivec2 pixel, ivec2 axis, float centerDepth, vec3 point) {
                 ivec2 edge = ivec2(TargetSize) - ivec2(1);
                 ivec2 low = clamp(pixel - axis, ivec2(0), edge);
                 ivec2 high = clamp(pixel + axis, ivec2(0), edge);
-                float lowDepth = texelFetch(TerrainSampler, low, 0).r;
-                float highDepth = texelFetch(TerrainSampler, high, 0).r;
+                float lowDepth = surfaceDepth(low);
+                float highDepth = surfaceDepth(high);
                 bool lowOk = any(notEqual(low, pixel)) && lowDepth > 0.0 && lowDepth < 1.0;
                 bool highOk = any(notEqual(high, pixel)) && highDepth > 0.0 && highDepth < 1.0;
                 if (highOk && (!lowOk || abs(highDepth - centerDepth) <= abs(lowDepth - centerDepth))) {
@@ -76,13 +83,10 @@ public final class AaapLightRenderer {
 
             void main() {
                 ivec2 pixel = ivec2(gl_FragCoord.xy);
-                float terrainDepth = texelFetch(TerrainSampler, pixel, 0).r;
-                float visibleDepth = texelFetch(DepthSampler, pixel, 0).r;
-                if (terrainDepth <= 0.0 || terrainDepth >= 1.0
-                        || visibleDepth <= 0.0 || visibleDepth >= 1.0
-                        || abs(terrainDepth - visibleDepth) > 0.00000012) discard;
+                float depth = surfaceDepth(pixel);
+                if (depth <= 0.0 || depth >= 0.9999999) discard;
 
-                vec3 point = reconstruct(pixel, terrainDepth);
+                vec3 point = reconstruct(pixel, depth);
                 vec3 ray = LightPosition.xyz - point;
                 float distanceToLight = length(ray);
                 float radius = LightPosition.w;
@@ -93,8 +97,8 @@ public final class AaapLightRenderer {
                 float edge = 1.0 - q;
                 float falloff = edge * edge * edge / (1.0 + 1.65 * q);
 
-                vec3 dx = tangentAt(pixel, ivec2(1, 0), terrainDepth, point);
-                vec3 dy = tangentAt(pixel, ivec2(0, 1), terrainDepth, point);
+                vec3 dx = tangentAt(pixel, ivec2(1, 0), depth, point);
+                vec3 dy = tangentAt(pixel, ivec2(0, 1), depth, point);
                 vec3 n = cross(dx, dy);
                 float n2 = dot(n, n);
                 float facing = 0.68;
@@ -102,7 +106,7 @@ public final class AaapLightRenderer {
                     n *= inversesqrt(n2);
                     if (dot(n, -point) < 0.0) n = -n;
                     float cosine = dot(n, ray) / max(distanceToLight, 0.04);
-                    facing = mix(0.19, 1.0, smoothstep(-0.15, 0.92, cosine));
+                    facing = mix(0.38, 1.0, smoothstep(-0.25, 0.85, cosine));
                 }
 
                 vec3 intensity = LightPower.rgb * (falloff * facing);
@@ -127,20 +131,15 @@ public final class AaapLightRenderer {
 
                 vec3 scene = texelFetch(SceneSampler, pixel, 0).rgb;
                 vec3 material = clamp(scene, 0.0, 1.0);
-                float materialValue = dot(material, vec3(0.2126, 0.7152, 0.0722));
+                float luminance = dot(material, vec3(0.2126, 0.7152, 0.0722));
                 float ambient = clamp(accumulated.a / amount, 0.0, 1.0);
-                vec3 warm = vec3(1.0, 0.72, 0.37);
                 float peak = max(raw.r, max(raw.g, raw.b));
-                vec3 tint = raw / peak;
-                float chroma = 1.0 - min(tint.r, min(tint.g, tint.b));
-                tint = mix(warm, tint, smoothstep(0.08, 0.25, chroma));
-
-                float ceiling = mix(0.53, 0.135, ambient);
-                if (ShaderPack == 0) ceiling *= 0.51;
+                vec3 tint = ShaderPack == 0 ? vec3(1.0, 0.85, 0.63) : raw / peak;
+                float ceiling = mix(0.57, 0.32, ambient);
                 float mapped = ceiling * (1.0 - exp(-peak / ceiling));
-                float diffuse = mix(0.32, 0.98, sqrt(materialValue)) * (1.0 - 0.44 * materialValue);
-                vec3 reflectance = mix(vec3(0.78), vec3(1.0), sqrt(material));
-                vec3 lifted = max(vec3(1.0) - material, vec3(0.0)) * tint * reflectance * (mapped * diffuse);
+                float diffuse = mix(0.56, 0.94, sqrt(luminance));
+                if (ShaderPack == 0) mapped *= 0.50;
+                vec3 lifted = (vec3(1.0) - material) * tint * mapped * diffuse;
                 fragmentColor = vec4(scene + lifted, 1.0);
             }
             """;
@@ -165,8 +164,8 @@ public final class AaapLightRenderer {
     private static LightProgram lightProgram;
     private static CompositeProgram compositeProgram;
 
-    private record LightProgram(int id, int depthSampler, int terrainSampler, int inverseProjection, int targetSize,
-                                int position, int power, int innerRadius) {}
+    private record LightProgram(int id, int depthSampler, int terrainSampler, int hasTerrain,
+                                int inverseProjection, int targetSize, int position, int power, int innerRadius) {}
 
     private record CompositeProgram(int id, int sampler, int sceneSampler, int shaderPack) {}
 
@@ -196,9 +195,8 @@ public final class AaapLightRenderer {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void captureTerrain(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS
-                || !ready || !isActive() || retry > 0 || !VFXConfig.get().aaaLightEnabled
-                || VFXConfig.get().aaaLightMaxCount <= 0) return;
-
+                || !ready || !isActive() || !OculusShaderCompat.isShaderPackActive()
+                || retry > 0 || !VFXConfig.get().aaaLightEnabled || VFXConfig.get().aaaLightMaxCount <= 0) return;
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         int width = main.width;
         int height = main.height;
@@ -226,8 +224,6 @@ public final class AaapLightRenderer {
                 GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, draw);
                 if (GL30.glCheckFramebufferStatus(GL30.GL_READ_FRAMEBUFFER) != GL30.GL_FRAMEBUFFER_COMPLETE) return;
                 GL11.glCopyTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, 0, 0, width, height);
-                VIEW.set(event.getPoseStack().last().pose());
-                PROJECTION.set(event.getProjectionMatrix());
                 terrainReady = true;
             } finally {
                 GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
@@ -268,7 +264,7 @@ public final class AaapLightRenderer {
         int height = main.height;
         if (width <= 0 || height <= 0 || main.getDepthTextureId() <= 0 || main.getColorTextureId() <= 0) return;
 
-        if (!terrainReady || width != terrainWidth || height != terrainHeight) return;
+        boolean terrain = terrainReady && width == terrainWidth && height == terrainHeight;
         boolean shaders = OculusShaderCompat.isShaderPackActive();
         List<Sample> lights = collect(level, width, height, shaders);
         if (lights.isEmpty()) return;
@@ -324,7 +320,9 @@ public final class AaapLightRenderer {
                 GL20.glUniform1i(lightProgram.depthSampler(), 0);
                 GL13.glActiveTexture(GL13.GL_TEXTURE1);
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, terrainTexture);
+                GL11.glBindTexture(GL11.GL_TEXTURE_2D, terrain ? terrainTexture : main.getDepthTextureId());
                 GL20.glUniform1i(lightProgram.terrainSampler(), 1);
+                GL20.glUniform1i(lightProgram.hasTerrain(), terrain ? 1 : 0);
                 GL13.glActiveTexture(GL13.GL_TEXTURE0);
                 GL20.glUniform2f(lightProgram.targetSize(), width, height);
                 GL20.glUniformMatrix4fv(lightProgram.inverseProjection(), false,
@@ -428,8 +426,7 @@ public final class AaapLightRenderer {
             float inner = Float.isFinite(source.innerRadius())
                     ? Mth.clamp(source.innerRadius() * reach, 0f, radius * 0.65f) : 0f;
             float strength = 1.9f * (float) -Math.expm1(-source.intensity() / 1.9f);
-            float power = strength * Mth.lerp(ambient, 0.77f, 0.115f);
-            if (!shaders) power *= 0.56f;
+            float power = strength * Mth.lerp(ambient, 1.05f, 0.39f);
 
             float r = Mth.clamp(source.r(), 0f, 1f);
             float g = Mth.clamp(source.g(), 0f, 1f);
@@ -502,6 +499,7 @@ public final class AaapLightRenderer {
             lightProgram = new LightProgram(id,
                     GL20.glGetUniformLocation(id, "DepthSampler"),
                     GL20.glGetUniformLocation(id, "TerrainSampler"),
+                    GL20.glGetUniformLocation(id, "HasTerrain"),
                     GL20.glGetUniformLocation(id, "InverseProjection"),
                     GL20.glGetUniformLocation(id, "TargetSize"),
                     GL20.glGetUniformLocation(id, "LightPosition"),

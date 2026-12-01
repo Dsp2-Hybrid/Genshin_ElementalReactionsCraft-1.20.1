@@ -3,6 +3,8 @@ package com.dsp2.genshinerc.client.events.reaction;
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.common.core.combat.epicfight.EfCombatBridge;
 import com.dsp2.genshinerc.common.core.combat.epicfight.ZhenMieClip;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
+import net.minecraftforge.client.event.MovementInputUpdateEvent;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.api.distmarker.Dist;
@@ -22,12 +24,30 @@ public final class ZhenMieClientHooks {
     private static int left(LivingEntity entity) {
         if (entity == null) return 0;
         var state = ClientCombatBars.zhenMie(entity.getId());
-        return state == null ? 0 : state.controlTicks();
+        return state == null ? 0 : state.paralysisTicks();
+    }
+
+    public static boolean controlActive(LivingEntity entity) {
+        if (entity == null) return false;
+        var state = ClientCombatBars.zhenMie(entity.getId());
+        return state != null && state.controlTicks() > 0;
+    }
+
+    public static boolean suppressZoom() {
+        return controlActive(Minecraft.getInstance().player);
+    }
+
+    @SubscribeEvent(priority = EventPriority.LOWEST)
+    public static void blockInput(MovementInputUpdateEvent event) {
+        if (event.getEntity() != Minecraft.getInstance().player || !suppressZoom()) return;
+        var input = event.getInput();
+        input.forwardImpulse = input.leftImpulse = 0f;
+        input.up = input.down = input.left = input.right = input.jumping = input.shiftKeyDown = false;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
     public static void fov(ComputeFovModifierEvent event) {
-        if (left(event.getPlayer()) > 0) event.setNewFovModifier(1f);
+        if (controlActive(event.getPlayer())) event.setNewFovModifier(1f);
     }
 
     @SubscribeEvent
@@ -59,6 +79,7 @@ public final class ZhenMieClientHooks {
         @SubscribeEvent
         public static void setup(FMLClientSetupEvent event) {
             event.enqueueWork(() -> {
+                ZhenMieHitMotion.setClientControl(ZhenMieClientHooks::controlActive);
                 ZhenMieClip.setClientClock(ZhenMieClientHooks::left);
                 EpicFightClientHooks.Camera.ACTIVATE_TPS_CAMERA.registerEvent(e -> {
                     if (left(Minecraft.getInstance().player) > 0) e.cancel();

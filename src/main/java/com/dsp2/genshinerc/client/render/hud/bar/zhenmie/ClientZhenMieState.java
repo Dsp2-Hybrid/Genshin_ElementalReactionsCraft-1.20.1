@@ -29,7 +29,18 @@ public final class ClientZhenMieState {
     private long controlEnd;
     private float downYaw = Float.NaN;
     public float downYaw() { return downYaw; }
-    public int controlTicks() { var level = net.minecraft.client.Minecraft.getInstance().level; return clash == null || level == null ? 0 : (int)Math.max(0L, controlEnd - level.getGameTime()); }
+    public int controlTicks() {
+        var level = net.minecraft.client.Minecraft.getInstance().level;
+        return level == null ? 0 : (int) Math.max(0L, controlEnd - level.getGameTime());
+    }
+
+    public int paralysisTicks() {
+        return clash != null && clash != ClashResult.LONG_STAGGER ? controlTicks() : 0;
+    }
+
+    public int hitStaggerTicks() {
+        return paralysisTicks() == 0 ? controlTicks() : 0;
+    }
     public void apply(SyncZhenMiePacket msg, long nowMs, BarConfig cfg) {
                 boolean trail = !msg.decaying();
         zhenTarget = (float) msg.zhen();
@@ -46,7 +57,7 @@ public final class ClientZhenMieState {
         breakResistance = msg.breakResistance();
         crushResistance = msg.crushResistance();
         critForce = msg.critForce();
-        if (msg.clash() == null || msg.staggerTicks() <= 0) {
+        if (msg.staggerTicks() <= 0) {
             clash = null;
             controlStart = controlEnd = 0L; downYaw = Float.NaN;
             staggerEndMs = nowMs;
@@ -58,7 +69,7 @@ public final class ClientZhenMieState {
         long now = level == null ? 0L : level.getGameTime();
         long end = msg.paralysisEnd() > 0L ? msg.paralysisEnd() : now + msg.staggerTicks();
         long start = msg.paralysisEnd() > 0L ? Math.min(msg.paralysisStart(), end - 1L) : now;
-        if (clash != msg.clash() || controlEnd != end) {
+        if (msg.clash() != null && (clash != msg.clash() || controlEnd != end)) {
             if (clash == null || start != controlStart) {
                 clashStartMs = nowMs;
                 zhen.flash(nowMs);
@@ -66,6 +77,7 @@ public final class ClientZhenMieState {
                 flash.start(msg.clash(), nowMs);
             }
         }
+        if (msg.clash() == null) flash.reset();
         clash = msg.clash();
         clashPoint = msg.clashPoint();
         controlStart = start;
