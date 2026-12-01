@@ -1,0 +1,24 @@
+{
+  "blend": {
+    "func": "add",
+    "srcrgb": "srcalpha",
+    "dstrgb": "1-srcalpha"
+  },
+  "vertex": "genshinerc:frozen_mesh",
+  "fragment": "genshinerc:frozen_mesh",
+  "attributes": ["Position", "Color", "UV0", "UV1", "UV2", "Normal"],
+  "samplers": [
+    { "name": "Sampler0" },
+    { "name": "Sampler1" },
+    { "name": "Sampler2" }
+  ],
+  "uniforms": [
+    { "name": "CoatingModelView", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] },
+    { "name": "CoatingProjection", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] },
+    { "name": "EntityInverse", "type": "matrix4x4", "count": 16, "values": [1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1] },
+    { "name": "UseBodyMask", "type": "int", "count": 1, "values": [0] },
+    { "name": "IceHeight", "type": "float", "count": 1, "values": [1] },
+    { "name": "CoatingFog", "type": "float", "count": 2, "values": [0,1000] },
+    { "name": "CoatingFogColor", "type": "float", "count": 4, "values": [0,0,0,0] }
+  ]
+}

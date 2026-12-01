@@ -38,21 +38,10 @@ public final class FrozenSurface {
     private static final int WRAP = SIZE - 1;
     private static final int COLS = 2;
     private static final int ROWS = 4;
-
+    private static final int DEEP_STEPS = 6;
     private static final float PULSE_THRESHOLD = FrozenControl.MAX_GAUGE * 0.575f;
-    private static final double SLOW_HZ = 0.023;
-    private static final double FAST_HZ = 0.185;
-    private static final float BASE_ALPHA_MIN = 0.35f;
-    private static final float BASE_ALPHA_MAX = 0.8f;
-
-    private static final float DEEP_FREEZE_START = 3.0f;
-    private static final float DEEP_FREEZE_END = 4.0f;
-    private static final int DEEP_FREEZE_STEPS = 6;
-
     private static final ResourceLocation MASKS = new ResourceLocation(
             "genshinerc", "textures/entity/frozen_long_crack_masks.png");
-    private static final RenderType BASE = RenderType.entityTranslucent(MASKS, false);
-
     private static final Map<LivingEntity, Visual> VISUALS = new IdentityHashMap<>();
 
     private static MaskSheet sheet;
@@ -82,13 +71,10 @@ public final class FrozenSurface {
         return VISUALS.computeIfAbsent(entity, ignored -> new Visual());
     }
 
-    private static double smooth(double value) {
-        return value * value * (3.0 - 2.0 * value);
-    }
-
     private static float pulse(LivingEntity entity, Visual visual, float gauge, float partialTick) {
-        double now = entity.tickCount + (double) Mth.clamp(partialTick, 0f, 1f);
-        double progress = smooth(Mth.clamp((PULSE_THRESHOLD - gauge) / PULSE_THRESHOLD, 0.0, 1.0));
+        double now = entity.tickCount + (double)Mth.clamp(partialTick, 0f, 1f);
+        double progress = Mth.clamp((PULSE_THRESHOLD - gauge) / PULSE_THRESHOLD, 0.0, 1.0);
+        progress = progress * progress * (3.0 - 2.0 * progress);
         if (progress <= 0.0) {
             visual.pulsing = false;
             visual.phase = 0.0;
@@ -96,20 +82,18 @@ public final class FrozenSurface {
             return 0f;
         }
 
-        double hz = SLOW_HZ + (FAST_HZ - SLOW_HZ) * progress;
+        double hz = 0.023 + (0.185 - 0.023) * progress;
         if (!visual.pulsing) {
             visual.pulsing = true;
             visual.phase = 0.0;
             visual.time = now;
             visual.hz = hz;
         } else if (now > visual.time) {
-            double elapsed = now - visual.time;
-            visual.phase = (visual.phase + elapsed * (visual.hz + hz) / 2.0) % 1.0;
+            visual.phase = (visual.phase + (now - visual.time) * (visual.hz + hz) / 2.0) % 1.0;
             visual.time = now;
             visual.hz = hz;
         }
-
-        return (float) (progress * (0.5 - 0.5 * Math.cos(visual.phase * Math.PI * 2.0)));
+        return (float)(progress * (0.5 - 0.5 * Math.cos(visual.phase * Math.PI * 2.0)));
     }
 
     public static float whiteFlashStrength(LivingEntity entity, float partialTick) {
@@ -126,6 +110,10 @@ public final class FrozenSurface {
     }
 
     public static float alpha(LivingEntity entity, float partialTick) {
+        return FrozenMeshCapture.ownsClassicCoating(entity) ? 0f : coatingAlpha(entity, partialTick);
+    }
+
+    static float coatingAlpha(LivingEntity entity, float partialTick) {
         var mc = Minecraft.getInstance();
         float gauge = amount(entity);
         if (gauge <= 0f || !VFXConfig.get().cryoTintEnabled || GuiRenderContext.isInGui()
@@ -133,55 +121,46 @@ public final class FrozenSurface {
                 || (entity == mc.getCameraEntity() && mc.options.getCameraType().isFirstPerson())) {
             return 0f;
         }
-
         float ratio = Mth.clamp(gauge / FrozenControl.MAX_GAUGE, 0f, 1f);
-        float eased = (float) Math.sqrt(ratio);
-        float baseAlpha = Mth.lerp(eased, BASE_ALPHA_MIN, BASE_ALPHA_MAX);
-        float pulse = pulse(entity, visual(entity), gauge, partialTick);
-        float pulseMultiplier = 1f - pulse;
-        return Mth.clamp(baseAlpha * pulseMultiplier, 0f, BASE_ALPHA_MAX);
+        float base = Mth.lerp((float)Math.sqrt(ratio), 0.35f, 0.80f);
+        return Mth.clamp(base * (1f - pulse(entity, visual(entity), gauge, partialTick)), 0f, 0.80f);
     }
 
     public static RenderType layer(LivingEntity entity, boolean triangles) {
-        Visual visual = visual(entity);
-        if (visual.skin == null) visual.skin = new Skin();
-        Skin skin = visual.skin;
-
-        float gauge = amount(entity);
-        long tick = entity.level().getGameTime();
-        int deepStep = deepFreezeStep(gauge);
-
-        boolean first = !skin.initialized;
-        boolean changed = !first && tick - skin.lastPatternTick >= 20L
-                && Math.abs(gauge - skin.patternGauge) >= 0.5f;
-        boolean deepChanged = !first && deepStep != skin.deepStep;
-
-        if (first || changed) {
-            skin.patternGauge = gauge;
-            skin.lastPatternTick = tick;
-            skin.band = Mth.clamp(Mth.ceil(gauge * 2f), 1, 16);
-            skin.seed = visual.random.nextLong();
-            skin.initialized = true;
-        }
-
-        if (first || changed || deepChanged || skin.generation != generation) {
-            skin.deepStep = deepStep;
-            paint(skin.texture.getPixels(), skin.band, skin.seed, deepStep, masks());
-            skin.texture.upload();
-            skin.generation = generation;
-        }
-
+        Skin skin = skin(entity);
         return triangles ? skin.triangles : skin.quads;
     }
 
-    private static int deepFreezeStep(float gauge) {
-        if (gauge <= DEEP_FREEZE_START) return 0;
-        float t = Mth.clamp((gauge - DEEP_FREEZE_START) / (DEEP_FREEZE_END - DEEP_FREEZE_START), 0f, 1f);
-        return Math.round(t * DEEP_FREEZE_STEPS);
+    static ResourceLocation coatingTexture(LivingEntity entity) {
+        return skin(entity).id;
+    }
+
+    private static Skin skin(LivingEntity entity) {
+        Visual visual = visual(entity);
+        if (visual.skin == null) visual.skin = new Skin();
+        Skin skin = visual.skin;
+        float gauge = amount(entity);
+        long tick = entity.level().getGameTime();
+        int deep = Math.round(Mth.clamp(gauge - 3.0f, 0f, 1f) * DEEP_STEPS);
+        boolean changed = !skin.initialized || (tick - skin.lastPatternTick >= 20L
+                && Math.abs(gauge - skin.patternGauge) >= 0.5f);
+        if (changed) {
+            skin.patternGauge = gauge;
+            skin.lastPatternTick = tick;
+            skin.band = Mth.clamp(Mth.ceil(gauge * 2f), 1, 16);
+            skin.initialized = true;
+        }
+        if (changed || deep != skin.deep || skin.generation != generation) {
+            paint(skin.texture.getPixels(), skin.band, skin.seed, deep, masks());
+            skin.texture.upload();
+            skin.texture.setFilter(true, false);
+            skin.deep = deep;
+            skin.generation = generation;
+        }
+        return skin;
     }
 
     private static final class Visual {
-        final Random random = new Random(ThreadLocalRandom.current().nextLong());
         boolean pulsing;
         double time;
         double hz;
@@ -195,54 +174,56 @@ public final class FrozenSurface {
                 .register("genshinerc_frozen_coating", texture);
         final RenderType quads = new SkinLayer(id, VertexFormat.Mode.QUADS);
         final RenderType triangles = new SkinLayer(id, VertexFormat.Mode.TRIANGLES);
-
+        final long seed = ThreadLocalRandom.current().nextLong();
         boolean initialized;
         float patternGauge;
         int band;
-        int deepStep = -1;
+        int deep = -1;
         long lastPatternTick;
-        long seed;
         long generation = -1;
     }
 
     private static final class SkinLayer extends RenderType {
         SkinLayer(ResourceLocation texture, VertexFormat.Mode mode) {
-            super("genshinerc_frozen_coating_" + mode.name(), BASE.format(), mode, 4096, false, false,
+            this(RenderType.entityTranslucent(texture, false), mode);
+        }
+
+        private SkinLayer(RenderType base, VertexFormat.Mode mode) {
+            super("genshinerc_frozen_coating_" + mode.name(), base.format(), mode, 4096, false, false,
                     () -> {
-                        BASE.setupRenderState();
-                        RenderSystem.setShaderTexture(0, texture);
+                        base.setupRenderState();
                         RenderSystem.depthMask(false);
                         GlStateManager._enablePolygonOffset();
-                        GlStateManager._polygonOffset(-1.0f, -10.0f);
+                        GlStateManager._polygonOffset(-1f, -10f);
                     },
                     () -> {
                         GlStateManager._disablePolygonOffset();
                         RenderSystem.depthMask(true);
-                        BASE.clearRenderState();
+                        base.clearRenderState();
                     });
         }
     }
 
     @SubscribeEvent
     public static void tick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END || VISUALS.isEmpty()) return;
+        if (event.phase != TickEvent.Phase.END) return;
         var mc = Minecraft.getInstance();
         var iterator = VISUALS.entrySet().iterator();
         while (iterator.hasNext()) {
             var entry = iterator.next();
             LivingEntity entity = entry.getKey();
-            Visual visual = entry.getValue();
             if (entity.level() == mc.level && !entity.isRemoved() && frozen(entity)) continue;
-            if (visual.skin != null) mc.getTextureManager().release(visual.skin.id);
+            if (entry.getValue().skin != null) mc.getTextureManager().release(entry.getValue().skin.id);
             iterator.remove();
         }
+        FrozenMeshCapture.tick(mc);
     }
 
     @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
     public static final class Reload {
         @SubscribeEvent
         public static void register(RegisterClientReloadListenersEvent event) {
-            event.registerReloadListener((ResourceManagerReloadListener) manager -> {
+            event.registerReloadListener((ResourceManagerReloadListener)manager -> {
                 sheet = null;
                 generation++;
             });
@@ -265,7 +246,7 @@ public final class FrozenSurface {
             byte[] alpha = new byte[width * height];
             for (int y = 0; y < height; y++) {
                 for (int x = 0; x < width; x++) {
-                    alpha[y * width + x] = (byte) (image.getPixelRGBA(x, y) >>> 24);
+                    alpha[y * width + x] = (byte)(image.getPixelRGBA(x, y) >>> 24);
                 }
             }
             return new MaskSheet(width, width / COLS, height / ROWS, alpha);
@@ -277,11 +258,11 @@ public final class FrozenSurface {
     private record MaskSheet(int stride, int width, int height, byte[] alpha) {
         float sample(int variant, double x, double y) {
             if (x < 0 || y < 0 || x >= width - 1 || y >= height - 1) return 0f;
-            int ix = (int) x;
-            int iy = (int) y;
+            int ix = (int)x;
+            int iy = (int)y;
             int index = ((variant / COLS) * height + iy) * stride + (variant % COLS) * width + ix;
-            float tx = (float) (x - ix);
-            float ty = (float) (y - iy);
+            float tx = (float)(x - ix);
+            float ty = (float)(y - iy);
             float a = Mth.lerp(tx, alpha[index] & 255, alpha[index + 1] & 255);
             float b = Mth.lerp(tx, alpha[index + stride] & 255, alpha[index + stride + 1] & 255);
             return Mth.lerp(ty, a, b) / 255f;
@@ -293,58 +274,52 @@ public final class FrozenSurface {
     }
 
     private static int blend(int from, int to, float weight) {
-        int red = Math.round(Mth.lerp(weight, from & 255, to & 255));
-        int green = Math.round(Mth.lerp(weight, from >>> 8 & 255, to >>> 8 & 255));
-        int blue = Math.round(Mth.lerp(weight, from >>> 16 & 255, to >>> 16 & 255));
-        return rgb(red, green, blue);
+        return rgb(
+                Math.round(Mth.lerp(weight, from & 255, to & 255)),
+                Math.round(Mth.lerp(weight, from >>> 8 & 255, to >>> 8 & 255)),
+                Math.round(Mth.lerp(weight, from >>> 16 & 255, to >>> 16 & 255)));
     }
 
-    private static void paint(NativeImage image, int band, long seed, int deepStep, MaskSheet masks) {
+    private static void paint(NativeImage image, int band, long seed, int deep, MaskSheet masks) {
         float strength = (band - 1) / 15f;
-        float deepT = deepStep / (float) DEEP_FREEZE_STEPS;
-
-        int base = rgb(181 - Math.round(22 * strength), 221 - Math.round(12 * strength), 250);
-        int dark = rgb(99 - Math.round(75 * strength), 151 - Math.round(90 * strength),
-                197 - Math.round(88 * strength));
-        int edge = rgb(226, 246, 255);
-
-        int deepBase = rgb(86, 132, 196);
-        int deepDark = rgb(42, 74, 132);
-
-        base = blend(base, deepBase, deepT);
-        dark = blend(dark, deepDark, deepT);
-
+        float deepT = deep / (float)DEEP_STEPS;
+        int base = blend(rgb(181 - Math.round(22 * strength), 221 - Math.round(12 * strength), 250),
+                rgb(86, 132, 196), deepT);
+        int dark = blend(rgb(63 - Math.round(35 * strength), 114 - Math.round(55 * strength),
+                161 - Math.round(48 * strength)), rgb(26, 45, 88), deepT);
+        int edge = rgb(231, 249, 255);
         image.fillRect(0, 0, SIZE, SIZE, base);
-
         Random random = new Random(seed);
-        int count = 14 + 3 * band;
-        for (int n = 0; n < count; n++) {
+
+        for (int n = 0; n < 17 + 3 * band; n++) {
             int variant = random.nextInt(COLS * ROWS);
             int cx = random.nextInt(SIZE);
             int cy = random.nextInt(SIZE);
             double angle = random.nextDouble() * Math.PI * 2.0;
             double cos = Math.cos(angle);
             double sin = Math.sin(angle);
-            double width = 90.0 + random.nextDouble() * 105.0;
-            double height = width * (0.29 + random.nextDouble() * 0.23);
+            double width = 105.0 + random.nextDouble() * 104.0;
+            double height = width * (0.34 + random.nextDouble() * 0.19);
             double sx = masks.width / width;
             double sy = masks.height / height;
-            int rx = (int) Math.ceil(0.5 * (Math.abs(cos) * width + Math.abs(sin) * height)) + 2;
-            int ry = (int) Math.ceil(0.5 * (Math.abs(sin) * width + Math.abs(cos) * height)) + 2;
+            int rx = (int)Math.ceil(0.5 * (Math.abs(cos) * width + Math.abs(sin) * height)) + 5;
+            int ry = (int)Math.ceil(0.5 * (Math.abs(sin) * width + Math.abs(cos) * height)) + 5;
 
             for (int dy = -ry; dy <= ry; dy++) {
                 for (int dx = -rx; dx <= rx; dx++) {
                     double u = (cos * dx + sin * dy) * sx + masks.width * 0.5;
                     double v = (-sin * dx + cos * dy) * sy + masks.height * 0.5;
                     float line = masks.sample(variant, u, v);
-                    float rim = masks.sample(variant, u - 0.7, v - 1.8);
+                    line = Math.max(line, 0.83f * masks.sample(variant, u + 1.05 * sx, v));
+                    line = Math.max(line, 0.83f * masks.sample(variant, u, v - 1.20 * sy));
+                    float rim = masks.sample(variant, u - 2.0 * sx, v - 2.4 * sy);
                     if (line + rim < 0.004f) continue;
 
                     int x = (cx + dx) & WRAP;
                     int y = (cy + dy) & WRAP;
-                    int color = image.getPixelRGBA(x, y);
-                    if (rim > 0f) color = blend(color, edge, rim * 0.76f);
-                    if (line > 0f) color = blend(color, dark, line);
+                    int old = image.getPixelRGBA(x, y);
+                    int color = blend(old, edge, rim * 0.88f);
+                    color = blend(color, dark, Mth.clamp(line * 1.18f, 0f, 1f));
                     image.setPixelRGBA(x, y, color);
                 }
             }
