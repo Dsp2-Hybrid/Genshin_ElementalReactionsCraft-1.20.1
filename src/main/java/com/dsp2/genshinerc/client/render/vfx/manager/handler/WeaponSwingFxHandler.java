@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.manager.handler;
 
-import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.BladeSampler;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.BladeSegment;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.SwingFxProfile;
@@ -14,48 +14,60 @@ import net.minecraft.world.phys.Vec3;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
-import java.util.HashMap;
 import java.util.Map;
+import java.util.WeakHashMap;
 
 public final class WeaponSwingFxHandler {
+    private static final Map<LivingEntity, LastSample> LAST = new WeakHashMap<>();
+
+    private record LastSample(BladeSegment blade, int tick) {}
+
     private WeaponSwingFxHandler() {}
-    private static final Map<Integer, BladeSegment> LAST = new HashMap<>();
 
     public static void tick(LivingEntityPatch<?> patch, ItemStack stack) {
-        Object obj = patch.getOriginal();
-        if (!(obj instanceof LivingEntity e)) return;
+        Object original = patch.getOriginal();
+        if (!(original instanceof LivingEntity entity) || !entity.level().isClientSide()) return;
+
+        if (!entity.isAlive() || !patch.getEntityState().attacking() || patch.getArmature() == null) {
+            LAST.remove(entity);
+            return;
+        }
 
         SwingFxProfile profile = SwingFxProfiles.resolve(patch, stack);
-        if (profile == null) return;
-
         Joint joint = patch.getArmature().searchJointByName("Tool_R");
-        if (joint == null) return;
-
-        BladeSegment cur = BladeSampler.sample(patch, joint, profile.baseOffset(), profile.tipOffset(), Minecraft.getInstance().getPartialTick());
-        if (cur == null) return;
-
-        BladeSegment last = LAST.get(e.getId());
-        if (last != null && cur.tip().subtract(last.tip()).length() >= profile.minTipStep()) {
-
-            if (profile.sweptEffect() != null) {
-                Vec3 mid = last.tip().add(cur.tip()).scale(0.5);
-                ParticleEmitterInfo sweptInfo = ParticleEmitterInfo.create(e.level(), profile.sweptEffect())
-                        .position(mid.x, mid.y, mid.z);
-                AAALevel.addParticle(e.level(), true, sweptInfo);
-                AaapTransientLights.spawnCustom(profile.sweptEffect(), mid.x, mid.y, mid.z,
-                        Math.max(0.45f, profile.sweptScale()), 0.18f, 0.14f);
-            }
-
-            if (profile.followEffect() != null) {
-                Vec3 anchor = cur.at(profile.followAnchor());
-                ParticleEmitterInfo followInfo = ParticleEmitterInfo.create(e.level(), profile.followEffect())
-                        .position(anchor.x, anchor.y, anchor.z);
-                AAALevel.addParticle(e.level(), true, followInfo);
-                AaapTransientLights.spawnCustom(profile.followEffect(), anchor.x, anchor.y, anchor.z,
-                        Math.max(0.45f, profile.followScale()), 0.22f, 0.17f);
-            }
+        if (profile == null || joint == null) {
+            LAST.remove(entity);
+            return;
         }
-        LAST.put(e.getId(), cur);
+
+        BladeSegment current = BladeSampler.sample(patch, joint, profile.baseOffset(), profile.tipOffset(),
+                Minecraft.getInstance().getPartialTick());
+        if (current == null) {
+            LAST.remove(entity);
+            return;
+        }
+
+        LastSample previous = LAST.put(entity, new LastSample(current, entity.tickCount));
+        if (previous == null || entity.tickCount - previous.tick() > 1) return;
+
+        BladeSegment last = previous.blade();
+        if (current.tip().subtract(last.tip()).lengthSqr() < (double) profile.minTipStep() * profile.minTipStep()) return;
+
+        if (profile.sweptEffect() != null) {
+            AaapEmitterLights.markSwingEffect(profile.sweptEffect());
+            Vec3 midpoint = last.tip().add(current.tip()).scale(0.5);
+            ParticleEmitterInfo info = ParticleEmitterInfo.create(entity.level(), profile.sweptEffect())
+                    .position(midpoint.x, midpoint.y, midpoint.z);
+            AAALevel.addParticle(entity.level(), true, info);
+        }
+
+        if (profile.followEffect() != null) {
+            AaapEmitterLights.markSwingEffect(profile.followEffect());
+            Vec3 anchor = current.at(profile.followAnchor());
+            ParticleEmitterInfo info = ParticleEmitterInfo.create(entity.level(), profile.followEffect())
+                    .position(anchor.x, anchor.y, anchor.z);
+            AAALevel.addParticle(entity.level(), true, info);
+        }
     }
 
     public static void clear() {

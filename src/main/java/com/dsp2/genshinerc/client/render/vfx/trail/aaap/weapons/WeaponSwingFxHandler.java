@@ -1,10 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons;
 
-import java.util.HashMap;
-import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
-import org.slf4j.Logger;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
 import com.mojang.logging.LogUtils;
 import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
@@ -27,15 +23,20 @@ import net.minecraftforge.client.event.RenderLevelStageEvent;
 import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.slf4j.Logger;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
 public final class WeaponSwingFxHandler {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final double MAX_DISTANCE_SQR = 64.0 * 64.0;
-    private static final float SWING_LIGHT_SIZE = 1.0f;
     private static final boolean SKIP_LOCAL_FIRST_PERSON = true;
 
     private static final Map<Integer, SwingTracker> TRACKERS = new HashMap<>();
@@ -62,16 +63,10 @@ public final class WeaponSwingFxHandler {
                     && mc.options.getCameraType().isFirstPerson();
 
             LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
-            if (patch == null || patch.getArmature() == null) continue;
-
-            if (!patch.getEntityState().attacking()) {
-                continue;
-            }
+            if (patch == null || patch.getArmature() == null || !patch.getEntityState().attacking()) continue;
 
             InteractionHand hand = patch.getAttackingHand();
-            if (hand == null) {
-                hand = InteractionHand.MAIN_HAND;
-            }
+            if (hand == null) hand = InteractionHand.MAIN_HAND;
 
             Joint joint = patch.getParentJointOfHand(hand);
             if (joint == null || joint == patch.getArmature().rootJoint) continue;
@@ -81,6 +76,9 @@ public final class WeaponSwingFxHandler {
 
             SwingTracker tracker = TRACKERS.computeIfAbsent(entity.getId(), id -> new SwingTracker());
             tracker.lastSeenFrame = frame;
+            if (hideParticles && tracker.followRequested) {
+                tracker.endSwing();
+            }
             update(level, patch, joint, profile, tracker, entity.tickCount, partialTick, hideParticles);
         }
 
@@ -93,10 +91,13 @@ public final class WeaponSwingFxHandler {
 
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
-        if (event.getLevel().isClientSide()) {
-            TRACKERS.values().forEach(SwingTracker::endSwing);
-            TRACKERS.clear();
-        }
+        if (!event.getLevel().isClientSide()) return;
+
+        TRACKERS.values().forEach(SwingTracker::endSwing);
+        TRACKERS.clear();
+        AaapEmitterLights.clear();
+        AaapTransientLights.clear();
+        com.dsp2.genshinerc.client.render.vfx.manager.handler.WeaponSwingFxHandler.clear();
     }
 
     private static void update(ClientLevel level, LivingEntityPatch<?> patch, Joint joint, SwingFxProfile profile,
@@ -109,7 +110,7 @@ public final class WeaponSwingFxHandler {
         } else if (tickCount == tracker.lastTickCount) {
             start = tracker.lastPartial;
         } else if (tickCount == tracker.lastTickCount + 1) {
-            start = 0.0F;
+            start = 0f;
         } else {
             tracker.lastSegment = null;
             start = partialTick;
@@ -122,10 +123,10 @@ public final class WeaponSwingFxHandler {
             tracker.lastTickCount = tickCount;
             tracker.lastPartial = partialTick;
             if (!hideParticles) startFollow(patch, joint, profile, tracker);
-            updateLight(profile, tracker);
             return;
         }
 
+        if (!hideParticles) startFollow(patch, joint, profile, tracker);
         if (tickCount == tracker.lastTickCount && partialTick - start < 1.0E-4F) return;
 
         int samples = Math.max(1, profile.subSamples());
@@ -133,44 +134,18 @@ public final class WeaponSwingFxHandler {
             float t = Mth.lerp(i / (float) samples, start, partialTick);
             BladeSegment current = BladeSampler.sample(patch, joint, profile.baseOffset(), profile.tipOffset(), t);
             if (current == null) continue;
-            spawnInSweptQuad(level, profile, tracker, tracker.lastSegment, current, hideParticles);
+            if (!hideParticles) spawnInSweptQuad(level, profile, tracker, tracker.lastSegment, current);
             tracker.lastSegment = current;
         }
 
         tracker.lastTickCount = tickCount;
         tracker.lastPartial = partialTick;
-        
-        updateLight(profile, tracker);
-    }
-
-    private static void updateLight(SwingFxProfile profile, SwingTracker tracker) {
-        BladeSegment seg = tracker.lastSegment;
-        if (seg == null) return;
-
-        Vec3 p = seg.at(0.5f);
-
-        if (tracker.light != null && tracker.light.alive()) {
-            tracker.light.moveTo(p.x, p.y, p.z);
-            return;
-        }
-
-        boolean follow = profile.followEffect() != null;
-        ResourceLocation id = follow ? profile.followEffect() : profile.sweptEffect();
-        if (id == null) return;
-
-        
-        
-        var registered = AaapTransientLights.spec(id);
-        var spec = registered == null
-                ? new AaapTransientLights.Spec(1f, 0.59f, 0.24f, 1.7f, 3f, true)
-                : new AaapTransientLights.Spec(registered.r(), registered.g(), registered.b(),
-                        registered.intensity(), registered.radiusPerSize(), true);
-        tracker.light = AaapTransientLights.attach(id, spec, p.x, p.y, p.z, SWING_LIGHT_SIZE);
     }
 
     private static void spawnInSweptQuad(ClientLevel level, SwingFxProfile profile, SwingTracker tracker,
-                                         BladeSegment prev, BladeSegment cur, boolean hideParticles) {
-        if (profile.sweptEffect() == null) return;
+                                         BladeSegment prev, BladeSegment cur) {
+        ResourceLocation id = profile.sweptEffect();
+        if (id == null) return;
 
         Vec3 tipStep = cur.tip().subtract(prev.tip());
         if (tipStep.lengthSqr() < (double) profile.minTipStep() * profile.minTipStep()) return;
@@ -181,28 +156,13 @@ public final class WeaponSwingFxHandler {
         int count = Math.min(wanted, profile.maxSweptPerFrame() - tracker.spawnedThisFrame);
         if (count <= 0) return;
 
+        AaapEmitterLights.markSwingEffect(id);
         RandomSource random = level.random;
-        Vec3 lightAt = SweptArea.point(prev, cur, 0.72, 0.5);
-        if (tracker.spawnedThisFrame == 0 && tracker.lastTrailLightTick != level.getGameTime()) {
-            tracker.lastTrailLightTick = level.getGameTime();
-            var source = AaapTransientLights.spec(profile.sweptEffect());
-            var spec = source == null
-                    ? new AaapTransientLights.Spec(1f, 0.62f, 0.22f, 1f, 2.5f, true)
-                    : new AaapTransientLights.Spec(source.r(), source.g(), source.b(),
-                            source.intensity() * 0.52f, source.radiusPerSize() * 0.72f, true);
-            AaapTransientLights.spawnCustom(profile.sweptEffect(), spec, lightAt.x, lightAt.y, lightAt.z,
-                    Math.max(0.55f, profile.sweptScale()), 0.22f, 0.18f);
-        }
-        if (hideParticles) {
-            tracker.spawnedThisFrame += count;
-            return;
-        }
         for (int i = 0; i < count; i++) {
             double bladeFraction = Math.sqrt(random.nextDouble());
             double timeFraction = random.nextDouble();
             Vec3 pos = SweptArea.point(prev, cur, bladeFraction, timeFraction);
-
-            ParticleEmitterInfo info = ParticleEmitterInfo.create(level, profile.sweptEffect())
+            ParticleEmitterInfo info = ParticleEmitterInfo.create(level, id)
                     .position(pos)
                     .rotationFromForward(tipStep, random.nextFloat() * (float) (Math.PI * 2.0))
                     .scale(profile.sweptScale());
@@ -216,6 +176,7 @@ public final class WeaponSwingFxHandler {
         if (id == null || tracker.followRequested) return;
         tracker.followRequested = true;
         int swingId = tracker.swingId;
+        AaapEmitterLights.markSwingEffect(id);
 
         EffectRegistry.load(id)
                 .thenAcceptAsync(effek -> attachFollow(effek, patch, joint, profile, tracker, swingId), Minecraft.getInstance())
@@ -230,15 +191,15 @@ public final class WeaponSwingFxHandler {
 
     private static void attachFollow(EffectDefinition effek, LivingEntityPatch<?> patch, Joint joint, SwingFxProfile profile,
                                      SwingTracker tracker, int swingId) {
-        if (tracker.swingId != swingId) return;
+        if (tracker.swingId != swingId || !patch.getOriginal().isAlive()) return;
         ParticleEmitter emitter = effek.play();
         if (emitter == ParticleEmitter.dummy(emitter.type)) return;
 
         float scale = profile.followScale();
         emitter.setScale(scale, scale, scale);
+        tracker.follow = emitter;
         followBlade(emitter, patch, joint, profile, tracker, swingId, Minecraft.getInstance().getFrameTime());
         emitter.addPreDrawCallback((em, partial) -> followBlade(em, patch, joint, profile, tracker, swingId, partial));
-        tracker.follow = emitter;
     }
 
     private static void followBlade(ParticleEmitter emitter, LivingEntityPatch<?> patch, Joint joint, SwingFxProfile profile,
@@ -251,6 +212,7 @@ public final class WeaponSwingFxHandler {
             emitter.stop();
             return;
         }
+
         BladeSegment segment = BladeSampler.sample(patch, joint, profile.baseOffset(), profile.tipOffset(), partial);
         if (segment == null) return;
 
