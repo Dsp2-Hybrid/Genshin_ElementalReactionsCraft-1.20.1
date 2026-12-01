@@ -16,4 +16,19 @@ public abstract class MixinAaaEmitterPosition {
         AaaEntityOcclusion.position(emitter, x, y, z);
         AaapEmitterLights.position(emitter, x, y, z);
     }
+
+    @Inject(method = "setScale(FFF)V", at = @At("TAIL"), require = 0)
+    private void genshinerc$lightSize(float x, float y, float z, CallbackInfo ci) {
+        AaapEmitterLights.size((ParticleEmitter) (Object) this, x, y, z);
+    }
+
+    @Inject(method = "internalUpdateProgress(F)V", at = @At("TAIL"), require = 0)
+    private void genshinerc$lightProgress(float frames, CallbackInfo ci) {
+        AaapEmitterLights.advance((ParticleEmitter) (Object) this, frames);
+    }
+
+    @Inject(method = "stop()V", at = @At("HEAD"), require = 0)
+    private void genshinerc$removeLight(CallbackInfo ci) {
+        AaapEmitterLights.stop((ParticleEmitter) (Object) this);
+    }
 }

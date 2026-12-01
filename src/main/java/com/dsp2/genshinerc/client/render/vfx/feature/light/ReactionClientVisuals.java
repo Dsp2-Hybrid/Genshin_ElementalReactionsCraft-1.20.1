@@ -70,7 +70,8 @@ public final class ReactionClientVisuals {
 
     private static final Map<ZoneKey, Ambient> ZONES = new HashMap<>();
     private static final Map<Integer, Ambient> SHARDS = new HashMap<>();
-    private static final Map<Integer, Long> BURST_CORES = new HashMap<>();
+    private static final java.util.Set<DendroCoreEntity> BURST_CORES =
+            java.util.Collections.newSetFromMap(new java.util.WeakHashMap<>());
     private static ClientLevel world;
 
     private ReactionClientVisuals() {}
@@ -85,7 +86,11 @@ public final class ReactionClientVisuals {
         if (flash != null) {
             String key = "reaction." + packet.kind().name().toLowerCase(Locale.ROOT);
             var scale = AaapLightExtraBoost.scale(key);
-            int rgb = packet.color() == 0 || packet.kind() == Kind.BLOOM || packet.kind() == Kind.HYPERBLOOM ? flash.color() : packet.color();
+            int suppliedColor = packet.color() & 0xFFFFFF;
+            int rgb = switch (packet.kind()) {
+                case BLOOM, BURGEON, HYPERBLOOM, BLOCK, PARRY -> flash.color();
+                default -> suppliedColor == 0 || suppliedColor == 0xFFFFFF ? flash.color() : suppliedColor;
+            };
             if (packet.kind() == Kind.SWIRL) scale = AaapLightExtraBoost.scale(key + "." + swirlKey(rgb), scale);
 
             AaapTransientLights.spawnCustom(new AaapTransientLights.Spec(red(rgb), green(rgb), blue(rgb),
@@ -93,15 +98,30 @@ public final class ReactionClientVisuals {
 
             switch (packet.kind()) {
                 case BLOOM, BURGEON, HYPERBLOOM -> {
-                    DendroCoreEntity nearest = null;
-                    double distance = 0.85 * 0.85;
-                    for (Entity entity : level.entitiesForRendering()) {
-                        if (!(entity instanceof DendroCoreEntity core) || core.isRemoved()
-                                || core.isHoming() != (packet.kind() == Kind.HYPERBLOOM)) continue;
-                        double d = Math.min(core.position().distanceToSqr(at), core.position().add(0, core.visualHeight(0f), 0).distanceToSqr(at));
-                        if (d <= distance) { distance = d; nearest = core; }
+                    boolean homing = packet.kind() == Kind.HYPERBLOOM;
+                    Entity indicated = packet.entityId() >= 0 ? level.getEntity(packet.entityId()) : null;
+                    DendroCoreEntity nearest = indicated instanceof DendroCoreEntity core && core.isHoming() == homing
+                            ? core : null;
+
+                    if (nearest == null) {
+                        float partial = Minecraft.getInstance().getFrameTime();
+                        double reach = homing ? 2.10 : 1.10;
+                        double distance = reach * reach;
+                        for (Entity entity : level.entitiesForRendering()) {
+                            if (!(entity instanceof DendroCoreEntity core) || core.isRemoved()
+                                    || core.isHoming() != homing || BURST_CORES.contains(core)) continue;
+                            Vec3 now = core.position();
+                            Vec3 rendered = core.getPosition(partial);
+                            Vec3 lit = rendered.add(0, core.visualHeight(partial), 0);
+                            double d = Math.min(now.distanceToSqr(at), Math.min(rendered.distanceToSqr(at), lit.distanceToSqr(at)));
+                            if (d <= distance) {
+                                distance = d;
+                                nearest = core;
+                            }
+                        }
                     }
-                    if (nearest != null) BURST_CORES.put(nearest.getId(), level.getGameTime() + 8L);
+
+                    if (nearest != null) BURST_CORES.add(nearest);
                     ReactionFragments.bloom(level, at, packet.kind());
                 }
                 case SHIELD_BREAK -> ReactionFragments.shield(level, at, rgb, packet.radius(), packet.key());
@@ -133,13 +153,14 @@ public final class ReactionClientVisuals {
         useLevel(level);
         if (level == null || minecraft.player == null || minecraft.isPaused()) return;
 
-        long now = level.getGameTime(); BURST_CORES.values().removeIf(end -> end <= now);
+        long now = level.getGameTime();
+        BURST_CORES.removeIf(Entity::isRemoved);
         Vec3 listener = minecraft.player.position();
         var audibleShards = new HashSet<Integer>();
         for (Entity entity : level.entitiesForRendering()) {
             if (entity.isRemoved() || entity.distanceToSqr(listener) > 38 * 38) continue;
             if (entity instanceof DendroCoreEntity core) {
-                if (!BURST_CORES.containsKey(core.getId()) && core.remainingVisualTicks(0f) > 0f) coreParticles(level, core, now);
+                if (!BURST_CORES.contains(core) && core.remainingVisualTicks(0f) > 0f) coreParticles(level, core, now);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
                     && !CrystallizeShardDrop.expired(shard)) {
                 CrystallizeShardClientVisuals.particles(level, shard);
@@ -204,7 +225,7 @@ public final class ReactionClientVisuals {
             if (entity.isRemoved() || entity.distanceToSqr(camera) > 44 * 44) continue;
             Vec3 at = entity.getPosition(partial);
             if (entity instanceof DendroCoreEntity core) {
-                if (BURST_CORES.containsKey(core.getId()) || core.remainingVisualTicks(partial) <= 0f) continue;
+                if (BURST_CORES.contains(core) || core.remainingVisualTicks(partial) <= 0f) continue;
                 float fade = tail(core.lifeFraction(partial), 0.25f);
                 add(lights, core.isHoming() ? "ambient.missile" : "ambient.core",
                         core.isHoming() ? MISSILE : CORE, at.add(0, core.visualHeight(partial), 0), 0, fade, 1f);

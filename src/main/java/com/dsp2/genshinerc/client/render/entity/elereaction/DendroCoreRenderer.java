@@ -65,6 +65,7 @@ public final class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity> {
         boolean missile = core.isHoming();
 
         stack.pushPose();
+        try {
         stack.translate(0, core.visualHeight(partial), 0);
         if (missile && core.getDeltaMovement().lengthSqr() > 0.002) {
             var heading = core.getDeltaMovement().normalize();
@@ -95,7 +96,18 @@ public final class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity> {
             VertexConsumer buffer = buffers.getBuffer(CrystallizeShardRenderTypes.CORE_SOLID);
             for (Face face : HULL) draw(buffer, model, face, age, alpha, missile);
         }
-        VertexConsumer glaze=buffers.getBuffer(CrystallizeShardRenderTypes.CORE_GLAZE); Matrix4f shell=new Matrix4f(model).scale(1.046f,1.028f,1.046f); Matrix4f ribs=new Matrix4f(model).scale(1.017f,1.012f,1.017f); for(Face face:HULL){var n=new Vector3f(face.b()).sub(face.a()).cross(new Vector3f(face.c()).sub(face.a())).normalize(); float light=Math.max(0f,n.dot(LIGHT)); draw(glaze,shell,face,age,alpha*(0.06f+0.14f*light),missile); if(light>0.43f)draw(glaze,ribs,face,age,alpha*0.13f,missile);} stack.popPose();
+        VertexConsumer glaze = buffers.getBuffer(CrystallizeShardRenderTypes.CORE_GLAZE);
+        Matrix4f shell = new Matrix4f(model).scale(1.046f, 1.028f, 1.046f);
+        Matrix4f ribs = new Matrix4f(model).scale(1.017f, 1.012f, 1.017f);
+        for (Face face : HULL) {
+            Vector3f normal = new Vector3f(face.b()).sub(face.a()).cross(new Vector3f(face.c()).sub(face.a())).normalize();
+            float light = Math.max(0f, normal.dot(LIGHT));
+            if (light > 0.12f) draw(glaze, shell, face, age, alpha * (0.14f + 0.20f * light), missile);
+            if (light > 0.58f) draw(glaze, ribs, face, age, alpha * 0.20f, missile);
+        }
+        } finally {
+            stack.popPose();
+        }
         super.render(core, yaw, partial, stack, buffers, packedLight);
     }
 
@@ -141,13 +153,17 @@ public final class DendroCoreRenderer extends EntityRenderer<DendroCoreEntity> {
         faces.add(normal.dot(center) < 0f ? new Face(a, c, b, color) : new Face(a, b, c, color));
     }
 
-    private static void draw(VertexConsumer buffer, Matrix4f model, Face face, float age, float opacity, boolean missile) {
-        var normal = new Vector3f(face.b()).sub(face.a()).cross(new Vector3f(face.c()).sub(face.a())).normalize();
+    private static void draw(VertexConsumer out, Matrix4f model, Face face, float age, float opacity,
+                             boolean missile) {
+        Vector3f normal = new Vector3f(face.b()).sub(face.a()).cross(new Vector3f(face.c()).sub(face.a())).normalize();
         float shade = 0.44f + 0.56f * Math.max(0f, normal.dot(LIGHT));
-        float shine = 0.18f + 0.14f*Mth.sin(age*0.12f+normal.y*3f)+(missile?0.14f:0f); int color=ReactionFragments.mix(0x162D24,face.color(),shade); int ridge=ReactionFragments.mix(color,0xC2E46E,shine);
+        float shine = 0.18f + 0.14f * Mth.sin(age * 0.12f + normal.y * 3f) + (missile ? 0.14f : 0f);
+        int color = ReactionFragments.mix(0x162D24, face.color(), shade);
+        int ridge = ReactionFragments.mix(color, 0xC2E46E, shine);
         int alpha = Math.round(opacity * 255f);
-        ReactionFragments.vertex(buffer, model, face.a(), ridge, alpha);
-        ReactionFragments.vertex(buffer, model, face.b(), color, alpha);
-        ReactionFragments.vertex(buffer, model, face.c(), color, alpha);
+        model.transformDirection(normal).normalize();
+        CrystallizeShardRenderTypes.vertex(out, model, face.a(), normal, ridge, alpha);
+        CrystallizeShardRenderTypes.vertex(out, model, face.b(), normal, color, alpha);
+        CrystallizeShardRenderTypes.vertex(out, model, face.c(), normal, color, alpha);
     }
 }

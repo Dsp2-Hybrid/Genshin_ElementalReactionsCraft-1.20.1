@@ -3,6 +3,8 @@ package com.dsp2.genshinerc.mixin.mods.core.combat.epicfight;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import net.minecraft.world.damagesource.DamageSource;
+import net.minecraftforge.event.entity.living.LivingFallEvent;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -13,6 +15,7 @@ import yesman.epicfight.api.animation.types.EntityState;
 import yesman.epicfight.api.utils.AttackResult;
 import yesman.epicfight.api.utils.datastruct.TypeFlexibleHashMap;
 import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
+import yesman.epicfight.world.damagesource.StunType;
 
 @Mixin(value = LivingEntityPatch.class, remap = false)
 public abstract class MixinEfKnockdownDamage {
@@ -36,6 +39,10 @@ public abstract class MixinEfKnockdownDamage {
             state.setState(EntityState.HURT_LEVEL, 2);
             genshinerc$controlledState = state;
         }
+        boolean down = ZhenMieManager.paralyzed(entity) || cir.getReturnValue().knockDown();
+        genshinerc$controlledState.setState(EntityState.KNOCKDOWN, down);
+        genshinerc$controlledState.setState(EntityState.TURNING_LOCKED, down);
+        genshinerc$controlledState.setState(EntityState.UPDATE_LIVING_MOTION, !down);
         genshinerc$controlledState.setState(EntityState.HURT_LEVEL,
                 entity.level().isClientSide() || ZhenMieManager.paralyzed(entity) ? 2 : 1);
         cir.setReturnValue(genshinerc$controlledState);
@@ -52,5 +59,24 @@ public abstract class MixinEfKnockdownDamage {
                 || (state != null && state.getState(EntityState.KNOCKDOWN)))) {
             cir.setReturnValue(AttackResult.success(amount));
         }
+    }
+
+    @Inject(method = "onFall", at = @At("HEAD"), cancellable = true)
+    private void genshinerc$preserveDownPoseOnLanding(LivingFallEvent event, CallbackInfo ci) {
+        LivingEntityPatch<?> patch = (LivingEntityPatch<?>) (Object) this;
+        LivingEntity entity = patch.getOriginal();
+        if (entity == null || !ZhenMieManager.paralyzed(entity)) return;
+        if (patch.isAirborneState()) patch.setAirborneState(false);
+        ci.cancel();
+    }
+
+    @Inject(method = "applyStun(Lyesman/epicfight/world/damagesource/StunType;F)Z",
+            at = @At("HEAD"), cancellable = true)
+    private void genshinerc$preserveDownPoseDuringStun(StunType type, float duration,
+                                                      CallbackInfoReturnable<Boolean> cir) {
+        LivingEntityPatch<?> patch = (LivingEntityPatch<?>) (Object) this;
+        LivingEntity entity = patch.getOriginal();
+        if (entity != null && ZhenMieManager.paralyzed(entity) && patch.getEntityState().knockDown()
+                && type != StunType.KNOCKDOWN) cir.setReturnValue(false);
     }
 }

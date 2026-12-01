@@ -15,6 +15,7 @@ public final class ElementEmitterAlpha {
         return a == null ? 1.0f : a;
     }
 
+    public static boolean has(ParticleEmitter emitter) { return ALPHA.containsKey(emitter); }
     public static void put(ParticleEmitter e, float a) { ALPHA.put(e, a); }
     public static void remove(ParticleEmitter e) { ALPHA.remove(e); }
     public static void clear() { ALPHA.clear(); }

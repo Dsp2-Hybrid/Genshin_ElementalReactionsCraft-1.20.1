@@ -1,5 +1,8 @@
 package com.dsp2.genshinerc.client.render.entity.elereaction;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import com.dsp2.genshinerc.common.core.reaction.CrystallizeShardDrop;
 import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
 import net.minecraft.client.Minecraft;
@@ -26,6 +29,8 @@ import java.util.Comparator;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT)
 public final class ReactionFragments {
+    private static final MultiBufferSource.BufferSource BUFFER =
+            MultiBufferSource.immediate(new BufferBuilder(65536));
     private static final ArrayDeque<Fragment> ACTIVE = new ArrayDeque<>();
     private static final int MAX = 480;
     private static ClientLevel world;
@@ -61,23 +66,26 @@ public final class ReactionFragments {
     public static void shield(ClientLevel level, Vec3 center, int rgb, float radius, long seed) {
         switchWorld(level);
         RandomSource random = RandomSource.create(seed);
-        float shell = Mth.clamp(radius, 0.55f, 2.1f);
-        for (int i = 0; i < 42; i++) {
-            double up = 1.0 - 2.0 * (i + 0.5) / 42.0;
-            double angle = i * 2.399963229728653 + random.nextFloat() * 0.27;
-            double horizontal = Math.sqrt(Math.max(0.0, 1 - up * up));
+        float shell = Mth.clamp(radius, 0.55f, 3.8f);
+        int pieces = 54;
+        for (int i = 0; i < pieces; i++) {
+            double up = 1.0 - 2.0 * (i + 0.5) / pieces;
+            double angle = i * 2.399963229728653 + random.nextFloat() * 0.23;
+            double horizontal = Math.sqrt(Math.max(0.0, 1.0 - up * up));
             Vec3 normal = new Vec3(Math.cos(angle) * horizontal, up, Math.sin(angle) * horizontal);
-            Vec3 position = center.add(normal.multiply(shell, shell * 0.96, shell));
-            Vec3 velocity = normal.scale(0.15 + random.nextDouble() * 0.31).add(0, 0.12, 0);
-            int color = mix(rgb, i % 4 == 0 ? 0xFFF3CF : 0xFFFFFF, 0.12f + random.nextFloat() * 0.33f);
-            add(new Fragment(position, velocity, random, (0.082f + random.nextFloat() * 0.14f)
-                    * (float) Math.sqrt(shell), color, 23 + random.nextInt(14), true));
+            Vec3 at = center.add(normal.multiply(shell, shell * 0.96, shell));
+            Vec3 drift = normal.scale(0.11 + random.nextDouble() * 0.25).add(0, 0.14, 0);
+            float scale = (0.135f + random.nextFloat() * 0.19f) * (float) Math.sqrt(shell);
+            int color = mix(rgb, i % 4 == 0 ? 0xFFF2C8 : 0xFFFFFF, 0.26f + random.nextFloat() * 0.36f);
+            add(new Fragment(at, drift, random, scale, color, 29 + random.nextInt(16), true));
         }
-        for (int i = 0; i < 10; i++) {
-            double theta = i * Math.PI * 2 / 10;
-            level.addParticle(CrystallizeShardDrop.dust(rgb, 1.05f),
-                    center.x + Math.cos(theta) * shell, center.y, center.z + Math.sin(theta) * shell,
-                    Math.cos(theta) * 0.20, 0.11, Math.sin(theta) * 0.20);
+        for (int i = 0; i < 16; i++) {
+            double theta = (i + random.nextDouble() * 0.25) * Math.PI * 2.0 / 16.0;
+            double x = Math.cos(theta), z = Math.sin(theta);
+            int edge = mix(rgb, 0xFFFFFF, i % 3 == 0 ? 0.75f : 0.36f);
+            level.addParticle(CrystallizeShardDrop.dust(edge, 1.12f),
+                    center.x + x * shell, center.y + (random.nextDouble() - 0.5) * shell * 0.55,
+                    center.z + z * shell, x * 0.23, 0.11, z * 0.23);
         }
     }
 
@@ -166,49 +174,57 @@ public final class ReactionFragments {
         float partial = event.getPartialTick();
         var sorted = new ArrayList<>(ACTIVE);
         sorted.sort(Comparator.<Fragment>comparingDouble(f -> f.position.distanceToSqr(camera)).reversed());
-
-        var buffers = minecraft.renderBuffers().bufferSource();
-        var vertices = buffers.getBuffer(CrystallizeShardRenderTypes.EDGE);
+        var type = CrystallizeShardRenderTypes.FRAGMENTS;
+        var vertices = BUFFER.getBuffer(type);
         Matrix4f matrix = event.getPoseStack().last().pose();
-        for (Fragment fragment : sorted) {
-            if (fragment.position.distanceToSqr(camera) > 42.0 * 42.0) continue;
-            float remaining = fragment.lifetime - fragment.age - partial;
-            float life = Mth.clamp(remaining / (fragment.lifetime * 0.52f), 0f, 1f);
-            float fade = life * life * (3f - 2f * life);
-            int alpha = Math.round(fade * (fragment.crystal ? 241 : 225));
-            if (alpha < 2) continue;
-            Vec3 position = fragment.previous.lerp(fragment.position, partial).subtract(camera);
-            Quaternionf rotation = new Quaternionf().rotateAxis(fragment.phase + (fragment.age + partial) * fragment.spin,
-                    fragment.axis.x, fragment.axis.y, fragment.axis.z);
-            float size = fragment.size * (0.73f + 0.27f * fade);
-            Vector3f p = point(-0.82f, -0.31f, 0.0f, size, rotation, position);
-            Vector3f q = point(0.74f, -0.51f, 0.0f, size, rotation, position);
-            Vector3f r = point(0.32f, fragment.shape, 0.0f, size, rotation, position);
-            Vector3f crest = point(0.08f, -0.02f, fragment.crystal ? 0.36f : 0.23f, size, rotation, position);
-            int lit = mix(fragment.color, 0xFFFFFF, fragment.crystal ? 0.31f : 0.14f);
-            int dark = mix(fragment.color, 0x241926, 0.44f);
-            vertex(vertices, matrix, p, fragment.color, alpha);
-            vertex(vertices, matrix, q, lit, alpha);
-            vertex(vertices, matrix, crest, lit, alpha);
-            vertex(vertices, matrix, q, fragment.color, alpha);
-            vertex(vertices, matrix, r, lit, alpha);
-            vertex(vertices, matrix, crest, dark, alpha);
-            vertex(vertices, matrix, r, fragment.color, alpha);
-            vertex(vertices, matrix, p, dark, alpha);
-            vertex(vertices, matrix, crest, lit, alpha);
+        try {
+            for (Fragment fragment : sorted) {
+                if (fragment.position.distanceToSqr(camera) > 56.0 * 56.0) continue;
+                float age = fragment.age + partial;
+                float remaining = fragment.lifetime - age;
+                float life = Mth.clamp(remaining / (fragment.lifetime * 0.58f), 0f, 1f);
+                float fade = life * life * (3f - 2f * life);
+                int alpha = Math.round(fade * (fragment.crystal ? 255 : 233));
+                if (alpha < 4) continue;
+
+                Vec3 position = fragment.previous.lerp(fragment.position, partial).subtract(camera);
+                Quaternionf rotation = new Quaternionf().rotateAxis(fragment.phase + age * fragment.spin,
+                        fragment.axis.x, fragment.axis.y, fragment.axis.z);
+                float size = fragment.size * (0.74f + 0.26f * fade);
+                Vector3f p = point(-0.88f, -0.34f, 0f, size, rotation, position);
+                Vector3f q = point(0.77f, -0.54f, 0f, size, rotation, position);
+                Vector3f r = point(0.29f, fragment.shape, 0f, size, rotation, position);
+                Vector3f top = point(0.08f, -0.02f, fragment.crystal ? 0.39f : 0.23f, size, rotation, position);
+                Vector3f back = point(-0.04f, 0.03f, fragment.crystal ? -0.29f : -0.15f, size, rotation, position);
+                float flash = fragment.crystal ? Mth.clamp(1f - age / 10f, 0f, 1f) : 0f;
+                int lit = mix(fragment.color, 0xFFFFFF, (fragment.crystal ? 0.40f : 0.18f) + flash * 0.28f);
+                int dark = mix(fragment.color, 0x221A29, fragment.crystal ? 0.46f : 0.28f);
+                facet(vertices, matrix, p, q, top, fragment.color, lit, lit, alpha);
+                facet(vertices, matrix, q, r, top, lit, fragment.color, dark, alpha);
+                facet(vertices, matrix, r, p, top, lit, dark, lit, alpha);
+                if (fragment.crystal) {
+                    facet(vertices, matrix, q, p, back, lit, fragment.color, dark, alpha);
+                    facet(vertices, matrix, r, q, back, fragment.color, lit, lit, alpha);
+                    facet(vertices, matrix, p, r, back, dark, lit, fragment.color, alpha);
+                }
+            }
+        } finally {
+            BUFFER.endBatch(type);
         }
-        buffers.endBatch(CrystallizeShardRenderTypes.EDGE);
+    }
+
+    private static void facet(VertexConsumer out, Matrix4f matrix, Vector3f a, Vector3f b, Vector3f c,
+                              int ca, int cb, int cc, int alpha) {
+        Vector3f normal = new Vector3f(b).sub(a).cross(new Vector3f(c).sub(a));
+        matrix.transformDirection(normal).normalize();
+        CrystallizeShardRenderTypes.vertex(out, matrix, a, normal, ca, alpha);
+        CrystallizeShardRenderTypes.vertex(out, matrix, b, normal, cb, alpha);
+        CrystallizeShardRenderTypes.vertex(out, matrix, c, normal, cc, alpha);
     }
 
     private static Vector3f point(float x, float y, float z, float size, Quaternionf rotation, Vec3 position) {
         return new Vector3f(x, y, z).mul(size).rotate(rotation)
                 .add((float) position.x, (float) position.y, (float) position.z);
-    }
-
-    static void vertex(com.mojang.blaze3d.vertex.VertexConsumer buffer, Matrix4f matrix,
-                       Vector3f point, int color, int alpha) {
-        buffer.vertex(matrix, point.x, point.y, point.z)
-                .color((color >>> 16) & 255, (color >>> 8) & 255, color & 255, alpha).endVertex();
     }
 
     static int mix(int first, int second, float t) {

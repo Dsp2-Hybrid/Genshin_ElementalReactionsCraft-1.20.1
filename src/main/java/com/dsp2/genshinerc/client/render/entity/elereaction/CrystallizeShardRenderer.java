@@ -95,9 +95,10 @@ public final class CrystallizeShardRenderer {
                 Math.max(0f, Mth.cos(age * 0.055f + facet * 1.0472f)), 5.0)) * life;
         int shaded = tint(rgb, lighting, reflection);
         int highlight = tint(rgb, lighting + 0.12f, reflection + 0.04f);
-        vertex(buffer, matrix, first, highlight, alpha);
-        vertex(buffer, matrix, second, shaded, alpha);
-        vertex(buffer, matrix, third, shaded, alpha);
+        matrix.transformDirection(normal).normalize();
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, first, normal, highlight, alpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, second, normal, shaded, alpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, third, normal, shaded, alpha);
     }
 
     private static void edge(VertexConsumer buffer, Matrix4f matrix, List<Vector3f> hull,
@@ -145,12 +146,13 @@ public final class CrystallizeShardRenderer {
 
     private static void strip(VertexConsumer buffer, Matrix4f matrix, Vector3f a, Vector3f b, Vector3f c, Vector3f d,
                               int color, int nearAlpha, int farAlpha) {
-        vertex(buffer, matrix, a, color, nearAlpha);
-        vertex(buffer, matrix, b, color, nearAlpha);
-        vertex(buffer, matrix, c, color, farAlpha);
-        vertex(buffer, matrix, b, color, nearAlpha);
-        vertex(buffer, matrix, d, color, farAlpha);
-        vertex(buffer, matrix, c, color, farAlpha);
+        Vector3f normal = matrix.transformDirection(new Vector3f(0f, 0f, -1f)).normalize();
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, a, normal, color, nearAlpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, b, normal, color, nearAlpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, c, normal, color, farAlpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, b, normal, color, nearAlpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, d, normal, color, farAlpha);
+        CrystallizeShardRenderTypes.vertex(buffer, matrix, c, normal, color, farAlpha);
     }
 
     private static List<Vector3f> convexHull(List<Vector3f> points) {
@@ -188,8 +190,4 @@ public final class CrystallizeShardRenderer {
         return Mth.clamp(Math.round(value * light + (255 - value) * reflection), 0, 255);
     }
 
-    private static void vertex(VertexConsumer buffer, Matrix4f matrix, Vector3f point, int rgb, int alpha) {
-        buffer.vertex(matrix, point.x, point.y, point.z)
-                .color((rgb >> 16) & 255, (rgb >> 8) & 255, rgb & 255, alpha).endVertex();
-    }
 }

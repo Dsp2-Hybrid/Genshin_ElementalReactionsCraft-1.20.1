@@ -1,8 +1,10 @@
 package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
 import com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterAlpha;
+import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;
 import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
@@ -15,103 +17,183 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 public final class AaapEmitterLights {
-    private static final Map<ParticleEmitter, EmitterState> EMITTERS = new WeakHashMap<>();
-    private static final Set<ResourceLocation> SWING_EFFECTS = new HashSet<>();
-    private static boolean discoveryNeeded;
-    private static long lastDiscovery = Long.MIN_VALUE;
+    private static final Map<ParticleEmitter, State> ACTIVE = new WeakHashMap<>();
+    private static final Map<EffectDefinition, Float> TERMS = new WeakHashMap<>();
+    private static final Set<ResourceLocation> SWINGS = new HashSet<>();
+    private static long lastScan = Long.MIN_VALUE;
+    private static boolean needsScan;
 
-    private static final class EmitterState {
+    private static final class State {
         Vec3 position;
         ResourceLocation id;
+        float size = 1f;
+        float term;
+        float hitFallback;
+        float hitFade;
+        double birth;
+        float nativeFrames;
+        boolean hasNativeFrames;
+        boolean hit;
+        int moved;
     }
 
     private AaapEmitterLights() {}
 
     public static void markSwingEffect(ResourceLocation id) {
-        if (id != null) SWING_EFFECTS.add(id);
+        if (id != null) SWINGS.add(id);
     }
 
     public static void position(ParticleEmitter emitter, double x, double y, double z) {
-        if (emitter.type != ParticleEmitter.Type.WORLD
-                || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+        if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
+        State state = state(emitter);
+        if (state == null) return;
+        Vec3 next = new Vec3(x, y, z);
+        if (state.position != null && state.position.distanceToSqr(next) > 0.000004 && state.moved < 3) state.moved++;
+        state.position = next;
+    }
 
-        EmitterState state = EMITTERS.get(emitter);
-        if (state == null) {
-            state = new EmitterState();
-            EMITTERS.put(emitter, state);
-            discoveryNeeded = true;
-        }
-        state.position = new Vec3(x, y, z);
+    public static void size(ParticleEmitter emitter, float x, float y, float z) {
+        if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) return;
+        State state = state(emitter);
+        if (state == null) return;
+        state.size = Mth.clamp((float) Math.cbrt(Math.abs((double) x * y * z)), 0f, 8f);
+    }
+
+    public static void advance(ParticleEmitter emitter, float frames) {
+        State state = ACTIVE.get(emitter);
+        if (state == null || !Float.isFinite(frames) || frames <= 0f) return;
+        state.hasNativeFrames = true;
+        state.nativeFrames += frames;
+    }
+
+    public static void stop(ParticleEmitter emitter) {
+        ACTIVE.remove(emitter);
+        AaapLightRegistry.remove(emitter);
+    }
+
+    public static void bindHit(ParticleEmitter emitter, EffectDefinition definition, ResourceLocation id,
+                               float durationSeconds, float fadeSeconds) {
+        State state = state(emitter);
+        if (state == null) return;
+        state.id = id;
+        state.term = TERMS.computeIfAbsent(definition, AaapEmitterLights::authoredTerm);
+        state.hit = true;
+        state.hitFallback = Float.isFinite(durationSeconds) && durationSeconds > 0
+                ? Mth.clamp(durationSeconds * 60f, 3f, 180f) : 21f;
+        state.hitFade = Float.isFinite(fadeSeconds) && fadeSeconds > 0
+                ? Mth.clamp(fadeSeconds * 60f, 2f, 24f) : 9f;
+    }
+
+    private static State state(ParticleEmitter emitter) {
+        var mc = Minecraft.getInstance();
+        if (emitter.type != ParticleEmitter.Type.WORLD || mc.level == null) return null;
+        return ACTIVE.computeIfAbsent(emitter, ignored -> {
+            State state = new State();
+            state.birth = mc.level.getGameTime() + Mth.clamp(mc.getFrameTime(), 0f, 1f);
+            needsScan = true;
+            return state;
+        });
     }
 
     public static void clear() {
-        EMITTERS.clear();
-        discoveryNeeded = false;
-        lastDiscovery = Long.MIN_VALUE;
+        ACTIVE.clear();
+        TERMS.clear();
+        lastScan = Long.MIN_VALUE;
+        needsScan = false;
     }
 
-    private static void discoverEffects(long tick) {
-        if (!discoveryNeeded && lastDiscovery == tick) return;
-        discoveryNeeded = false;
-        lastDiscovery = tick;
+    private static void discover(long tick) {
+        if (lastScan == tick && !needsScan) return;
+        lastScan = tick;
+        needsScan = false;
 
-        if (EMITTERS.isEmpty()) return;
-
+        ACTIVE.entrySet().removeIf(entry -> tick - entry.getValue().birth > 2.0 && !entry.getKey().exists());
+        if (ACTIVE.isEmpty()) return;
         EffectRegistry.entries().forEach(entry -> entry.getValue().lazyGet().ifPresent(definition ->
                 definition.emitters(ParticleEmitter.Type.WORLD).forEach(emitter -> {
-                    EmitterState state = EMITTERS.get(emitter);
-                    if (state != null) state.id = entry.getKey();
+                    State state = ACTIVE.get(emitter);
+                    if (state == null || state.id != null) return;
+                    state.id = entry.getKey();
+                    state.term = TERMS.computeIfAbsent(definition, AaapEmitterLights::authoredTerm);
                 })));
     }
 
-    static void collect(ClientLevel level, Vec3 camera, float partial, List<AaapLightRegistry.Light> lights) {
-        discoverEffects(level.getGameTime());
-        int explicitCount = lights.size();
+    private static float authoredTerm(EffectDefinition definition) {
+        try {
+            Object effect = definition.getClass().getMethod("getEffect").invoke(definition);
+            if (effect == null) return 0f;
+            Object max;
+            try {
+                max = effect.getClass().getMethod("maxTerm").invoke(effect);
+            } catch (NoSuchMethodException ignored) {
+                Object impl = effect.getClass().getMethod("getImpl").invoke(effect);
+                if (impl == null) return 0f;
+                max = impl.getClass().getMethod("GetTermMax").invoke(impl);
+            }
+            if (max instanceof Number number) {
+                float frames = number.floatValue();
+                if (frames >= 1f && frames <= 18000f) return frames;
+            }
+        } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+            return 0f;
+        }
+        return 0f;
+    }
 
-        for (var entry : EMITTERS.entrySet()) {
+    static void collect(ClientLevel level, Vec3 camera, float partial, List<AaapLightRegistry.Light> lights) {
+        discover(level.getGameTime());
+        double now = level.getGameTime() + Mth.clamp(partial, 0f, 1f);
+
+        for (var entry : ACTIVE.entrySet()) {
             ParticleEmitter emitter = entry.getKey();
-            EmitterState state = entry.getValue();
+            State state = entry.getValue();
             Vec3 at = state.position;
-            if (emitter == null || state.id == null || at == null
+            if (emitter == null || state.id == null || at == null || state.size <= 0f
                     || at.distanceToSqr(camera) > 42.0 * 42.0
-                    || !emitter.exists() || !emitter.isVisible()) continue;
+                    || !emitter.exists() || !emitter.isVisible() || AaapLightRegistry.contains(emitter)) continue;
 
             float alpha = ElementEmitterAlpha.get(emitter);
             float opacity = Float.isFinite(alpha) ? Mth.clamp(alpha, 0f, 1f) : 1f;
-            if (opacity <= 0.004f) continue;
+            if (opacity <= 0f) continue;
 
-            boolean trail = SWING_EFFECTS.contains(state.id) || AaapTransientLights.isTrailEffect(state.id);
-            if (!trail && coveredByExplicitLight(at, lights, explicitCount)) continue;
+            boolean managedOpacity = ElementEmitterAlpha.has(emitter);
+            boolean trail = !state.hit && (SWINGS.contains(state.id) || AaapTransientLights.isTrailEffect(state.id));
+            float age = state.hasNativeFrames ? state.nativeFrames : (float) Math.max(0.0, (now - state.birth) * 3.0);
+            float term = state.term;
+            if (state.hit && term <= 0f) term = state.hitFallback;
+            if (trail && state.moved == 0) term = term > 0f ? Math.min(term, 15f) : 12f;
+            if (trail && state.moved >= 3 && term <= 0f) term = 0f;
+            if (!managedOpacity && term > 0f) {
+                float tail = state.hit ? Math.min(state.hitFade, term * 0.68f)
+                        : Math.min(trail ? 7f : 15f, term * 0.50f);
+                opacity *= smooth((term - age) / Math.max(0.5f, tail));
+            }
+            if (opacity <= 0.001f) continue;
 
             var spec = AaapTransientLights.color(state.id, trail);
-            var scale = AaapLightExtraBoost.scale("aaa." + state.id,
-                    AaapLightExtraBoost.scale(trail ? "aaa.trail" : "aaa.emitter"));
-            float intensity = spec.intensity() * (trail ? 0.76f : 0.70f)
-                    * scale.intensity() * AaapLightExtraBoost.worldIntensity();
-            float radius = spec.radiusPerSize() * (trail ? 0.82f : 0.94f)
-                    * scale.radius() * AaapLightExtraBoost.worldRadius();
-
+            var tuning = AaapLightExtraBoost.scale("aaa." + state.id,
+                    AaapLightExtraBoost.scale(state.hit ? "aaa.instant" : trail ? "aaa.trail" : "aaa.emitter"));
+            float size = state.size;
+            float strength = spec.intensity() * (state.hit ? 1.32f : trail ? 0.38f : 0.72f)
+                    * (float) Math.sqrt(size) * tuning.intensity() * AaapLightExtraBoost.worldIntensity()
+                    * AaapLightExtraBoost.getIntensityMultiplier(trail);
+            float radius = spec.radiusPerSize() * (state.hit ? 1.05f : trail ? 0.74f : 0.94f)
+                    * (float) Math.pow(size, 0.78) * tuning.radius() * AaapLightExtraBoost.worldRadius()
+                    * AaapLightExtraBoost.getRadiusMultiplier(trail);
             if (trail) {
-                radius = Math.min(radius, 1.62f);
-                intensity = Math.min(intensity, 0.72f);
+                strength = Math.min(strength, 0.45f + 0.16f * size);
+                radius = Math.min(radius, 1.8f + 0.46f * size);
             }
 
-            intensity *= opacity;
-            if (intensity > 0.004f) {
+            if (strength > 0f && radius > 0f) {
                 lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
-                        spec.r(), spec.g(), spec.b(), intensity));
+                        spec.r(), spec.g(), spec.b(), strength * opacity));
             }
         }
     }
 
-    private static boolean coveredByExplicitLight(Vec3 at, List<AaapLightRegistry.Light> lights, int count) {
-        for (int i = 0; i < count; i++) {
-            var light = lights.get(i);
-            double dx = at.x - light.x();
-            double dy = at.y - light.y();
-            double dz = at.z - light.z();
-            if (dx * dx + dy * dy + dz * dz < 0.70 && light.intensity() > 0.10f) return true;
-        }
-        return false;
+    private static float smooth(float value) {
+        float t = Mth.clamp(value, 0f, 1f);
+        return t * t * (3f - 2f * t);
     }
 }

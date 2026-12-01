@@ -10,6 +10,8 @@ import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.entity.living.LivingKnockBackEvent;
 
 @SuppressWarnings({"deprecation", "removal"})
 public final class ZhenMieImpactAPI {
@@ -37,16 +39,29 @@ public final class ZhenMieImpactAPI {
 
     public static boolean applyKnockup(LivingEntity entity, float height, float horizontal, Vec3 direction) {
         if (!canLaunch(entity)) return false;
+        float strength = (float) Math.min(4.0, ZhenMieRules.positive(height));
+        if (strength <= 0f) return false;
+        double dx = direction == null ? 0.0 : direction.x;
+        double dz = direction == null ? 0.0 : direction.z;
+        if (!Double.isFinite(dx) || !Double.isFinite(dz)) return false;
+        var event = new LivingKnockBackEvent(entity, strength, -dx, -dz);
+        if (MinecraftForge.EVENT_BUS.post(event) || !canLaunch(entity)) return false;
+        float accepted = event.getStrength();
+        if (!Float.isFinite(accepted) || accepted <= 0f
+                || !Double.isFinite(event.getRatioX()) || !Double.isFinite(event.getRatioZ())) return false;
+
         double movement = (1.0 - knockbackResistance(entity))
                 * ZhenMieAttributeAPI.impactResistanceMultiplier(entity);
-        double up = Mth.clamp(ZhenMieRules.positive(height) * movement, 0.0, 0.88);
-        double side = Mth.clamp(ZhenMieRules.positive(horizontal) * movement * 0.25, 0.0, 0.55);
+        double up = Mth.clamp(accepted * movement, 0.0, 0.88);
+        double side = Mth.clamp(ZhenMieRules.positive(horizontal) * (accepted / strength) * movement * 0.25,
+                0.0, 0.55);
         if (up <= 0.04) return false;
 
-        Vec3 away = direction == null ? Vec3.ZERO : new Vec3(direction.x, 0.0, direction.z).normalize();
+        Vec3 away = new Vec3(-event.getRatioX(), 0.0, -event.getRatioZ()).normalize();
         Vec3 velocity = entity.getDeltaMovement();
         entity.setDeltaMovement(velocity.x + away.x * side, Math.max(0.0, velocity.y) + up,
                 velocity.z + away.z * side);
+        entity.setOnGround(false);
         entity.hasImpulse = true;
         entity.hurtMarked = true;
         return true;

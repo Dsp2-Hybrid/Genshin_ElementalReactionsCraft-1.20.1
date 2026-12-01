@@ -58,7 +58,7 @@ public class DamageIndicatorConfig {
     @SerialEntry public String colorCryo     = "#B4FFFE";
     @SerialEntry public String colorGeo      = "#EFC01B";
     @SerialEntry public String colorOverload = "#FD375A";
-    @SerialEntry public String colorTrue           = "#E6E6E6";
+    @SerialEntry public String colorTrue           = "#B7B7B7";
     @SerialEntry public String colorSuperconduct   = "#C0B2FE";
     @SerialEntry public String colorElectroCharged = "#6699FF";
     @SerialEntry public String colorShatter        = "#D9FFFE";
@@ -250,7 +250,7 @@ public class DamageIndicatorConfig {
                 .option(colorOpt(false, "color_cryo", new Color(0xB4FFFE), () -> toAwt(c.colorCryo), v -> c.colorCryo = fromAwt(v)))
                 .option(colorOpt(false, "color_geo", new Color(0xEFC01B), () -> toAwt(c.colorGeo), v -> c.colorGeo = fromAwt(v)))
                 .option(colorOpt(false, "color_overload", new Color(0xFD375A), () -> toAwt(c.colorOverload), v -> c.colorOverload = fromAwt(v)))
-                .option(colorOpt(false, "color_true", new Color(0xE6E6E6), () -> toAwt(c.colorTrue), v -> c.colorTrue = fromAwt(v)))
+                .option(colorOpt(false, "color_true", new Color(0xB7B7B7), () -> toAwt(c.colorTrue), v -> c.colorTrue = fromAwt(v)))
                 .option(colorOpt(false, "color_superconduct", new Color(0xC0B2FE), () -> toAwt(c.colorSuperconduct), v -> c.colorSuperconduct = fromAwt(v)))
                 .option(colorOpt(false, "color_electro_charged", new Color(0x6699FF), () -> toAwt(c.colorElectroCharged), v -> c.colorElectroCharged = fromAwt(v)))
                 .option(colorOpt(false, "color_shatter", new Color(0xD9FFFE), () -> toAwt(c.colorShatter), v -> c.colorShatter = fromAwt(v)))
