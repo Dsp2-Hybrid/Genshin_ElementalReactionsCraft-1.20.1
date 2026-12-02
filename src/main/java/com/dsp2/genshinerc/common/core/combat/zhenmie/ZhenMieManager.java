@@ -3,6 +3,7 @@ package com.dsp2.genshinerc.common.core.combat.zhenmie;
 import com.dsp2.genshinerc.common.core.combat.epicfight.EfCombatBridge;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
+import com.dsp2.genshinerc.common.core.reaction.OverloadImpulse;
 import com.dsp2.genshinerc.common.level.EntityLevelManager;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
 import com.dsp2.genshinerc.common.network.base.combat.SyncZhenMiePacket;
@@ -126,8 +127,8 @@ public final class ZhenMieManager {
         if (state == null) return 1f;
         long now = entity.level().getGameTime();
         boolean down = state.paralysisUntil > now;
-        boolean clashStagger = state.clash == ClashResult.LONG_STAGGER && state.hitStaggerUntil > now;
-        if (!down && !clashStagger) return 1f;
+        boolean stagger = state.hitStaggerUntil > now;
+        if (!down && !stagger) return 1f;
         double resistance = ZhenMieRules.resistanceMultiplier(ZhenMieAttributeAPI.crushResistance(entity));
         double penetration = ZhenMieAttributeAPI.penetrationMultiplier(attacker);
         double offense = ZhenMieRules.soft(ZhenMieAttributeAPI.crushPower(attacker), 24.0);
@@ -237,11 +238,11 @@ public final class ZhenMieManager {
             if (stagger) {
                 beginClashStagger(entity, attacker, state, point, overflow, sourceLevel, profile, damageRatio);
             } else {
-                boolean launched = profile.launchMultiplier() > 0f && launchFromClash(entity, attacker, profile, point);
-                boolean waitForLanding = launched
-                        && entity.getDeltaMovement().y >= ZhenMieRules.MIN_CLASH_LAUNCH_VELOCITY;
+                Vec3 impulse = OverloadImpulse.clashVelocity(entity, attacker, point, profile.launchMultiplier());
+                boolean waitForLanding = ZhenMieHitMotion.meaningfulLaunch(entity, impulse);
                 beginParalysis(entity, attacker, state, result, point, overflow, -1f, 0.0,
                         sourceLevel, profile, waitForLanding, damageRatio);
+                ZhenMieHitMotion.queueClash(entity, impulse, waitForLanding);
             }
             return true;
         }
@@ -274,18 +275,7 @@ public final class ZhenMieManager {
         scheduleMotion(entity, state, StunType.LONG, now, false);
         FrozenControl.refresh(entity);
         DIRTY.add(entity);
-    }
-    private static boolean launchFromClash(LivingEntity entity, @Nullable LivingEntity attacker,
-                                           ZhenMieAttackAPI.Profile profile, float point) {
-        double force = ZhenMieAttributeAPI.impactForce(attacker)
-                + ZhenMieAttributeAPI.critForce(attacker) * 0.30
-                + ZhenMieAttributeAPI.staggerForce(attacker) * 0.30;
-        Vec3 away = attacker == null ? entity.getLookAngle().scale(-1.0)
-                : entity.position().subtract(attacker.position());
-        if (away.horizontalDistanceSqr() < 1.0e-6) away = entity.getLookAngle().scale(-1.0);
-        return ZhenMieImpactAPI.applyExternalLaunch(entity,
-                ZhenMieRules.knockupHeight(point, force) * profile.launchMultiplier(),
-                ZhenMieRules.knockupHorizontal(point, force) * profile.launchMultiplier(), away);
+        syncControl(entity, state);
     }
 
     public static boolean paralyzeFromOverload(LivingEntity defender, @Nullable LivingEntity attacker,
@@ -304,7 +294,7 @@ public final class ZhenMieManager {
         if (attacker != null) markCombat(attacker);
         beginParalysis(defender, attacker, state, ZhenMieRules.paralysisResult(point), point, 0f, falloff,
                 ZhenMieRules.positive(intensity), sourceLevel, ZhenMieAttackAPI.defaults(AttackIntensity.HEAVY),
-                willLaunch && ZhenMieImpactAPI.canLaunch(defender), 0f);
+                willLaunch && ZhenMieHitMotion.canLift(defender), 0f);
         return true;
     }
 
@@ -341,6 +331,7 @@ public final class ZhenMieManager {
             scheduleMotion(entity, state, motion, now, true);
             FrozenControl.refresh(entity);
             DIRTY.add(entity);
+            syncControl(entity, state);
             save(entity);
             return;
         }
@@ -362,6 +353,29 @@ public final class ZhenMieManager {
         state.resistanceUntil = state.paralysisUntil + ZhenMieRules.STAGGER_MEMORY_STEP;
     }
 
+    static void resolveInitialLaunch(LivingEntity entity, boolean lifted) {
+        if (!valid(entity)) return;
+        State state = STATES.get(entity);
+        if (state == null || state.flightParalysisTicks <= 0) return;
+        if (!lifted) {
+            finishOverloadFlight(entity);
+            return;
+        }
+
+        long now = entity.level().getGameTime();
+        state.flightStartY = entity.getY();
+        state.flightRise = 0.0;
+        state.motionAfter = now + 3L;
+        state.flightTimeout = now + ZhenMieRules.MAX_PARALYSIS_FLIGHT_TICKS;
+        state.resistanceUntil = state.flightTimeout + ZhenMieRules.STAGGER_MEMORY_STEP;
+        save(entity);
+    }
+
+    private static void syncControl(LivingEntity entity, State state) {
+        GenshinercNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity),
+                snapshot(entity, state));
+    }
+
     public static void finishOverloadFlight(LivingEntity entity) {
         if (!valid(entity)) return;
         State state = STATES.get(entity);
@@ -380,8 +394,13 @@ public final class ZhenMieManager {
     }
 
     private static void announceParalysis(LivingEntity entity) {
+        State state = STATES.get(entity);
+        if (state != null && entity instanceof Player && !Float.isFinite(state.downYaw)) {
+            state.downYaw = EfCombatBridge.modelYaw(entity);
+        }
         FrozenControl.refresh(entity);
         DIRTY.add(entity);
+        if (state != null) syncControl(entity, state);
 
         if (entity.level() instanceof ServerLevel level) {
             Vec3 center = entity.getBoundingBox().getCenter();
@@ -421,12 +440,14 @@ public final class ZhenMieManager {
                 ZhenMieAttributeAPI.staggerDefensivePressure(defender, attacker), damageRatio);
         state.hitStaggerStart = now;
         state.clash = null;
+        state.clashPoint = 0.70f;
         state.downYaw = Float.NaN;
         state.hitStaggerUntil = now + ticks;
         state.hitStaggerRecoveryUntil = state.hitStaggerUntil + ZhenMieRules.HIT_STAGGER_RECOVERY_TICKS;
         scheduleMotion(defender, state, StunType.SHORT, now, false);
         FrozenControl.refresh(defender);
         DIRTY.add(defender);
+        syncControl(defender, state);
     }
 
     private static void scheduleMotion(LivingEntity entity, State state, StunType type, long now,
@@ -451,9 +472,12 @@ public final class ZhenMieManager {
             state.flightRise = Math.max(state.flightRise, entity.getY() - state.flightStartY);
             boolean descending = entity.getDeltaMovement().y <= 0.0;
             boolean reachedHeight = state.flightRise >= ZhenMieRules.MIN_CLASH_FLIGHT_RISE;
-            boolean ended = now >= state.flightTimeout || entity.isInWater() || entity.isInLava()
-                    || entity.isPassenger() || entity.isNoGravity()
-                    || (now >= state.motionAfter && descending && (entity.onGround() || !reachedHeight));
+            boolean cantContinue = entity.isInWater() || entity.isInLava() || entity.isPassenger()
+                    || entity.isNoGravity() || (entity instanceof Player player && player.getAbilities().flying);
+            boolean landed = now >= state.motionAfter && descending && entity.onGround();
+            boolean noMeaningfulFlight = !reachedHeight && (now >= state.flightTimeout
+                    || (now >= state.motionAfter && descending));
+            boolean ended = cantContinue || landed || noMeaningfulFlight;
             if (!ended) {
                 save(entity);
                 return;
@@ -477,6 +501,10 @@ public final class ZhenMieManager {
             DIRTY.add(entity);
         }
 
+        if (state.paralysisUntil > now && Float.isFinite(state.downYaw)) {
+            EfCombatBridge.lockPlayerModelYaw(entity, state.downYaw);
+        }
+
         if (state.pendingMotion == null || now < state.motionAfter) return;
         if (state.waitForLanding && !entity.onGround() && !entity.isInWater() && !entity.isInLava()) return;
 
@@ -493,12 +521,11 @@ public final class ZhenMieManager {
                         if (!Float.isFinite(state.downYaw)) state.downYaw = EfCombatBridge.modelYaw(entity);
                         EfCombatBridge.lockPlayerModelYaw(entity, state.downYaw);
                     }
+                    syncControl(entity, state);
                     state.ownedMotion = EfCombatBridge.playParalysisMotion(entity, motion, remaining);
                     if (Float.isFinite(state.downYaw)) EfCombatBridge.lockPlayerModelYaw(entity, state.downYaw);
-                    DIRTY.add(entity);
                 } else {
-                    GenshinercNetwork.CHANNEL.send(PacketDistributor.TRACKING_ENTITY_AND_SELF.with(() -> entity),
-                            snapshot(entity, state));
+                    syncControl(entity, state);
                     state.ownedMotion = EfCombatBridge.playControlMotion(entity, type, remaining);
                 }
             } finally {
@@ -631,7 +658,7 @@ public final class ZhenMieManager {
         boolean stagger = !down && state.hitStaggerUntil > now;
         long end = down ? state.paralysisUntil : stagger ? state.hitStaggerUntil : 0L;
         long start = down ? state.paralysisStart : stagger ? state.hitStaggerStart : 0L;
-        int remaining = end > now ? (int) (end - now) : 0;
+        int remaining = state.flightParalysisTicks > 0 ? -1 : end > now ? (int) (end - now) : 0;
         return new SyncZhenMiePacket(entity.getId(), Mth.clamp(state.zhen / capacity, 0f, 1f),
                 Mth.clamp(state.mie / capacity, 0f, 1f), state.zhenBuff, state.mieBuff,
                 state.decaying, remaining > 0 ? state.clash : null, state.clashPoint, remaining,
@@ -762,6 +789,7 @@ public final class ZhenMieManager {
     public static void reset() {
         STATES.clear();
         DIRTY.clear();
+        ZhenMieHitMotion.clear();
         lastServer = null;
         lastServerTick = Integer.MIN_VALUE;
     }

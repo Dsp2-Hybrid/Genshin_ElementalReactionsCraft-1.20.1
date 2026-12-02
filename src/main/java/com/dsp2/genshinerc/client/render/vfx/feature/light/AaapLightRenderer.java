@@ -54,37 +54,44 @@ public final class AaapLightRenderer {
             uniform float InnerRadius;
             out vec4 fragmentColor;
 
+            bool validDepth(float depth) {
+                return depth > 0.0 && depth < 0.9999999;
+            }
+
             vec3 reconstruct(ivec2 pixel, float depth) {
                 vec2 ndc = (vec2(pixel) + 0.5) / TargetSize * 2.0 - 1.0;
                 vec4 p = InverseProjection * vec4(ndc, depth * 2.0 - 1.0, 1.0);
                 return p.xyz / p.w;
             }
 
-            float surfaceDepth(ivec2 pixel) {
-                float depth = texelFetch(DepthSampler, pixel, 0).r;
-                if (depth > 0.0 && depth < 0.9999999) return depth;
-                if (HasTerrain != 0) return texelFetch(TerrainSampler, pixel, 0).r;
-                return 1.0;
-            }
-            vec3 tangentAt(ivec2 pixel, ivec2 axis, float centerDepth, vec3 point) {
+            vec3 tangentAt(sampler2D depthTexture, ivec2 pixel, ivec2 axis, vec3 point) {
                 ivec2 edge = ivec2(TargetSize) - ivec2(1);
                 ivec2 low = clamp(pixel - axis, ivec2(0), edge);
                 ivec2 high = clamp(pixel + axis, ivec2(0), edge);
-                float lowDepth = surfaceDepth(low);
-                float highDepth = surfaceDepth(high);
-                bool lowOk = any(notEqual(low, pixel)) && lowDepth > 0.0 && lowDepth < 1.0;
-                bool highOk = any(notEqual(high, pixel)) && highDepth > 0.0 && highDepth < 1.0;
-                if (highOk && (!lowOk || abs(highDepth - centerDepth) <= abs(lowDepth - centerDepth))) {
-                    return reconstruct(high, highDepth) - point;
+                float lo = texelFetch(depthTexture, low, 0).r;
+                float hi = texelFetch(depthTexture, high, 0).r;
+                float reach = max(0.055, abs(point.z) * 0.040);
+                vec3 a = vec3(0.0);
+                vec3 b = vec3(0.0);
+                float wa = 0.0;
+                float wb = 0.0;
+                if (any(notEqual(low, pixel)) && validDepth(lo)) {
+                    a = point - reconstruct(low, lo);
+                    wa = 1.0 - smoothstep(reach * 0.30, reach, length(a));
                 }
-                if (lowOk) return point - reconstruct(low, lowDepth);
-                return vec3(0.0);
+                if (any(notEqual(high, pixel)) && validDepth(hi)) {
+                    b = reconstruct(high, hi) - point;
+                    wb = 1.0 - smoothstep(reach * 0.30, reach, length(b));
+                }
+                return a * wa + b * wb;
             }
 
             void main() {
                 ivec2 pixel = ivec2(gl_FragCoord.xy);
-                float depth = surfaceDepth(pixel);
-                if (depth <= 0.0 || depth >= 0.9999999) discard;
+                float depth = texelFetch(DepthSampler, pixel, 0).r;
+                bool terrain = !validDepth(depth) && HasTerrain != 0;
+                if (terrain) depth = texelFetch(TerrainSampler, pixel, 0).r;
+                if (!validDepth(depth)) discard;
 
                 vec3 point = reconstruct(pixel, depth);
                 vec3 ray = LightPosition.xyz - point;
@@ -92,26 +99,28 @@ public final class AaapLightRenderer {
                 float radius = LightPosition.w;
                 if (distanceToLight >= radius) discard;
 
-                float u = clamp((distanceToLight - InnerRadius) / (radius - InnerRadius), 0.0, 1.0);
-                float q = u * u;
-                float edge = 1.0 - q;
-                float falloff = edge * edge * edge / (1.0 + 1.65 * q);
+                float u = clamp((distanceToLight - InnerRadius) / max(0.01, radius - InnerRadius), 0.0, 1.0);
+                float edge = 1.0 - smoothstep(0.0, 1.0, u);
+                float falloff = edge * (0.20 + 0.80 * edge) / (1.0 + 2.50 * u * u);
 
-                vec3 dx = tangentAt(pixel, ivec2(1, 0), depth, point);
-                vec3 dy = tangentAt(pixel, ivec2(0, 1), depth, point);
+                vec3 dx = terrain ? tangentAt(TerrainSampler, pixel, ivec2(1, 0), point)
+                                  : tangentAt(DepthSampler, pixel, ivec2(1, 0), point);
+                vec3 dy = terrain ? tangentAt(TerrainSampler, pixel, ivec2(0, 1), point)
+                                  : tangentAt(DepthSampler, pixel, ivec2(0, 1), point);
                 vec3 n = cross(dx, dy);
                 float n2 = dot(n, n);
-                float facing = 0.68;
+                float facing = 0.74;
                 if (n2 > 1e-18) {
                     n *= inversesqrt(n2);
                     if (dot(n, -point) < 0.0) n = -n;
-                    float cosine = dot(n, ray) / max(distanceToLight, 0.04);
-                    facing = mix(0.38, 1.0, smoothstep(-0.25, 0.85, cosine));
+                    float cosine = dot(n, ray) / max(distanceToLight, 0.08);
+                    float footprint = max(0.002, abs(point.z) * 0.001);
+                    float confidence = smoothstep(footprint * 0.2, footprint, min(length(dx), length(dy)));
+                    facing = mix(facing, mix(0.50, 1.0, smoothstep(-0.35, 0.92, cosine)), confidence);
                 }
-
-                vec3 intensity = LightPower.rgb * (falloff * facing);
-                float weight = dot(intensity, vec3(0.2126, 0.7152, 0.0722));
-                fragmentColor = vec4(intensity, weight * LightPower.a);
+                vec3 energy = LightPower.rgb * (falloff * facing);
+                float weight = max(energy.r, max(energy.g, energy.b));
+                fragmentColor = vec4(energy, weight * LightPower.a);
             }
             """;
 
@@ -122,25 +131,34 @@ public final class AaapLightRenderer {
             uniform int ShaderPack;
             out vec4 fragmentColor;
 
+            vec3 toLinear(vec3 c) {
+                return mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(vec3(0.04045), c));
+            }
+
+            vec3 toDisplay(vec3 c) {
+                c = max(c, vec3(0.0));
+                return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(vec3(0.0031308), c));
+            }
+
             void main() {
                 ivec2 pixel = ivec2(gl_FragCoord.xy);
                 vec4 accumulated = texelFetch(LightSampler, pixel, 0);
                 vec3 raw = max(accumulated.rgb, vec3(0.0));
-                float amount = dot(raw, vec3(0.2126, 0.7152, 0.0722));
-                if (amount <= 0.000002) discard;
+                float peak = max(raw.r, max(raw.g, raw.b));
+                if (peak < 0.000001) discard;
 
                 vec3 scene = texelFetch(SceneSampler, pixel, 0).rgb;
-                vec3 material = clamp(scene, 0.0, 1.0);
+                vec3 displayBase = clamp(scene, 0.0, 1.0);
+                vec3 material = toLinear(displayBase);
                 float luminance = dot(material, vec3(0.2126, 0.7152, 0.0722));
-                float ambient = clamp(accumulated.a / amount, 0.0, 1.0);
-                float peak = max(raw.r, max(raw.g, raw.b));
-                vec3 tint = ShaderPack == 0 ? vec3(1.0, 0.85, 0.63) : raw / peak;
-                float ceiling = mix(0.57, 0.32, ambient);
-                float mapped = ceiling * (1.0 - exp(-peak / ceiling));
-                float diffuse = mix(0.56, 0.94, sqrt(luminance));
-                if (ShaderPack == 0) mapped *= 0.50;
-                vec3 lifted = (vec3(1.0) - material) * tint * mapped * diffuse;
-                fragmentColor = vec4(scene + lifted, 1.0);
+                float ambient = clamp(accumulated.a / peak, 0.0, 1.0);
+                float ceiling = mix(0.34, 0.17, ambient);
+                float mapped = ceiling * peak / (peak + mix(0.65, 1.05, ambient));
+                float response = mix(0.37, 1.0, smoothstep(0.005, 0.49, luminance));
+                vec3 hue = raw / peak;
+                vec3 lifted = material + (vec3(1.0) - material) * hue * mapped * response;
+                vec3 delta = max(toDisplay(lifted) - displayBase, vec3(0.0));
+                fragmentColor = vec4(scene + delta * (ShaderPack == 0 ? 0.50 : 1.0), 1.0);
             }
             """;
 
@@ -175,7 +193,48 @@ public final class AaapLightRenderer {
     private AaapLightRenderer() {}
 
     public static boolean isActive() {
-        return !OculusShaderCompat.isShadowPass();
+        return !OculusShaderCompat.isShadowPass() && !IrisStatus.test(IrisStatus.SHADOW);
+    }
+
+    private static boolean shaderPackActive() {
+        return OculusShaderCompat.isShaderPackActive() || IrisStatus.test(IrisStatus.PACK);
+    }
+
+    private static final class IrisStatus {
+        static final Object API = findApi();
+        static final java.lang.reflect.Method PACK = method("isShaderPackInUse");
+        static final java.lang.reflect.Method SHADOW = method("isRenderingShadowPass");
+
+        private static Object findApi() {
+            for (String name : new String[]{"net.irisshaders.iris.api.v0.IrisApi", "net.coderbot.iris.api.v0.IrisApi"}) {
+                try {
+                    return Class.forName(name).getMethod("getInstance").invoke(null);
+                } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                }
+            }
+            return null;
+        }
+
+        private static java.lang.reflect.Method method(String name) {
+            if (API == null) return null;
+            for (String type : new String[]{"net.irisshaders.iris.api.v0.IrisApi", "net.coderbot.iris.api.v0.IrisApi"}) {
+                try {
+                    Class<?> api = Class.forName(type);
+                    if (api.isInstance(API)) return api.getMethod(name);
+                } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                }
+            }
+            return null;
+        }
+
+        static boolean test(java.lang.reflect.Method method) {
+            if (method == null) return false;
+            try {
+                return Boolean.TRUE.equals(method.invoke(API));
+            } catch (ReflectiveOperationException | LinkageError | RuntimeException ignored) {
+                return false;
+            }
+        }
     }
 
     public static void capture(PoseStack pose, Camera cam, Matrix4f projection) {
@@ -195,7 +254,7 @@ public final class AaapLightRenderer {
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void captureTerrain(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_CUTOUT_BLOCKS
-                || !ready || !isActive() || !OculusShaderCompat.isShaderPackActive()
+                || !ready || !isActive() || !shaderPackActive()
                 || retry > 0 || !VFXConfig.get().aaaLightEnabled || VFXConfig.get().aaaLightMaxCount <= 0) return;
         RenderTarget main = Minecraft.getInstance().getMainRenderTarget();
         int width = main.width;
@@ -265,7 +324,7 @@ public final class AaapLightRenderer {
         if (width <= 0 || height <= 0 || main.getDepthTextureId() <= 0 || main.getColorTextureId() <= 0) return;
 
         boolean terrain = terrainReady && width == terrainWidth && height == terrainHeight;
-        boolean shaders = OculusShaderCompat.isShaderPackActive();
+        boolean shaders = shaderPackActive();
         List<Sample> lights = collect(level, width, height, shaders);
         if (lights.isEmpty()) return;
 
@@ -319,7 +378,6 @@ public final class AaapLightRenderer {
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, main.getDepthTextureId());
                 GL20.glUniform1i(lightProgram.depthSampler(), 0);
                 GL13.glActiveTexture(GL13.GL_TEXTURE1);
-                GL11.glBindTexture(GL11.GL_TEXTURE_2D, terrainTexture);
                 GL11.glBindTexture(GL11.GL_TEXTURE_2D, terrain ? terrainTexture : main.getDepthTextureId());
                 GL20.glUniform1i(lightProgram.terrainSampler(), 1);
                 GL20.glUniform1i(lightProgram.hasTerrain(), terrain ? 1 : 0);
@@ -399,8 +457,8 @@ public final class AaapLightRenderer {
 
         var sources = new ArrayList<AaapLightRegistry.Light>();
         ReactionClientVisuals.collect(sources, level, camera, partial);
-        sources.addAll(AaapLightRegistry.all());
         AaapEmitterLights.collect(level, camera, partial, sources);
+        sources.addAll(AaapLightRegistry.all());
         var result = new ArrayList<Sample>();
 
         for (var source : sources) {
@@ -415,8 +473,7 @@ public final class AaapLightRenderer {
             if (!Double.isFinite(distance) || distance > 62.0 * 62.0) continue;
 
             float ambient = ambientLight(level, source);
-            float reach = Mth.lerp(ambient, 1.0f, shaders ? 0.74f : 0.81f);
-            float radius = Math.min(9.5f, source.radius()) * reach;
+            float radius = Math.min(18.0f, source.radius());
             if (distance > (52.0 + radius) * (52.0 + radius)) continue;
 
             Vector3f view = VIEW.transformPosition((float) x, (float) y, (float) z, new Vector3f());
@@ -424,32 +481,30 @@ public final class AaapLightRenderer {
             if (box == null) continue;
 
             float inner = Float.isFinite(source.innerRadius())
-                    ? Mth.clamp(source.innerRadius() * reach, 0f, radius * 0.65f) : 0f;
-            float strength = 1.9f * (float) -Math.expm1(-source.intensity() / 1.9f);
-            float power = strength * Mth.lerp(ambient, 1.05f, 0.39f);
+                    ? Mth.clamp(source.innerRadius(), 0f, radius * 0.45f) : 0f;
+            float strength = 2.65f * (float) -Math.expm1(-source.intensity() / 2.65f);
+            float power = strength * Mth.lerp(ambient, 1.0f, shaders ? 0.45f : 0.57f);
 
-            float r = Mth.clamp(source.r(), 0f, 1f);
-            float g = Mth.clamp(source.g(), 0f, 1f);
-            float b = Mth.clamp(source.b(), 0f, 1f);
-            float peak = Math.max(r, Math.max(g, b));
-            float chroma = peak - Math.min(r, Math.min(g, b));
-            if (!shaders || peak < 0.025f || chroma < 0.085f) {
-                r = 1.0f;
-                g = 0.72f;
-                b = 0.37f;
-            } else {
-                float normalization = 1f / peak;
-                r *= normalization;
-                g *= normalization;
-                b *= normalization;
-            }
+            float r = shaders ? linearColor(source.r()) : 1f;
+            float g = shaders ? linearColor(source.g()) : 0.73f;
+            float b = shaders ? linearColor(source.b()) : 0.46f;
+            float chromaticPeak = Math.max(r, Math.max(g, b));
+            if (chromaticPeak < 0.00001f) continue;
+            float normalization = 1f / chromaticPeak;
 
-            double priority = power * radius * radius / (4.0 + distance);
-            result.add(new Sample(view, radius, inner, r * power, g * power, b * power, ambient, priority, box));
+            double priority = strength * radius * radius / (4.0 + distance);
+            result.add(new Sample(view, radius, inner, r * normalization * power, g * normalization * power,
+                    b * normalization * power, ambient, priority, box));
         }
 
         result.sort(Comparator.comparingDouble(Sample::priority).reversed());
         return result.subList(0, Math.min(result.size(), limit));
+    }
+
+    private static float linearColor(float value) {
+        float channel = Mth.clamp(value, 0f, 1f);
+        return channel <= 0.04045f ? channel / 12.92f
+                : (float) Math.pow((channel + 0.055f) / 1.055f, 2.4);
     }
 
     private static float ambientLight(ClientLevel level, AaapLightRegistry.Light source) {

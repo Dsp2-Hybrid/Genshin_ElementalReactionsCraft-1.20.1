@@ -21,8 +21,17 @@ public final class AaapLightRegistry {
         var result = new ArrayList<Light>(LIGHTS.size());
         for (var entry : LIGHTS.entrySet()) {
             Object owner = entry.getKey();
-            if (owner == null || owner instanceof ParticleEmitter emitter && (!emitter.exists() || !emitter.isVisible())) continue;
-            result.add(entry.getValue());
+            if (owner == null) continue;
+            Light light = entry.getValue();
+            if (owner instanceof ParticleEmitter emitter) {
+                if (!emitter.exists() || !emitter.isVisible()) continue;
+                light = AaapEmitterLights.useRegisteredColor(emitter, light);
+            } else if (owner instanceof net.minecraft.world.entity.Entity entity) {
+                if (entity.isRemoved()) continue;
+                if (entity instanceof com.dsp2.genshinerc.common.core.reaction.DendroCoreEntity core
+                        && ReactionClientVisuals.coreEnded(core)) continue;
+            }
+            result.add(light);
         }
         return result;
     }

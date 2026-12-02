@@ -1,11 +1,14 @@
 package com.dsp2.genshinerc.mixin.mods.core.combat.epicfight;
 
+import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieImpactAPI;
-import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import yesman.epicfight.world.capabilities.entitypatch.HurtableEntityPatch;
 
@@ -13,10 +16,22 @@ import yesman.epicfight.world.capabilities.entitypatch.HurtableEntityPatch;
 public abstract class MixinEfDownedImpulse {
     @Inject(method = "shouldCancelKnockback", at = @At("HEAD"), cancellable = true)
     private void genshinerc$allowExternalImpulse(CallbackInfoReturnable<Boolean> cir) {
-        Object entity = ((HurtableEntityPatch<?>) (Object) this).getOriginal();
-        if (entity instanceof LivingEntity living
-                && (ZhenMieManager.staggered(living) || ZhenMieImpactAPI.dispatchingLaunch(living))) {
-            cir.setReturnValue(false);
+        Object original = ((HurtableEntityPatch<?>) (Object) this).getOriginal();
+        if (!(original instanceof LivingEntity entity) || entity.level().isClientSide()) return;
+        if (ShieldManager.protectsFromImpact(entity) || ZhenMieImpactAPI.isImmune(entity)) {
+            cir.setReturnValue(true);
+        } else if (ZhenMieHitMotion.controlled(entity) || ZhenMieImpactAPI.dispatchingLaunch(entity)) {
+            cir.setReturnValue(!ZhenMieHitMotion.canPush(entity));
+        }
+    }
+
+    @Inject(method = "knockBackEntity(Lnet/minecraft/world/phys/Vec3;F)V", at = @At("HEAD"), cancellable = true)
+    private void genshinerc$keepShieldImpactProtection(Vec3 origin, float power, CallbackInfo ci) {
+        Object original = ((HurtableEntityPatch<?>) (Object) this).getOriginal();
+        if (!(original instanceof LivingEntity entity) || entity.level().isClientSide()) return;
+        if (ShieldManager.protectsFromImpact(entity) || ZhenMieImpactAPI.isImmune(entity)
+                || (ZhenMieHitMotion.controlled(entity) && !ZhenMieHitMotion.canPush(entity))) {
+            ci.cancel();
         }
     }
 }

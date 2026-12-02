@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.core.combat.epicfight;
 
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import net.minecraft.world.damagesource.DamageSource;
@@ -39,12 +40,12 @@ public abstract class MixinEfKnockdownDamage {
             state.setState(EntityState.HURT_LEVEL, 2);
             genshinerc$controlledState = state;
         }
-        boolean down = ZhenMieManager.paralyzed(entity) || cir.getReturnValue().knockDown();
+        EntityState originalState = cir.getReturnValue();
+        boolean down = ZhenMieHitMotion.downed(entity) || (originalState != null && originalState.knockDown());
         genshinerc$controlledState.setState(EntityState.KNOCKDOWN, down);
         genshinerc$controlledState.setState(EntityState.TURNING_LOCKED, down);
         genshinerc$controlledState.setState(EntityState.UPDATE_LIVING_MOTION, !down);
-        genshinerc$controlledState.setState(EntityState.HURT_LEVEL,
-                entity.level().isClientSide() || ZhenMieManager.paralyzed(entity) ? 2 : 1);
+        genshinerc$controlledState.setState(EntityState.HURT_LEVEL, down ? 2 : 1);
         cir.setReturnValue(genshinerc$controlledState);
     }
 
@@ -76,7 +77,8 @@ public abstract class MixinEfKnockdownDamage {
                                                       CallbackInfoReturnable<Boolean> cir) {
         LivingEntityPatch<?> patch = (LivingEntityPatch<?>) (Object) this;
         LivingEntity entity = patch.getOriginal();
-        if (entity != null && ZhenMieManager.paralyzed(entity) && patch.getEntityState().knockDown()
-                && type != StunType.KNOCKDOWN) cir.setReturnValue(false);
+        if (entity != null && ZhenMieHitMotion.downed(entity) && patch.getEntityState().knockDown()) {
+            cir.setReturnValue(false);
+        }
     }
 }

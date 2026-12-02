@@ -27,6 +27,9 @@ public final class ClientZhenMieState {
     boolean decaying;
     private long controlStart;
     private long controlEnd;
+    private boolean awaitingLanding;
+
+    public boolean awaitingLanding() { return awaitingLanding; }
     private float downYaw = Float.NaN;
     public float downYaw() { return downYaw; }
     public int controlTicks() {
@@ -57,6 +60,7 @@ public final class ClientZhenMieState {
         breakResistance = msg.breakResistance();
         crushResistance = msg.crushResistance();
         critForce = msg.critForce();
+        awaitingLanding = msg.staggerTicks() < 0;
         if (msg.staggerTicks() <= 0) {
             clash = null;
             controlStart = controlEnd = 0L; downYaw = Float.NaN;
@@ -127,7 +131,9 @@ public final class ClientZhenMieState {
     }
 
     boolean isIdle(long nowMs, BarConfig cfg) {
-        return clash == null && !flash.active() && zhen.isIdle(nowMs, cfg.subBarFlashTime) && mie.isIdle(nowMs, cfg.subBarFlashTime);
+        return !awaitingLanding && controlTicks() <= 0 && clash == null && !flash.active()
+                && !zhen.isIdle(nowMs, cfg.subBarFlashTime) == false
+                && mie.isIdle(nowMs, cfg.subBarFlashTime);
     }
 
     public float zhenTrail() { return zhen.trail(); }

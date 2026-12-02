@@ -25,6 +25,10 @@ public record ReactionVisualPacket(ResourceLocation dimension, Kind kind, Vec3 p
         send(level, kind, at, color, -1, 0L, 0L, 0, 0f);
     }
 
+    public static void flashFromCore(ServerLevel level, Kind kind, Vec3 at, int color, int coreId) {
+        send(level, kind, at, color, coreId, 0L, 0L, 0, 0f);
+    }
+
     public static void shieldBreak(ServerLevel level, Vec3 center, int color, float radius) {
         send(level, Kind.SHIELD_BREAK, center, color, -1, level.random.nextLong(), 0L, 0, radius);
     }
@@ -64,7 +68,8 @@ public record ReactionVisualPacket(ResourceLocation dimension, Kind kind, Vec3 p
 
     public static void handle(ReactionVisualPacket packet, Supplier<NetworkEvent.Context> supplier) {
         var context = supplier.get();
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ReactionClientVisuals.receive(packet));
+        context.enqueueWork(() ->
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ReactionClientVisuals.receive(packet)));
         context.setPacketHandled(true);
     }
 }

@@ -1,8 +1,15 @@
 package com.dsp2.genshinerc.common.core.combat.shield;
 
 import com.dsp2.genshinerc.common.config.ServerConfig;
+import com.dsp2.genshinerc.common.core.combat.epicfight.ZhenMieCombatEvents;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.damage.DamageKind;
 import com.dsp2.genshinerc.common.core.damage.DamageMapper;
+import com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler;
+import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
+import com.dsp2.genshinerc.common.core.reaction.ReactionParticles;
+import com.dsp2.genshinerc.common.core.reaction.ReactionSoundEvents;
 import com.dsp2.genshinerc.server.render.damageindicator.DamageServerEventHandler;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
@@ -18,28 +25,38 @@ public final class ElementShieldHandler {
     public static void onHurt(LivingHurtEvent event) {
         LivingEntity entity = event.getEntity();
         float amount = event.getAmount();
-        if (entity.level().isClientSide() || amount <= 0f || !ServerConfig.SHIELD_ENABLED.get()) return;
+        if (entity.level().isClientSide() || !(amount > 0f) || !Float.isFinite(amount)) return;
 
         var source = event.getSource();
-        if (com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.bypassesProtection(source)) return;
+        if (EnvironmentDamageHandler.bypassesProtection(source)) return;
+
+        LivingEntity attacker = source.getEntity() instanceof LivingEntity living ? living : null;
+        float multiplier = ZhenMieManager.incomingMultiplier(entity, attacker);
+        if (multiplier > 1f) {
+            amount = (float) Math.min(Float.MAX_VALUE, (double) amount * multiplier);
+            event.setAmount(amount);
+        }
+
+        if (!ServerConfig.SHIELD_ENABLED.get()) return;
         DamageKind kind = DamageMapper.classify(source);
         if (kind.isTrue()) return;
 
-        float rockCost = com.dsp2.genshinerc.common.core.reaction.ReactionDamage.overloadShieldCost(entity, event.getSource());
-        ShieldManager.AbsorbResult res = ShieldManager.absorbElemental(entity, amount, kind, rockCost);
-        if (res.blocked() <= 0f) return;
-        if (res.blocked() <= 0f) return;
-        com.dsp2.genshinerc.common.core.combat.epicfight.ZhenMieCombatEvents.onElementShielded(
-                entity, source, amount, res.blocked());
-        if (res.shieldSpent() > 0f) {
-            DamageServerEventHandler.shieldAbsorb(entity, res.shieldSpent(), kind.indicatorKey());
-            if (!res.broke()) {
-                com.dsp2.genshinerc.common.core.reaction.ReactionSoundEvents.playShieldHit(entity);
-                com.dsp2.genshinerc.common.core.reaction.ReactionParticles.spawnShieldHit(entity, res.shieldElement());
+        boolean protectedFromImpact = ShieldManager.protectsFromImpact(entity);
+        float rockCost = ReactionDamage.overloadShieldCost(entity, source);
+        ShieldManager.AbsorbResult result = ShieldManager.absorbElemental(entity, amount, kind, rockCost);
+        if (result.blocked() <= 0f) return;
+
+        if (protectedFromImpact) ZhenMieHitMotion.markShieldedHit(entity, source);
+        ZhenMieCombatEvents.onElementShielded(entity, source, amount, result.blocked());
+        if (result.shieldSpent() > 0f) {
+            DamageServerEventHandler.shieldAbsorb(entity, result.shieldSpent(), kind.indicatorKey());
+            if (!result.broke()) {
+                ReactionSoundEvents.playShieldHit(entity);
+                ReactionParticles.spawnShieldHit(entity, result.shieldElement());
             }
         }
-        
-        float left = amount - res.blocked();
+
+        float left = amount - result.blocked();
         if (left <= 0.001f) {
             event.setAmount(0f);
             event.setCanceled(true);

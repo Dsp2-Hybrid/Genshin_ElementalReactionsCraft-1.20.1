@@ -80,9 +80,8 @@ public final class AaapTransientLights {
     static Spec color(ResourceLocation id, boolean trail) {
         Spec registered = spec(id);
         trail |= isTrailEffect(id);
-        if (registered != null) return !trail || registered.isTrail() ? registered : new Spec(registered.r(), registered.g(), registered.b(), registered.intensity(), registered.radiusPerSize(), true);
         String path = id == null ? "" : id.getPath();
-        int rgb = path.contains("hydro") || path.contains("water") ? 0x4EC4FF
+        int rgb = isHydro(id) ? 0x359FFF
                 : path.contains("cryo") || path.contains("ice") ? 0x8EDFFF
                 : path.contains("electro") || path.contains("lightning") ? 0xB078FF
                 : path.contains("dendro") || path.contains("bloom") ? 0x8DF04A
@@ -90,9 +89,35 @@ public final class AaapTransientLights {
                 : path.contains("geo") ? 0xE8B944
                 : path.contains("pyro") || path.contains("fire") || path.contains("flame") ? 0xFF813A
                 : trail ? 0xE7A75D : 0xDFAB72;
-        return new Spec(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f,
-                trail ? 0.88f : 1.24f, trail ? 1.80f : 2.85f, trail);
+        float intensity = trail ? 0.88f : 1.24f;
+        float radius = trail ? 1.80f : 2.85f;
+        if (registered != null) {
+            rgb = rgb(registered.r(), registered.g(), registered.b());
+            intensity = registered.intensity();
+            radius = registered.radiusPerSize();
+        }
+        if (id != null) rgb = AaapLightExtraBoost.color("aaa." + id, rgb);
+        return new Spec(channel(rgb, 16), channel(rgb, 8), channel(rgb, 0), intensity, radius, trail);
     }
+
+    static boolean isHydro(ResourceLocation id) {
+        if (id == null) return false;
+        String path = id.getPath();
+        return path.contains("hydro") || path.contains("water") || path.contains("aqua")
+                || path.equals("wet") || path.startsWith("wet_") || path.endsWith("_wet")
+                || path.contains("/wet");
+    }
+
+    static int rgb(float red, float green, float blue) {
+        return Math.round(255f * Mth.clamp(red, 0f, 1f)) << 16
+                | Math.round(255f * Mth.clamp(green, 0f, 1f)) << 8
+                | Math.round(255f * Mth.clamp(blue, 0f, 1f));
+    }
+
+    static float channel(int rgb, int shift) {
+        return (rgb >>> shift & 255) / 255f;
+    }
+
     static boolean isTrailEffect(ResourceLocation id) {
         if (id == null) return false;
         if (TRAIL_IDS.contains(id)) return true;

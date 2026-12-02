@@ -26,7 +26,8 @@
                    "mods.core.combat.epicfight.MixinEfControlledAnimationMotion",
                    "mods.core.combat.epicfight.MixinEfShieldStun",
                    "mods.core.combat.epicfight.MixinServerAnimatorControl",
-                   "core.network.MixinReactionSoundChannel"
+                   "core.network.MixinReactionSoundChannel",
+                   "core.reaction.MixinDendroCoreLightLifecycle"
                ],
     "client":  [
                    "client.render.MixinZhenMieCameraZoom",
@@ -52,7 +53,10 @@
                    "client.render.MixinFrozenClassicModel",
                    "client.render.MixinFrozenModelPart",
                    "client.render.MixinFrozenYsmCamera",
-                   "client.render.MixinFrozenYsmEpicCamera"
+                   "client.render.MixinFrozenYsmEpicCamera",
+                   "client.render.MixinFrozenEpicHeldItems",
+                   "client.render.MixinFrozenEpicHeldSkinning",
+                   "client.render.MixinFrozenVanillaHeldItems"
                ],
     "injectors":  {
                       "defaultRequire":  1

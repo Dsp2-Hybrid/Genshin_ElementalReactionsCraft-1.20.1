@@ -87,6 +87,21 @@ public final class AaapLightExtraBoost {
                 number(values, key + ".radius", base.radius()));
     }
 
+    public static int color(String key, int fallback) {
+        if (overrides == null) reload();
+        String value = overrides.getProperty(key + ".color");
+        if (value == null) return fallback;
+        value = value.trim();
+        if (value.startsWith("#")) value = value.substring(1);
+        else if (value.startsWith("0x") || value.startsWith("0X")) value = value.substring(2);
+        if (value.length() != 6) return fallback;
+        try {
+            return Integer.parseUnsignedInt(value, 16);
+        } catch (NumberFormatException ignored) {
+            return fallback;
+        }
+    }
+
     public static void reload() {
         Properties values = new Properties();
         var file = FMLPaths.CONFIGDIR.get().resolve("genshinerc-light.properties");

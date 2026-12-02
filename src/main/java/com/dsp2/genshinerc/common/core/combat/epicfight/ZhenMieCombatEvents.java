@@ -4,7 +4,7 @@ import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttackAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttributeAPI;
-import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieImpactAPI;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieOverloadMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieRules;
@@ -89,7 +89,7 @@ public final class ZhenMieCombatEvents {
 
     private static void deliverControlledHitImpulse(LivingEntity victim, EpicFightDamageSource source,
                                                      StunType type, float weight, float shield, float stunReduction) {
-        if (ShieldManager.protectsFromImpact(victim) || ZhenMieImpactAPI.isImmune(victim)) return;
+        if (!ZhenMieHitMotion.canPush(victim) || ZhenMieHitMotion.wasShielded(victim, source)) return;
         Vec3 origin = source.getInitialPosition();
         if (origin == null && source.getEntity() != null) origin = source.getEntity().position();
         if (origin == null) return;
@@ -114,14 +114,13 @@ public final class ZhenMieCombatEvents {
         if (away.horizontalDistanceSqr() < 1.0e-6) away = victim.getLookAngle().scale(-1.0);
         if (away.horizontalDistanceSqr() < 1.0e-6) away = new Vec3(1.0, 0.0, 0.0);
 
-        if (type == StunType.KNOCKDOWN && !stunImmune && ZhenMieImpactAPI.canLaunch(victim)) {
-            ZhenMieImpactAPI.applyExternalLaunch(victim, (float) Mth.clamp(0.23 + strength * 0.25, 0.23, 0.66),
-                    (float) Math.min(0.65, 0.14 + strength * 0.48), away);
-            return;
+        boolean launch = type == StunType.KNOCKDOWN && !stunImmune && ZhenMieHitMotion.canLift(victim);
+        if (launch) {
+            ZhenMieHitMotion.queueHit(victim, away, (float) Mth.clamp(0.23 + strength * 0.25, 0.23, 0.66),
+                    (float) Math.min(0.65, 0.14 + strength * 0.48), true);
+        } else if (strength > 0.0) {
+            ZhenMieHitMotion.queueHit(victim, away, 0.12f, (float) strength, false);
         }
-
-        victim.knockback(strength, -away.x, -away.z);
-        victim.hurtMarked = true;
     }
 
     @SubscribeEvent(priority = EventPriority.LOWEST)
@@ -133,17 +132,13 @@ public final class ZhenMieCombatEvents {
         DamageSource source = event.getSource();
         if (com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.bypassesProtection(source)) return;
         LivingEntity attacker = attacker(source);
-        float amount = (float) Math.min(Float.MAX_VALUE,
-                (double) damage * ZhenMieManager.incomingMultiplier(victim, attacker));
-        event.setAmount(amount);
-
         Reaction reaction = ReactionDamage.reactionOf(source);
-        if (reaction == Reaction.OVERLOAD && amount < victim.getHealth()) {
+        if (reaction == Reaction.OVERLOAD && damage < victim.getHealth()) {
             ZhenMieOverloadMotion.recordDamage(victim, source, damage);
         }
         if (reaction != null && reaction != Reaction.SUPERCONDUCT) return;
         if (source.getEntity() == null && reaction == null) return;
-        if (attacker == victim || amount >= victim.getHealth() || inGuardScope(victim, source)
+        if (attacker == victim || damage >= victim.getHealth() || inGuardScope(victim, source)
                 || consumeShieldBlock(victim, source)) return;
 
         var profile = ZhenMieAttackAPI.resolve(source);

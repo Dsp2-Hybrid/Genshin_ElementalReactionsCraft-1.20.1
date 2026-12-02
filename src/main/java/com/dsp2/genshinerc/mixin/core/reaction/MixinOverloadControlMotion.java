@@ -1,28 +1,22 @@
 package com.dsp2.genshinerc.mixin.core.reaction;
 
-import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieOverloadMotion;
-import com.dsp2.genshinerc.common.core.reaction.OverloadImpulse;
+import com.dsp2.genshinerc.common.core.reaction.Reaction;
+import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
-import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.Inject;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-@Mixin(value = OverloadImpulse.class, remap = false)
+@Mixin(value = ReactionDamage.class, remap = false)
 public abstract class MixinOverloadControlMotion {
-    @Redirect(method = "*", at = @At(value = "INVOKE",
-            target = "Lcom/dsp2/genshinerc/common/core/combat/zhenmie/ZhenMieManager;paralyzeFromOverload(Lnet/minecraft/world/entity/LivingEntity;Lnet/minecraft/world/entity/LivingEntity;FIDZ)Z"),
-            require = 0)
-    private static boolean genshinerc$keepExistingParalysis(LivingEntity victim, LivingEntity attacker,
-                                                           float exposure, int level, double force, boolean launch) {
-        return ZhenMieManager.hasParalysisSequence(victim)
-                || ZhenMieManager.paralyzeFromOverload(victim, attacker, exposure, level, force, launch);
-    }
-
-    @Redirect(method = "*", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/LivingEntity;setDeltaMovement(DDD)V", remap = true),
-            require = 0)
-    private static void genshinerc$applyReactionVelocity(LivingEntity entity, double x, double y, double z) {
-        ZhenMieOverloadMotion.applyReactionVelocity(entity, x, y, z);
+    @Inject(method = "allow(Lnet/minecraft/world/entity/LivingEntity;Lcom/dsp2/genshinerc/common/core/reaction/Reaction;J)Z",
+            at = @At("RETURN"))
+    private static void genshinerc$observeOverloadInterval(LivingEntity target, Reaction reaction, long now,
+                                                           CallbackInfoReturnable<Boolean> cir) {
+        if (reaction == Reaction.OVERLOAD) {
+            ZhenMieOverloadMotion.observeDamageInterval(target, now, cir.getReturnValue());
+        }
     }
 }

@@ -22,6 +22,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RegisterShadersEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -194,6 +195,59 @@ public final class FrozenMeshCapture {
         @SuppressWarnings("unchecked")
         T snapshot = (T)active.hold.modelPoses.computeIfAbsent(key, ignored -> copy.apply(value));
         return snapshot;
+    }
+
+    public enum HeldSlot {
+        EPIC_MAIN, EPIC_OFF, VANILLA_RIGHT, VANILLA_LEFT
+    }
+
+    public static void drawHeld(LivingEntity entity, HeldSlot slot, ItemStack stack, PoseStack pose,
+                                MultiBufferSource buffers, java.util.function.Consumer<MultiBufferSource> draw) {
+        Frame frame = active;
+        if (frame == null || frame.entity != entity || stack.isEmpty() || entityPass <= 0) {
+            draw.accept(buffers);
+            return;
+        }
+
+        HeldPose held = freezePose(entity, slot, new HeldPose(), value -> value);
+        if (!ItemStack.isSameItemSameTags(stack, held.item)) {
+            held.item = stack.copy();
+            held.mesh.clear();
+        }
+
+        if (held.transform == null) {
+            float positionDet = frame.basis.determinant();
+            float normalDet = frame.basisNormal.determinant();
+            if (Float.isFinite(positionDet) && Math.abs(positionDet) > 1.0e-8f
+                    && Float.isFinite(normalDet) && Math.abs(normalDet) > 1.0e-8f) {
+                held.transform = new Matrix4f(frame.inverse).mul(pose.last().pose());
+                held.normal = new Matrix3f(frame.inverseNormal).mul(pose.last().normal());
+            }
+        }
+
+        HeldBuffers capture = new HeldBuffers(buffers, frame, held);
+        pose.pushPose();
+        try {
+            if (held.transform != null) {
+                pose.last().pose().set(frame.basis).mul(held.transform);
+                pose.last().normal().set(frame.basisNormal).mul(held.normal);
+            }
+            draw.accept(capture);
+            capture.finish();
+        } finally {
+            pose.popPose();
+        }
+    }
+
+    public static boolean isHeldBuffer(MultiBufferSource buffers) {
+        return buffers instanceof HeldBuffers held && held.frame == active;
+    }
+
+    private static final class HeldPose {
+        ItemStack item = ItemStack.EMPTY;
+        Matrix4f transform;
+        Matrix3f normal;
+        final Map<Key, Batch> mesh = new HashMap<>();
     }
 
     public static void restoreAfterRender(Runnable restore) {
@@ -636,6 +690,58 @@ public final class FrozenMeshCapture {
         }
     }
 
+    private static final class HeldBuffers extends MultiBufferSource.BufferSource {
+        private static final BufferBuilder UNUSED = new BufferBuilder(256);
+        final MultiBufferSource delegate;
+        final Frame frame;
+        final HeldPose held;
+        final Map<Key, Batch> learning = new HashMap<>();
+        final Map<Key, Integer> offsets = new HashMap<>();
+
+        HeldBuffers(MultiBufferSource delegate, Frame frame, HeldPose held) {
+            super(UNUSED, Map.of());
+            this.delegate = delegate instanceof ModelBuffers model && model.frame == frame
+                    ? model.delegate : delegate;
+            this.frame = frame;
+            this.held = held;
+        }
+
+        @Override
+        public VertexConsumer getBuffer(RenderType type) {
+            VertexConsumer original = delegate.getBuffer(type);
+            if (active != frame || type.isOutline() || type.format() != DefaultVertexFormat.NEW_ENTITY) return original;
+            VertexFormat.Mode mode = type.mode();
+            if (mode != VertexFormat.Mode.QUADS && mode != VertexFormat.Mode.TRIANGLES) return original;
+            ResourceLocation material = texture(type);
+            if (material != null && material.getPath().contains("glint")) return original;
+            return new Recording(original, frame, new Key(mode, material, false), held.mesh, learning, offsets);
+        }
+
+        void finish() {
+            learning.forEach((key, batch) -> {
+                int primitive = key.mode() == VertexFormat.Mode.QUADS ? 4 : 3;
+                if (batch.size > 0 && batch.size < MAX_VERTICES && batch.size % primitive == 0) {
+                    held.mesh.putIfAbsent(key, batch);
+                }
+            });
+        }
+
+        @Override
+        public void endLastBatch() {
+            if (delegate instanceof MultiBufferSource.BufferSource source) source.endLastBatch();
+        }
+
+        @Override
+        public void endBatch() {
+            if (delegate instanceof MultiBufferSource.BufferSource source) source.endBatch();
+        }
+
+        @Override
+        public void endBatch(RenderType type) {
+            if (delegate instanceof MultiBufferSource.BufferSource source) source.endBatch(type);
+        }
+    }
+
     private static final class Recording implements VertexConsumer {
         private final VertexConsumer delegate;
         private final Frame frame;
@@ -645,6 +751,7 @@ public final class FrozenMeshCapture {
         private final Batch learning;
         private final Vector3f position = new Vector3f();
         private final Vector3f normal = new Vector3f();
+        private final Map<Key, Integer> streamOffsets;
 
         private int index;
         private int colorDefault = -1;
@@ -662,14 +769,21 @@ public final class FrozenMeshCapture {
         private int light;
 
         Recording(VertexConsumer delegate, Frame frame, Key key, boolean nativePose) {
+            this(delegate, frame, key, nativePose ? frame.hold.nativePoses : null,
+                    nativePose && entityPass > 0 ? frame.newNativePoses : null,
+                    nativePose ? frame.offsets : null);
+        }
+
+        Recording(VertexConsumer delegate, Frame frame, Key key, Map<Key, Batch> saved,
+                  Map<Key, Batch> learns, Map<Key, Integer> streamOffsets) {
             this.delegate = delegate;
             this.frame = frame;
             this.key = key;
+            this.streamOffsets = streamOffsets;
             coating = frame.opacity > 0f ? frame.batches.computeIfAbsent(key, ignored -> new Batch()) : null;
-            snapshot = nativePose ? frame.hold.nativePoses.get(key) : null;
-            learning = nativePose && snapshot == null && entityPass > 0
-                    ? frame.newNativePoses.computeIfAbsent(key, ignored -> new Batch()) : null;
-            index = nativePose ? frame.offsets.getOrDefault(key, 0) : 0;
+            snapshot = saved == null ? null : saved.get(key);
+            learning = learns != null && snapshot == null ? learns.computeIfAbsent(key, ignored -> new Batch()) : null;
+            index = streamOffsets == null ? 0 : streamOffsets.getOrDefault(key, 0);
         }
 
         @Override
@@ -764,7 +878,7 @@ public final class FrozenMeshCapture {
                 learning.add(position.x, position.y, position.z, u, v, normal.x, normal.y, normal.z, 0f, 0);
             }
 
-            if (key.fallback()) frame.offsets.put(key, ++index);
+            if (streamOffsets != null) streamOffsets.put(key, ++index);
 
             if (delegate != null) {
                 if (fixedColor) {

@@ -1,6 +1,8 @@
 package com.dsp2.genshinerc.mixin.client.render;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -39,5 +41,17 @@ public abstract class MixinEpicYsmFrozenSurface {
                                        AbstractClientPlayer entity) {
         FrozenEpicMesh.draw(mesh, entity, pose, buffers, type, light, red, green, blue, alpha, overlay,
                 armature, matrices);
+    }
+
+    @WrapOperation(
+            method = "render(Lnet/minecraft/client/player/AbstractClientPlayer;Lyesman/epicfight/client/world/capabilites/entitypatch/player/AbstractClientPlayerPatch;Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
+            at = @At(value = "INVOKE", target = "Lcom/argorice/epicysm/client/render/MeshDraw;draw(Lyesman/epicfight/api/client/model/SkinnedMesh;ZLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V", remap = false),
+            require = 0, remap = false)
+    private void genshinerc$drawConverted(SkinnedMesh mesh, boolean kept, PoseStack pose, MultiBufferSource buffers,
+                                          RenderType type, int light, float red, float green, float blue,
+                                          float alpha, int overlay, Armature armature, OpenMatrix4f[] matrices,
+                                          Operation<Void> original, AbstractClientPlayer entity) {
+        FrozenEpicMesh.drawThrough(mesh, entity, pose, type, light, alpha, armature, matrices,
+                () -> original.call(mesh, kept, pose, buffers, type, light, red, green, blue, alpha, overlay, armature, matrices));
     }
 }

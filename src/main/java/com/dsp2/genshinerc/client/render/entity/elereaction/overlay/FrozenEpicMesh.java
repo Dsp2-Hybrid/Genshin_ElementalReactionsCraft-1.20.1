@@ -22,22 +22,30 @@ public final class FrozenEpicMesh {
 
     private FrozenEpicMesh() {}
 
+    private static final Object HELD_LAYER_POSE = new Object();
+
     public static void draw(SkinnedMesh mesh, LivingEntity entity, PoseStack pose, MultiBufferSource buffers,
                             RenderType type, int light, float red, float green, float blue, float alpha,
                             int overlay, Armature armature, OpenMatrix4f[] matrices) {
+        drawThrough(mesh, entity, pose, type, light, alpha, armature, matrices,
+                () -> mesh.draw(pose, buffers, type, light, red, green, blue, alpha, overlay, armature, matrices));
+    }
+
+    public static void drawThrough(SkinnedMesh mesh, LivingEntity entity, PoseStack pose, RenderType type,
+                                   int light, float alpha, Armature armature, OpenMatrix4f[] matrices, Runnable base) {
         if (matrices != null && FrozenMeshCapture.isActive(entity)) {
             Object key = armature == null ? mesh : armature;
             OpenMatrix4f[] frozen = FrozenMeshCapture.freezePose(entity, key, matrices, FrozenEpicMesh::copy);
             if (frozen.length == matrices.length) {
                 OpenMatrix4f[] live = matrices.clone();
-                System.arraycopy(frozen, 0, matrices, 0, matrices.length);
+                System.arraycopy(copy(frozen), 0, matrices, 0, matrices.length);
                 FrozenMeshCapture.restoreAfterRender(() -> System.arraycopy(live, 0, matrices, 0, matrices.length));
             }
         }
 
         boolean pushed = FrozenLocalYsmFacing.pushFrozenRoot(entity, mesh, pose);
         try {
-            mesh.draw(pose, buffers, type, light, red, green, blue, alpha, overlay, armature, matrices);
+            base.run();
             if (alpha <= 0f || !FrozenMeshCapture.hasCoating(entity) || type.isOutline()) return;
 
             OpenMatrix4f[] bound = bind(mesh, armature, matrices);
@@ -50,6 +58,58 @@ public final class FrozenEpicMesh {
         } finally {
             if (pushed) pose.popPose();
         }
+    }
+
+    @FunctionalInterface
+    public interface HeldDraw {
+        void draw(OpenMatrix4f[] poses, MultiBufferSource buffers);
+    }
+
+    public static void drawHeld(LivingEntity entity, Armature armature, net.minecraft.world.InteractionHand hand,
+                                net.minecraft.world.item.ItemStack stack, OpenMatrix4f[] poses,
+                                PoseStack pose, MultiBufferSource buffers, HeldDraw draw) {
+        if (!FrozenMeshCapture.isActive(entity)) {
+            draw.draw(poses, buffers);
+            return;
+        }
+
+        OpenMatrix4f[] armaturePoses = armature == null ? null : armature.getPoseMatrices();
+        OpenMatrix4f[] held = poses;
+        if (poses != null) {
+            Object key = poses == armaturePoses ? armature : HELD_LAYER_POSE;
+            OpenMatrix4f[] snapshot = FrozenMeshCapture.freezePose(entity, key, poses, FrozenEpicMesh::copy);
+            if (snapshot.length == poses.length) held = copy(snapshot);
+        }
+
+        OpenMatrix4f[] restore = null;
+        if (armaturePoses != null) {
+            OpenMatrix4f[] snapshot = FrozenMeshCapture.freezePose(entity, armature, armaturePoses, FrozenEpicMesh::copy);
+            if (snapshot.length == armaturePoses.length) {
+                restore = armaturePoses.clone();
+                System.arraycopy(copy(snapshot), 0, armaturePoses, 0, armaturePoses.length);
+            }
+        }
+
+        OpenMatrix4f[] frozen = held;
+        var slot = hand == net.minecraft.world.InteractionHand.MAIN_HAND
+                ? FrozenMeshCapture.HeldSlot.EPIC_MAIN : FrozenMeshCapture.HeldSlot.EPIC_OFF;
+        try {
+            FrozenMeshCapture.drawHeld(entity, slot, stack, pose, buffers, output -> draw.draw(frozen, output));
+        } finally {
+            if (restore != null) System.arraycopy(restore, 0, armaturePoses, 0, armaturePoses.length);
+        }
+    }
+
+    public static boolean drawHeldOnCpu(SkinnedMesh mesh, PoseStack pose, MultiBufferSource buffers, RenderType type,
+                                        DrawingFunction draw, int light, float red, float green, float blue,
+                                        float alpha, int overlay, Armature armature, OpenMatrix4f[] matrices) {
+        if (!FrozenMeshCapture.isHeldBuffer(buffers) || type.isOutline()) return false;
+        OpenMatrix4f[] bound = bind(mesh, armature, matrices);
+        if (bound == null) return false;
+
+        RenderType triangles = yesman.epicfight.client.renderer.EpicFightRenderTypes.getTriangulated(type);
+        mesh.drawPosed(pose, buffers.getBuffer(triangles), draw, light, red, green, blue, alpha, overlay, null, bound);
+        return true;
     }
 
     private static OpenMatrix4f[] copy(OpenMatrix4f[] source) {
