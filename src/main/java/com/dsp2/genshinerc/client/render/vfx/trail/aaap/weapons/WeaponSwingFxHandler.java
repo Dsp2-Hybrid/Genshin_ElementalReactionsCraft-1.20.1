@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons;
 
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
 import com.mojang.logging.LogUtils;
 import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;

@@ -16,6 +16,8 @@ import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.client.mesh.HumanoidMesh;
 
+
+@SuppressWarnings("all")
 @Pseudo
 @Mixin(targets = "com.argorice.epicysm.client.render.EpicYsmPlayerRenderer", remap = false)
 public abstract class MixinEpicYsmFrozenSurface {
