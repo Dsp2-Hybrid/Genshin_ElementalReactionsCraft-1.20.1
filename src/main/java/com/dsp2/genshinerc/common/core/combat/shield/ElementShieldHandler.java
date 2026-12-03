@@ -48,6 +48,7 @@ public final class ElementShieldHandler {
 
         if (protectedFromImpact) ZhenMieHitMotion.markShieldedHit(entity, source);
         ZhenMieCombatEvents.onElementShielded(entity, source, amount, result.blocked());
+
         if (result.shieldSpent() > 0f) {
             DamageServerEventHandler.shieldAbsorb(entity, result.shieldSpent(), kind.indicatorKey());
             if (!result.broke()) {
@@ -58,6 +59,7 @@ public final class ElementShieldHandler {
 
         float left = amount - result.blocked();
         if (left <= 0.001f) {
+            ZhenMieHitMotion.explicitHitLaunch(entity, source, amount);
             event.setAmount(0f);
             event.setCanceled(true);
         } else {

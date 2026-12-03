@@ -3,13 +3,10 @@ package com.dsp2.genshinerc.common.core.element.apply.probe;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
 
 import com.dsp2.genshinerc.GenshinERC;
-import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.reaction.WorldReactionProbe;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.server.level.ServerLevel;
-import com.dsp2.genshinerc.mixin.core.reaction.CreeperPoweredAccessor;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.monster.Creeper;
 import net.minecraftforge.event.entity.living.LivingEvent;
