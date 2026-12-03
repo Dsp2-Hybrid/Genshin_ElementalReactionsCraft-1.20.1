@@ -56,7 +56,8 @@
                    "client.render.MixinFrozenYsmEpicCamera",
                    "client.render.MixinFrozenEpicHeldItems",
                    "client.render.MixinFrozenEpicHeldSkinning",
-                   "client.render.MixinFrozenVanillaHeldItems"
+                   "client.render.MixinFrozenVanillaHeldItems",
+                   "client.render.vfx.MixinAaaLightEffectDefinition"
                ],
     "injectors":  {
                       "defaultRequire":  1

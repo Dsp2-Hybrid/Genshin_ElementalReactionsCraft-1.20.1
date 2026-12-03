@@ -92,11 +92,12 @@ public final class ReactionClientVisuals {
                 case BLOOM, BURGEON, HYPERBLOOM, BLOCK, PARRY -> flash.color();
                 default -> suppliedColor == 0 || suppliedColor == 0xFFFFFF ? flash.color() : suppliedColor;
             };
-            rgb = AaapLightExtraBoost.color(key, rgb);
             if (packet.kind() == Kind.SWIRL) {
                 String variant = key + "." + swirlKey(rgb);
                 scale = AaapLightExtraBoost.scale(variant, scale);
-                rgb = AaapLightExtraBoost.color(variant, rgb);
+                rgb = AaapLightExtraBoost.color(variant, AaapLightExtraBoost.color(key, rgb));
+            } else {
+                rgb = AaapLightExtraBoost.color(key, rgb);
             }
 
             AaapTransientLights.spawnCustom(new AaapTransientLights.Spec(red(rgb), green(rgb), blue(rgb),
@@ -123,7 +124,6 @@ public final class ReactionClientVisuals {
             if (old != null) old.stop();
             return;
         }
-        if (ZONES.size() >= 192 && !ZONES.containsKey(key)) return;
         Ambient zone = ZONES.computeIfAbsent(key, ignored -> new Ambient());
         zone.position = at;
         zone.entityId = packet.entityId();

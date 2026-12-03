@@ -16,7 +16,6 @@ public final class AaapTransientLights {
     private static final Map<ResourceLocation, Spec> SPECS = new HashMap<>();
     private static final List<Entry> ACTIVE = new ArrayList<>();
     private static final java.util.Set<ResourceLocation> TRAIL_IDS = new java.util.HashSet<>();
-    private static final int CAPACITY = 128;
     private static double clock;
     private static long previousNanos;
 
@@ -78,34 +77,43 @@ public final class AaapTransientLights {
     }
 
     static Spec color(ResourceLocation id, boolean trail) {
-        Spec registered = spec(id);
         trail |= isTrailEffect(id);
-        String path = id == null ? "" : id.getPath();
-        int rgb = isHydro(id) ? 0x359FFF
-                : path.contains("cryo") || path.contains("ice") ? 0x8EDFFF
-                : path.contains("electro") || path.contains("lightning") ? 0xB078FF
-                : path.contains("dendro") || path.contains("bloom") ? 0x8DF04A
-                : path.contains("anemo") || path.contains("wind") ? 0x73E1CF
-                : path.contains("geo") ? 0xE8B944
-                : path.contains("pyro") || path.contains("fire") || path.contains("flame") ? 0xFF813A
-                : trail ? 0xE7A75D : 0xDFAB72;
-        float intensity = trail ? 0.88f : 1.24f;
-        float radius = trail ? 1.80f : 2.85f;
-        if (registered != null) {
-            rgb = rgb(registered.r(), registered.g(), registered.b());
-            intensity = registered.intensity();
-            radius = registered.radiusPerSize();
+        Spec registered = spec(id);
+        int configured = id == null ? -1 : AaapLightExtraBoost.color("aaa." + id, -1);
+        if (configured < 0 && registered != null) {
+            if (registered.isTrail() == trail) return registered;
+            return new Spec(registered.r(), registered.g(), registered.b(), registered.intensity(),
+                    registered.radiusPerSize(), trail);
         }
-        if (id != null) rgb = AaapLightExtraBoost.color("aaa." + id, rgb);
-        return new Spec(channel(rgb, 16), channel(rgb, 8), channel(rgb, 0), intensity, radius, trail);
+
+        int rgb = configured >= 0 ? configured : defaultColor(id, trail);
+        float power = registered == null ? (trail ? 0.94f : 1.24f) : registered.intensity();
+        float radius = registered == null ? (trail ? 2.15f : 2.85f) : registered.radiusPerSize();
+        return new Spec(channel(rgb, 16), channel(rgb, 8), channel(rgb, 0), power, radius, trail);
+    }
+
+    private static int defaultColor(ResourceLocation id, boolean trail) {
+        if (isHydro(id)) return AaapLightExtraBoost.color("ambient.hydro", 0x359FFF);
+        if (id == null) return trail ? 0xE7A75D : 0xDFAB72;
+        String path = id.getPath();
+        if (path.contains("hyperbloom")) return 0xBCF64C;
+        if (path.contains("burgeon") || path.contains("overload")) return 0xFF7045;
+        if (path.contains("superconduct")) return 0x82B5FF;
+        if (path.contains("cryo") || path.contains("ice")) return 0x8EDFFF;
+        if (path.contains("electro") || path.contains("lightning")) return 0xB078FF;
+        if (path.contains("dendro") || path.contains("bloom")) return 0x8DF04A;
+        if (path.contains("anemo") || path.contains("wind")) return 0x73E1CF;
+        if (path.contains("geo") || path.contains("crystal")) return 0xE8B944;
+        if (path.contains("pyro") || path.contains("fire") || path.contains("flame")) return 0xFF813A;
+        if (path.contains("murasama") || path.contains("muramasa")) return 0xFF673C;
+        return trail ? 0xE7A75D : 0xDFAB72;
     }
 
     static boolean isHydro(ResourceLocation id) {
         if (id == null) return false;
         String path = id.getPath();
         return path.contains("hydro") || path.contains("water") || path.contains("aqua")
-                || path.equals("wet") || path.startsWith("wet_") || path.endsWith("_wet")
-                || path.contains("/wet");
+                || path.equals("wet") || path.startsWith("wet_") || path.endsWith("_wet") || path.contains("/wet");
     }
 
     static int rgb(float red, float green, float blue) {
@@ -148,16 +156,7 @@ public final class AaapTransientLights {
     static void spawnCustom(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size,
                             float duration, float fade) {
         if (spec == null || !Float.isFinite(duration) || duration <= 0f) return;
-        if (spec.isTrail()) {
-            duration = Mth.clamp(duration, 0.10f, 0.29f);
-            for (int i = ACTIVE.size() - 1; i >= 0; i--) {
-                Entry other = ACTIVE.get(i);
-                if (!other.spec.isTrail() || !Double.isFinite(other.fadeStart) || clock >= other.fadeStart) continue;
-                if (Math.abs(spec.r() - other.spec.r()) + Math.abs(spec.g() - other.spec.g()) + Math.abs(spec.b() - other.spec.b()) > 0.30f) continue;
-                double dx = x - other.x, dy = y - other.y, dz = z - other.z;
-                if (dx * dx + dy * dy + dz * dz < 0.38) return;
-            }
-        }
+        if (spec.isTrail()) duration = Mth.clamp(duration, 0.10f, 0.29f);
         Entry entry = add(spec, scale, x, y, z, size);
         if (entry == null) return;
         float requested = Float.isFinite(fade) && fade > 0f ? fade : duration * 0.74f;
@@ -183,16 +182,6 @@ public final class AaapTransientLights {
 
     private static Entry add(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z) || !Float.isFinite(size) || size <= 0f) return null;
-        if (ACTIVE.size() >= CAPACITY) {
-            int oldest = 0;
-            for (int i = 0; i < ACTIVE.size(); i++) {
-                if (Double.isFinite(ACTIVE.get(i).fadeStart)) {
-                    oldest = i;
-                    break;
-                }
-            }
-            kill(ACTIVE.remove(oldest));
-        }
         Entry entry = new Entry(spec, scale, x, y, z, size);
         ACTIVE.add(entry);
         return entry;
