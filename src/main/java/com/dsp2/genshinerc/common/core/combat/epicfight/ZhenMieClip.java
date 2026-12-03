@@ -7,6 +7,7 @@ import yesman.epicfight.api.animation.property.AnimationProperty.StaticAnimation
 import yesman.epicfight.api.animation.types.DynamicAnimation;
 import yesman.epicfight.api.animation.types.KnockdownAnimation;
 import yesman.epicfight.api.animation.types.StaticAnimation;
+import yesman.epicfight.api.asset.AssetAccessor;
 import yesman.epicfight.gameasset.Animations;
 import yesman.epicfight.main.EpicFightSharedConstants;
 import yesman.epicfight.world.capabilities.EpicFightCapabilities;
@@ -93,7 +94,9 @@ public final class ZhenMieClip {
     }
 
     private static float holdTime(KnockdownAnimation clip, float length) {
-        if (Animations.BIPED_KNOCKDOWN != null && clip.getAccessor() == Animations.BIPED_KNOCKDOWN
+        AssetAccessor<?> currentAnimation = clip.getAccessor();
+        AssetAccessor<?> bipedKnockdown = Animations.BIPED_KNOCKDOWN;
+        if (bipedKnockdown != null && currentAnimation == bipedKnockdown
                 && Math.abs(length - 2.3333f) < 0.08f) {
             return BIPED_HOLD_TIME;
         }

@@ -9,11 +9,20 @@ import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 @Mixin(LivingEntity.class)
 public abstract class MixinLivingActionLock {
+    @Unique
+    private Vec3 genshinerc$beforeKnockback;
+
+    @Inject(method = "tick()V", at = @At("HEAD"))
+    private void genshinerc$captureClientVelocityBeforeAnimation(CallbackInfo ci) {
+        ZhenMieHitMotion.captureClientMotion((LivingEntity) (Object) this);
+    }
     @ModifyVariable(method = "travel(Lnet/minecraft/world/phys/Vec3;)V", at = @At("HEAD"), argsOnly = true)
     private Vec3 genshinerc$lockTravelInput(Vec3 input) {
         LivingEntity entity = (LivingEntity) (Object) this;
@@ -37,8 +46,11 @@ public abstract class MixinLivingActionLock {
 
     @Unique
     private boolean genshinerc$runPassiveTravel(LivingEntity entity) {
-        return !entity.level().isClientSide() && entity instanceof Mob mob
-                && mob.isNoAi() && !mob.isVehicle() && ZhenMieHitMotion.usesPassivePhysics(entity);
+        if (!ZhenMieHitMotion.usesPassivePhysics(entity)) return false;
+        if (entity.level().isClientSide()) {
+            return entity instanceof net.minecraft.world.entity.player.Player player && player.isLocalPlayer();
+        }
+        return entity instanceof Mob mob && mob.isNoAi() && !mob.isVehicle();
     }
 
     @Redirect(method = "hurt(Lnet/minecraft/world/damagesource/DamageSource;F)Z",
@@ -51,18 +63,22 @@ public abstract class MixinLivingActionLock {
         }
     }
 
-    @Redirect(method = "knockback(DDD)V", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/LivingEntity;setDeltaMovement(DDD)V"), require = 0)
-    private void genshinerc$captureVanillaKnockback(LivingEntity entity, double x, double y, double z) {
-        entity.setDeltaMovement(x, y, z);
-        ZhenMieHitMotion.recordNativeMotion(entity, entity.getDeltaMovement());
+    @Inject(method = "knockback(DDD)V", at = @At("HEAD"))
+    private void genshinerc$rememberVelocityBeforeKnockback(double strength, double x, double z, CallbackInfo ci) {
+        LivingEntity entity = (LivingEntity) (Object) this;
+        genshinerc$beforeKnockback = entity.level().isClientSide() ? null : entity.getDeltaMovement();
     }
 
-    @Redirect(method = "knockback(DDD)V", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/world/entity/LivingEntity;setDeltaMovement(Lnet/minecraft/world/phys/Vec3;)V"),
-            require = 0)
-    private void genshinerc$captureVanillaKnockbackVector(LivingEntity entity, Vec3 velocity) {
-        entity.setDeltaMovement(velocity);
-        ZhenMieHitMotion.recordNativeMotion(entity, entity.getDeltaMovement());
+    @Inject(method = "knockback(DDD)V", at = @At("RETURN"))
+    private void genshinerc$captureNativeKnockback(double strength, double x, double z, CallbackInfo ci) {
+        LivingEntity entity = (LivingEntity) (Object) this;
+        Vec3 previous = genshinerc$beforeKnockback;
+        genshinerc$beforeKnockback = null;
+        if (previous == null) return;
+
+        Vec3 velocity = entity.getDeltaMovement();
+        if (velocity.distanceToSqr(previous) > 1.0e-10) {
+            ZhenMieHitMotion.recordNativeMotion(entity, velocity);
+        }
     }
 }

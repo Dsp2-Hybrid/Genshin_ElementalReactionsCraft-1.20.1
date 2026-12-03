@@ -71,13 +71,13 @@ public final class OverloadImpulse {
     public static Vec3 clashVelocity(LivingEntity target, @Nullable LivingEntity attacker,
                                     float meetingPoint, float profileScale) {
         if (profileScale <= 0f || !ZhenMieHitMotion.canPush(target)) return Vec3.ZERO;
-
+        float factor = ZhenMieRules.clashLaunchFactor(meetingPoint);
         Vec3 away = attacker == null ? target.getLookAngle().scale(-1.0)
                 : target.position().subtract(attacker.position());
         double peakScale = attacker == null ? 1.0
                 : masteryScale(attacker, ElementalStats.of(attacker), Math.max(0, WorldLevel.get()));
-        return velocity(target, direction(target, attacker, target.position(), away),
-                ZhenMieRules.clashLaunchFactor(meetingPoint), peakScale * profileScale);
+        return velocity(target, direction(target, attacker, target.position(), away), factor,
+                peakScale * profileScale);
     }
 
     private static double masteryScale(@Nullable Entity attacker, ElementalStats stats, int worldLevel) {
@@ -98,7 +98,6 @@ public final class OverloadImpulse {
                 ? Math.min(1.04, configuredUp * 1.28 * peakScale * verticalResistance)
                         * horizontalResistance * factor
                 : 0.0;
-        if (up < ZhenMieRules.MIN_CLASH_LAUNCH_VELOCITY) up = 0.0;
         return direction.scale(side).add(0.0, up, 0.0);
     }
 
