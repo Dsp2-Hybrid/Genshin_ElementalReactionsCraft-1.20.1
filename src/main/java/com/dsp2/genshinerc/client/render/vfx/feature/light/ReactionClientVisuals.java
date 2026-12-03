@@ -100,8 +100,14 @@ public final class ReactionClientVisuals {
                 rgb = AaapLightExtraBoost.color(key, rgb);
             }
 
-            AaapTransientLights.spawnCustom(new AaapTransientLights.Spec(red(rgb), green(rgb), blue(rgb),
-                    flash.intensity(), flash.radius(), false), scale, at.x, at.y, at.z, 1f, flash.duration(), flash.fade());
+            var spec = new AaapTransientLights.Spec(red(rgb), green(rgb), blue(rgb),
+                    flash.intensity(), flash.radius(), false);
+            if (packet.kind() == Kind.BLOCK || packet.kind() == Kind.PARRY) {
+                AaapTransientLights.guard(packet.entityId(), packet.kind() == Kind.PARRY, spec, scale, at,
+                        flash.duration(), flash.fade());
+            } else {
+                AaapTransientLights.spawnCustom(spec, scale, at.x, at.y, at.z, 1f, flash.duration(), flash.fade());
+            }
 
             switch (packet.kind()) {
                 case BLOOM, BURGEON, HYPERBLOOM -> {
@@ -133,29 +139,12 @@ public final class ReactionClientVisuals {
     }
 
     private static void suppressSpentCore(ClientLevel level, ReactionVisualPacket packet, Vec3 at) {
-        if (packet.entityId() >= 0) {
-            BURST_IDS.put(packet.entityId(), level.getGameTime() + 40L);
-            if (level.getEntity(packet.entityId()) instanceof DendroCoreEntity core) BURST_CORES.add(core);
-            return;
+        if (packet.entityId() < 0) return;
+        BURST_IDS.put(packet.entityId(), level.getGameTime() + 40L);
+        if (level.getEntity(packet.entityId()) instanceof DendroCoreEntity core) {
+            BURST_CORES.add(core);
+            AaapLightRegistry.remove(core);
         }
-
-        boolean homing = packet.kind() == Kind.HYPERBLOOM;
-        float partial = Minecraft.getInstance().getFrameTime();
-        double bestDistance = homing ? 2.25 * 2.25 : 1.18 * 1.18;
-        DendroCoreEntity nearest = null;
-        for (Entity entity : level.entitiesForRendering()) {
-            if (!(entity instanceof DendroCoreEntity core) || coreEnded(core) || core.isHoming() != homing) continue;
-            Vec3 current = core.position();
-            Vec3 rendered = core.getPosition(partial);
-            Vec3 lit = rendered.add(0, core.visualHeight(partial), 0);
-            double distance = Math.min(at.distanceToSqr(current),
-                    Math.min(at.distanceToSqr(rendered), at.distanceToSqr(lit)));
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                nearest = core;
-            }
-        }
-        if (nearest != null) BURST_CORES.add(nearest);
     }
 
     static boolean coreEnded(DendroCoreEntity core) {
@@ -239,44 +228,64 @@ public final class ReactionClientVisuals {
     public static void collect(List<AaapLightRegistry.Light> lights, ClientLevel level, Vec3 camera, float partial) {
         useLevel(level);
         if (level == null) return;
-        double now = level.getGameTime() + partial;
+        double now = level.getGameTime() + Mth.clamp(partial, 0f, 1f);
 
         for (Entity entity : level.entitiesForRendering()) {
-            if (entity.isRemoved() || entity.distanceToSqr(camera) > 44 * 44) continue;
+            if (entity.isRemoved() || entity.distanceToSqr(camera) > 64 * 64) continue;
             Vec3 at = entity.getPosition(partial);
             if (entity instanceof DendroCoreEntity core) {
                 if (coreEnded(core) || core.remainingVisualTicks(partial) <= 0f) continue;
-                float fade = tail(core.lifeFraction(partial), 0.25f);
-                add(lights, core.isHoming() ? "ambient.missile" : "ambient.core",
-                        core.isHoming() ? MISSILE : CORE, at.add(0, core.visualHeight(partial), 0), 0, fade, 1f);
+                boolean missile = core.isHoming();
+                add(lights, missile ? "ambient.missile" : "ambient.core", missile ? MISSILE : CORE,
+                        at.add(0, core.visualHeight(partial), 0), 0, tail(core.lifeFraction(partial), 0.25f), 1f);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
                     && !CrystallizeShardDrop.expired(shard)) {
                 add(lights, "ambient.shard", SHARD, at.add(0, CrystallizeShardDrop.visualCenter(shard, partial), 0),
-                        CrystallizeShardDrop.color(shard.getItem()), tail(CrystallizeShardDrop.life(shard, partial), 0.25f), 1f);
+                        CrystallizeShardDrop.color(shard.getItem()),
+                        tail(CrystallizeShardDrop.life(shard, partial), 0.25f), 1f);
             } else if (entity instanceof LivingEntity living && living.isAlive() && !living.isInvisible()) {
-                var shield = ClientCombatBars.shield(entity.getId());
-                if (shield == null) continue;
-                var layer = shield.entries().stream()
-                        .filter(entry -> entry.amount() > 0f && (entry.ticksLeft() < 0
-                                || entry.ticksLeft() > shield.visualElapsed(now)))
-                        .max(java.util.Comparator.comparingDouble(entry -> entry.amount())).orElse(null);
-                if (layer == null) continue;
-                double remaining = layer.ticksLeft() - shield.visualElapsed(now);
-                int total = layer.durationTicks() > 0 ? layer.durationTicks() : Math.max(1, layer.ticksLeft());
-                float fade = layer.ticksLeft() < 0 ? 1f : tail((float) (remaining / total), 0.25f);
-                int color = layer.element() == null ? 0xE7D7AD : ElementHudRenderer.elementColor(layer.element());
-                add(lights, "ambient.shield", SHIELD, at.add(0, living.getBbHeight() * 0.5, 0), color, fade,
-                        Mth.clamp(living.getBbWidth(), 0.70f, 1.30f));
+                shieldLights(lights, living, at, now);
             }
         }
+
         for (var entry : ZONES.entrySet()) {
             Ambient zone = entry.getValue();
             Vec3 at = zone.at(level, partial);
-            if (at == null) continue;
+            if (at == null || at.distanceToSqr(camera) > 64 * 64) continue;
             boolean water = entry.getKey().kind() == Kind.ELECTRO_WATER;
             add(lights, water ? "ambient.electro_water" : "ambient.electro_entity",
                     water ? ELECTRIC_WATER : ELECTRIC, at, 0, zone.fade(now),
-                    Mth.clamp(zone.radius * (water ? 1.45f : 0.77f), 0.82f, 1.65f));
+                    Mth.clamp(zone.radius * (water ? 1.45f : 0.80f), 0.85f, 2.45f));
+        }
+    }
+
+    private static void shieldLights(List<AaapLightRegistry.Light> lights, LivingEntity living, Vec3 at, double now) {
+        var shield = ClientCombatBars.shield(living.getId());
+        if (shield == null) return;
+
+        double elapsed = shield.visualElapsed(now);
+        var entries = shield.entries();
+        double totalWeight = 0.0;
+        for (var entry : entries) {
+            if (!Float.isFinite(entry.amount()) || !(entry.amount() > 0f)
+                    || entry.ticksLeft() >= 0 && entry.ticksLeft() <= elapsed) continue;
+            totalWeight += Math.sqrt(entry.amount()) * (entry.element() != null ? 1.0 : 0.42);
+        }
+        if (!(totalWeight > 0.0)) return;
+
+        Vec3 center = at.add(0, living.getBbHeight() * 0.52, 0);
+        float size = Mth.clamp(0.77f + living.getBbWidth() * 0.31f + living.getBbHeight() * 0.08f, 1f, 1.65f);
+        for (var entry : entries) {
+            if (!Float.isFinite(entry.amount()) || !(entry.amount() > 0f)) continue;
+            int ticks = entry.ticksLeft();
+            if (ticks >= 0 && ticks <= elapsed) continue;
+            int duration = entry.durationTicks() > 0 ? entry.durationTicks() : Math.max(1, ticks);
+            float fade = ticks < 0 ? 1f : tail((float) ((ticks - elapsed) / duration), 0.25f);
+            boolean elemental = entry.element() != null;
+            int rgb = elemental ? ElementHudRenderer.elementColor(entry.element()) : 0xE7D7AD;
+            double weight = Math.sqrt(entry.amount()) * (elemental ? 1.0 : 0.42);
+            float strength = (float) (weight / totalWeight) * (elemental ? 1.35f : 0.85f);
+            add(lights, "ambient.shield", SHIELD, center, rgb, fade * strength, size);
         }
     }
 
