@@ -81,6 +81,11 @@ public final class ZhenMieCombatEvents {
             }
             return;
         }
+
+        if (ZhenMieHitMotion.controlled(victim) && FrozenControl.active(victim)) {
+            event.setCanceled(true);
+            return;
+        }
         if ((ShieldManager.protectsFromImpact(victim) && event.getStunType() != StunType.KNOCKDOWN)
                 || (source != null && ZhenMieAttackAPI.registered(source) != null)) {
             event.setCanceled(true);
@@ -88,7 +93,7 @@ public final class ZhenMieCombatEvents {
     }
 
     private static void deliverControlledHitImpulse(LivingEntity victim, EpicFightDamageSource source,
-                                                     StunType type, float weight, float shield, float stunReduction) {
+                                                    StunType type, float weight, float shield, float stunReduction) {
         if (!ZhenMieHitMotion.canPush(victim) || ZhenMieHitMotion.wasShielded(victim, source)) return;
         Vec3 origin = source.getInitialPosition();
         if (origin == null && source.getEntity() != null) origin = source.getEntity().position();
@@ -144,7 +149,7 @@ public final class ZhenMieCombatEvents {
         var profile = ZhenMieAttackAPI.resolve(source);
         boolean rollStagger = reaction == null && !source.is(EpicFightDamageTypeTags.NO_STUN)
                 && (!(source instanceof EpicFightDamageSource epicSource) || epicSource.getStunType() == StunType.NONE
-                    || ZhenMieAttackAPI.registered(source) != null);
+                || ZhenMieAttackAPI.registered(source) != null);
         ZhenMieManager.applyDefense(victim, attacker, profile, DefenseOutcome.HIT, damage, rollStagger);
     }
 
@@ -206,7 +211,7 @@ public final class ZhenMieCombatEvents {
         double resolve = ZhenMieRules.soft(ZhenMieAttributeAPI.resolve(defender), 22.0);
         double penetration = ZhenMieAttributeAPI.penetrationMultiplier(attacker(source));
         double probability = Mth.clamp(registered.blockChance()
-                * (1.0 + 0.30 * resolve - 0.42 * penetration - 0.10 * (registered.severity() - 1.0)),
+                        * (1.0 + 0.30 * resolve - 0.42 * penetration - 0.10 * (registered.severity() - 1.0)),
                 0.0, 1.0);
         boolean allowed = defender.getRandom().nextFloat() < probability;
         targets.put(defender, new GuardRoll(now, allowed));
