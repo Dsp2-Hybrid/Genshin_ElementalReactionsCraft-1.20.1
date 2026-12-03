@@ -15,7 +15,6 @@ import com.dsp2.genshinerc.common.core.reaction.ReactionVFX;
 import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
@@ -27,7 +26,6 @@ import yesman.epicfight.world.damagesource.EpicFightDamageSource;
 import yesman.epicfight.world.damagesource.EpicFightDamageTypeTags;
 import yesman.epicfight.world.damagesource.StunType;
 import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
-import yesman.epicfight.world.effect.EpicFightMobEffects;
 
 import java.util.ArrayDeque;
 import java.util.Collections;
@@ -72,59 +70,11 @@ public final class ZhenMieCombatEvents {
         var victim = patch.getOriginal();
         if (victim == null || victim.level().isClientSide()) return;
         DamageSource source = event.getDamageSource();
-        if (ZhenMieManager.staggered(victim)) {
-            event.setCanceled(true);
-            if (source instanceof EpicFightDamageSource epic && !source.is(EpicFightDamageTypeTags.NO_STUN)
-                    && ReactionDamage.reactionOf(source) == null) {
-                deliverControlledHitImpulse(victim, epic, event.getStunType(), patch.getWeight(),
-                        patch.getStunShield(), patch.getStunReduction());
-            }
-            return;
-        }
+        if (ZhenMieManager.staggered(victim)) return;
 
-        if (ZhenMieHitMotion.controlled(victim) && FrozenControl.active(victim)) {
-            event.setCanceled(true);
-            return;
-        }
         if ((ShieldManager.protectsFromImpact(victim) && event.getStunType() != StunType.KNOCKDOWN)
                 || (source != null && ZhenMieAttackAPI.registered(source) != null)) {
             event.setCanceled(true);
-        }
-    }
-
-    private static void deliverControlledHitImpulse(LivingEntity victim, EpicFightDamageSource source,
-                                                    StunType type, float weight, float shield, float stunReduction) {
-        if (!ZhenMieHitMotion.canPush(victim) || ZhenMieHitMotion.wasShielded(victim, source)) return;
-        Vec3 origin = source.getInitialPosition();
-        if (origin == null && source.getEntity() != null) origin = source.getEntity().position();
-        if (origin == null) return;
-        double impact = ZhenMieRules.positive(source.calculateImpact());
-        if (impact <= 0.0) return;
-
-        boolean stunImmune = victim.hasEffect(EpicFightMobEffects.STUN_IMMUNITY.get());
-        double amount;
-        switch (type) {
-            case SHORT -> {
-                if (stunImmune || shield > impact) return;
-                double seconds = (0.25 + 0.10 * impact) * (1.0 - Mth.clamp(stunReduction, 0f, 1f));
-                if (seconds < 0.075) return;
-                amount = seconds >= 0.83 ? Math.min(2.0, impact * 0.05) : seconds;
-            }
-            case LONG, KNOCKDOWN -> amount = Math.min(5.0, impact * 0.05);
-            default -> { return; }
-        }
-
-        double strength = Mth.clamp(amount * 40.0 / Math.max(1.0, ZhenMieRules.positive(weight)), 0.0, 1.7);
-        Vec3 away = victim.position().subtract(origin);
-        if (away.horizontalDistanceSqr() < 1.0e-6) away = victim.getLookAngle().scale(-1.0);
-        if (away.horizontalDistanceSqr() < 1.0e-6) away = new Vec3(1.0, 0.0, 0.0);
-
-        boolean launch = type == StunType.KNOCKDOWN && !stunImmune && ZhenMieHitMotion.canLift(victim);
-        if (launch) {
-            ZhenMieHitMotion.queueHit(victim, away, (float) Mth.clamp(0.23 + strength * 0.25, 0.23, 0.66),
-                    (float) Math.min(0.65, 0.14 + strength * 0.48), true);
-        } else if (strength > 0.0) {
-            ZhenMieHitMotion.queueHit(victim, away, 0.12f, (float) strength, false);
         }
     }
 
@@ -170,7 +120,8 @@ public final class ZhenMieCombatEvents {
                 .flatBuildup(0f, ZhenMieAttackAPI.resolve(source).flatMie())
                 .stagger(0f, 0f, 0f).launch(0f).build();
         float force = blocked * 0.84f + Math.max(0f, incoming - blocked);
-        ZhenMieManager.applyDefense(defender, attacker, profile, DefenseOutcome.HIT, force, false);
+        ZhenMieManager.applyDefense(defender, attacker, profile, DefenseOutcome.HIT, force, false,
+                ZhenMieHitMotion.wasShielded(defender, source));
     }
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onShieldAttempt(ShieldBlockEvent event) {

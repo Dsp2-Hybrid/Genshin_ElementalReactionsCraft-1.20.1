@@ -190,25 +190,21 @@ public final class ZhenMieHitMotion {
         if (!canLiftFromHit(victim) || !controlled(victim) || !(damage > 0f) || !Float.isFinite(damage)
                 || source.getEntity() == victim || ReactionDamage.reactionOf(source) != null) return;
 
-        boolean launch = false;
-        double impact = 0.0;
-        if (source instanceof EpicFightDamageSource epic) {
-            impact = ZhenMieRules.positive(epic.calculateImpact());
-            launch = epic.getStunType() == StunType.KNOCKDOWN && !source.is(EpicFightDamageTypeTags.NO_STUN);
-        }
-
+        boolean nativeLaunch = source instanceof EpicFightDamageSource epic
+                && epic.getStunType() == StunType.KNOCKDOWN
+                && !source.is(EpicFightDamageTypeTags.NO_STUN);
+        double impact = source instanceof EpicFightDamageSource epic
+                ? ZhenMieRules.positive(epic.calculateImpact()) : 0.0;
         var profile = ZhenMieAttackAPI.registered(source);
-        if (profile != null) {
-            if (!(profile.launchMultiplier() > 0f)) return;
-            launch |= profile.intensity() == AttackIntensity.ASSAULT || profile.intensity() == AttackIntensity.FINISHER;
-        }
-        if (!launch) return;
+        boolean profileLaunch = profile != null && profile.launchMultiplier() > 0f
+                && (profile.intensity() == AttackIntensity.ASSAULT || profile.intensity() == AttackIntensity.FINISHER);
+        if (!nativeLaunch && !profileLaunch) return;
 
         float damageRatio = Mth.clamp(damage / Math.max(1f, victim.getMaxHealth()) * 2.5f, 0f, 1f);
         double attackerForce = source.getEntity() instanceof LivingEntity attacker
                 ? ZhenMieAttributeAPI.impactForce(attacker) : 0.0;
-        float force = (float) ZhenMieRules.soft(impact + 0.45 * attackerForce, 10.0);
-        float height = 0.32f + 0.18f * damageRatio + 0.17f * force;
+        double force = ZhenMieRules.soft(impact + 0.45 * attackerForce, 10.0);
+        float height = (float) (0.32 + 0.18 * damageRatio + 0.17 * force);
         queueHit(victim, Vec3.ZERO, height, 0f, true);
     }
 
@@ -268,12 +264,13 @@ public final class ZhenMieHitMotion {
         if (!canReceiveImpulse(entity)) return;
 
         Vec3 old = entity.getDeltaMovement();
-        double resistance = (1.0 - ZhenMieImpactAPI.knockbackResistance(entity))
-                * ZhenMieAttributeAPI.impactResistanceMultiplier(entity);
+        double horizontalResistance = 1.0 - ZhenMieImpactAPI.knockbackResistance(entity);
+        double verticalResistance = ZhenMieAttributeAPI.impactResistanceMultiplier(entity);
         boolean horizontalAllowed = canPush(entity);
-        double sideways = horizontalAllowed ? hit.horizontal() * resistance : 0.0;
-        double up = (hit.launch() ? canLiftFromHit(entity) : canLift(entity) && entity.onGround())
-                ? hit.height() * resistance : 0.0;
+        double sideways = horizontalAllowed ? hit.horizontal() * horizontalResistance * verticalResistance : 0.0;
+        double up = hit.launch()
+                ? (canLiftFromHit(entity) ? hit.height() * verticalResistance : 0.0)
+                : (canLift(entity) && entity.onGround() ? hit.height() * horizontalResistance * verticalResistance : 0.0);
         double along = old.dot(hit.away());
         boolean needsHorizontal = sideways > 0.01 && along < sideways * 0.82;
         boolean needsVertical = up > 0.01 && old.y < up;
@@ -300,6 +297,7 @@ public final class ZhenMieHitMotion {
         entity.hasImpulse = true;
         if (entity instanceof ServerPlayer player && player.connection != null) {
             player.connection.send(new ClientboundSetEntityMotionPacket(entity));
+            entity.hurtMarked = false;
         } else {
             entity.hurtMarked = true;
         }

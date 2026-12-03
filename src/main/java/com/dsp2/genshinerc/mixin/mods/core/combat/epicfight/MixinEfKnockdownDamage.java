@@ -44,7 +44,7 @@ public abstract class MixinEfKnockdownDamage {
         EntityState originalState = cir.getReturnValue();
         boolean down = ZhenMieHitMotion.downed(entity) || (originalState != null && originalState.knockDown());
         genshinerc$controlledState.setState(EntityState.MOVEMENT_LOCKED, !zmControl || FrozenControl.active(entity));
-        genshinerc$controlledState.setState(EntityState.KNOCKDOWN, down);
+        genshinerc$controlledState.setState(EntityState.KNOCKDOWN, !zmControl && down);
         genshinerc$controlledState.setState(EntityState.TURNING_LOCKED, down);
         genshinerc$controlledState.setState(EntityState.UPDATE_LIVING_MOTION, !down);
         genshinerc$controlledState.setState(EntityState.HURT_LEVEL, down ? 2 : 1);
@@ -68,7 +68,7 @@ public abstract class MixinEfKnockdownDamage {
     @Inject(method = "onFall", at = @At("HEAD"), cancellable = true)
     private void genshinerc$preservePoseOnLanding(LivingFallEvent event, CallbackInfo ci) {
         LivingEntityPatch<?> patch = (LivingEntityPatch<?>) (Object) this;
-        if (!ZhenMieHitMotion.downed(patch.getOriginal())) return;
+        if (!ZhenMieHitMotion.controlled(patch.getOriginal())) return;
         if (patch.isAirborneState()) patch.setAirborneState(false);
         ci.cancel();
     }

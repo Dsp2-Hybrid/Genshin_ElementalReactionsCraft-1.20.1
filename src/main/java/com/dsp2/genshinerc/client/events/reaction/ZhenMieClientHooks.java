@@ -16,9 +16,25 @@ import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.event.lifecycle.FMLClientSetupEvent;
 import yesman.epicfight.api.client.camera.EpicFightCameraAPI;
 import yesman.epicfight.api.client.event.EpicFightClientHooks;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch;
+
+import java.util.IdentityHashMap;
+import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT)
 public final class ZhenMieClientHooks {
+    private record RenderFacing(float body, float previousBody, float head, float previousHead) {
+        void restore(LivingEntity entity) {
+            entity.yBodyRot = body;
+            entity.yBodyRotO = previousBody;
+            entity.yHeadRot = head;
+            entity.yHeadRotO = previousHead;
+        }
+    }
+
+    private static final Map<LivingEntity, RenderFacing> RENDER_FACINGS = new IdentityHashMap<>();
+
     private ZhenMieClientHooks() {}
 
     private static int left(LivingEntity entity) {
@@ -66,13 +82,31 @@ public final class ZhenMieClientHooks {
 
     @SubscribeEvent
     public static void render(TickEvent.RenderTickEvent event) {
+        RENDER_FACINGS.forEach((entity, facing) -> facing.restore(entity));
+        RENDER_FACINGS.clear();
         if (event.phase != TickEvent.Phase.START) return;
+
         var level = Minecraft.getInstance().level;
         if (level == null) return;
-        for (var player : level.players()) {
-            var state = ClientCombatBars.zhenMie(player.getId());
-            if (state != null && state.paralysisTicks() > 0 && Float.isFinite(state.downYaw())) {
-                EfCombatBridge.lockPlayerModelYaw(player, state.downYaw());
+        for (var entity : level.entitiesForRendering()) {
+            if (!(entity instanceof LivingEntity living)) continue;
+            var state = ClientCombatBars.zhenMie(living.getId());
+            if (state == null || state.paralysisTicks() <= 0 || !Float.isFinite(state.downYaw())) continue;
+
+            float yaw = state.downYaw();
+            RENDER_FACINGS.put(living,
+                    new RenderFacing(living.yBodyRot, living.yBodyRotO, living.yHeadRot, living.yHeadRotO));
+            living.yBodyRot = yaw;
+            living.yBodyRotO = yaw;
+            living.yHeadRot = yaw;
+            living.yHeadRotO = yaw;
+
+            if (living instanceof net.minecraft.world.entity.player.Player) {
+                PlayerPatch<?> patch = EpicFightCapabilities.getEntityPatch(living, PlayerPatch.class);
+                if (patch != null) {
+                    patch.setModelYRot(yaw, false);
+                    patch.setYRotO(yaw);
+                }
             }
         }
     }
