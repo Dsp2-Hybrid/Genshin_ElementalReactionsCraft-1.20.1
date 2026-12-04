@@ -65,7 +65,8 @@ public final class ZhenMieGuardRecoil {
                 * (ZhenMieRules.hitFractionLimit(intensity) * RECOIL_FRACTION_SCALE * authoredLimitScale + flatFraction));
         var delta = ZhenMieRules.limit(new ZhenMieRules.Delta((float) zhen, (float) mie), capacity * limitFraction);
         float resultScale = perfect ? 1f : ORDINARY_RECOIL_MULTIPLIER;
-        ZhenMieManager.applyGuardBuildup(attacker, delta.zhen() * resultScale, delta.mie() * resultScale);
+        ZhenMieManager.applyBuildup(attacker, defender, delta.zhen() * resultScale,
+                delta.mie() * resultScale, ZhenMieAttackAPI.defaults(intensity));
     }
 
     private static Weights weights(AttackIntensity intensity) {

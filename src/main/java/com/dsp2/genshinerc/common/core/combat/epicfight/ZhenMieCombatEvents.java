@@ -265,15 +265,20 @@ public final class ZhenMieCombatEvents {
     private static void settleGuard(LivingEntity defender, @Nullable LivingEntity attacker,
                                     ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome,
                                     float damage, boolean reducedGuard, boolean fromShieldEvent) {
-        if (outcome == DefenseOutcome.BLOCK && attacker != null
-                && ZhenMieGuardRecovery.eligible(defender, attacker, damage)) {
-            ZhenMieGuardRecovery.begin(defender, profile.intensity(), fromShieldEvent);
+        boolean ordinaryGuard = outcome == DefenseOutcome.BLOCK && attacker != null
+                && ZhenMieGuardRecovery.eligible(defender, attacker, damage);
+
+        if (ordinaryGuard) {
             ZhenMieManager.applyOrdinaryGuard(defender, attacker, profile, damage);
         } else {
             ZhenMieManager.applyDefense(defender, attacker, profile, outcome, damage, false);
         }
 
         ZhenMieGuardRecoil.apply(defender, attacker, profile, outcome, damage, reducedGuard);
+
+        if (ordinaryGuard) {
+            ZhenMieGuardRecovery.begin(defender, profile.intensity(), fromShieldEvent);
+        }
     }
 
     public static void withGuardScope(LivingEntity defender, DamageSource source, Runnable operation) {

@@ -29,7 +29,8 @@ public final class ZhenMieGuardRecovery {
     private static AnimationAccessor<GuardHitAnimation> lightAnimation;
     private static AnimationAccessor<GuardHitAnimation> heavyAnimation;
 
-    private record Recovery(long until, boolean stopItemOnTick) {}
+    private record Recovery(long until, boolean stopItemOnTick,
+                            @Nullable AnimationAccessor<GuardHitAnimation> animation) {}
 
     private ZhenMieGuardRecovery() {}
 
@@ -46,12 +47,8 @@ public final class ZhenMieGuardRecovery {
     public static boolean active(LivingEntity entity) {
         if (entity.level().isClientSide()) return false;
         Recovery recovery = RECOVERIES.get(entity);
-        if (recovery == null) return false;
-        if (!entity.isAlive() || entity.isRemoved() || recovery.until() <= entity.level().getGameTime()) {
-            RECOVERIES.remove(entity);
-            return false;
-        }
-        return true;
+        return recovery != null && entity.isAlive() && !entity.isRemoved()
+                && recovery.until() > entity.level().getGameTime();
     }
 
     public static boolean eligible(LivingEntity defender, @Nullable LivingEntity attacker, float damage) {
@@ -61,34 +58,50 @@ public final class ZhenMieGuardRecovery {
     }
 
     public static void begin(LivingEntity defender, AttackIntensity intensity, boolean fromShieldEvent) {
+        if (defender.level().isClientSide() || !defender.isAlive()
+                || ZhenMieManager.staggered(defender) || active(defender)) return;
+
         boolean heavy = switch (intensity) {
             case SILENT, LIGHT -> false;
             case HEAVY, ASSAULT, FINISHER -> true;
         };
         int duration = heavy ? HEAVY_TICKS : LIGHT_TICKS;
-        RECOVERIES.put(defender, new Recovery(defender.level().getGameTime() + duration, fromShieldEvent));
-
         LivingEntityPatch<?> patch = EpicFightCapabilities.getEntityPatch(defender, LivingEntityPatch.class);
+        AnimationAccessor<GuardHitAnimation> animation = patch != null
+                && Armatures.BIPED.get().getClass().isInstance(patch.getArmature())
+                ? (heavy ? heavyAnimation : lightAnimation) : null;
+
+        RECOVERIES.put(defender, new Recovery(defender.level().getGameTime() + duration, fromShieldEvent, animation));
+
         if (!fromShieldEvent) stopItemUse(defender, patch);
         if (defender instanceof Mob mob) mob.getNavigation().stop();
-
         defender.swinging = false;
         defender.swingTime = 0;
 
         if (patch == null) return;
-        var animation = heavy ? heavyAnimation : lightAnimation;
-        if (animation != null && Armatures.BIPED.get().getClass().isInstance(patch.getArmature())) {
+        if (animation != null) {
             patch.playAnimationSynchronized(animation, 0f);
         } else {
             EfCombatBridge.stopAttackMotion(defender);
         }
     }
 
+    public static void yieldToZhenMie(LivingEntity entity) {
+        Recovery recovery = RECOVERIES.remove(entity);
+        if (recovery == null || recovery.animation() == null) return;
+        EfCombatBridge.stopControlMotion(entity, recovery.animation());
+    }
+
     public static void tick(LivingEntity entity) {
-        if (!active(entity)) return;
+        if (entity.level().isClientSide()) return;
         Recovery recovery = RECOVERIES.get(entity);
+        if (recovery == null) return;
+        if (!active(entity)) {
+            RECOVERIES.remove(entity);
+            return;
+        }
         if (recovery.stopItemOnTick()) {
-            RECOVERIES.put(entity, new Recovery(recovery.until(), false));
+            RECOVERIES.put(entity, new Recovery(recovery.until(), false, recovery.animation()));
             stopItemUse(entity, EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class));
         }
     }
