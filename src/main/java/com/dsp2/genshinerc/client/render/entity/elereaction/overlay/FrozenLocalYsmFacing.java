@@ -23,22 +23,52 @@ import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT)
 public final class FrozenLocalYsmFacing {
+    private static final ThreadLocal<WorldScope> WORLD_SCOPE = new ThreadLocal<>();
     private static final ThreadLocal<RenderScope> SCOPED = new ThreadLocal<>();
+    private static final Map<Object, RootPose> ROOT_POSES = new IdentityHashMap<>();
 
     private static LocalPlayer owner;
     private static Facing lastFacing;
     private static Facing frozenFacing;
     private static int lastFacingTick;
-    private static final Map<Object, RootPose> ROOT_POSES = new IdentityHashMap<>();
 
     private FrozenLocalYsmFacing() {}
 
+    public static void withWorldFacing(Camera camera, float partialTick, Runnable draw) {
+        Minecraft mc = Minecraft.getInstance();
+        LocalPlayer player = mc.player;
+        if (WORLD_SCOPE.get() != null || !canUseFacing(mc, player)
+                || camera != mc.gameRenderer.getMainCamera() || camera.getEntity() != player) {
+            draw.run();
+            return;
+        }
+
+        Facing facing = resolveFacing(player, camera, partialTick);
+        if (facing == null) {
+            draw.run();
+            return;
+        }
+
+        Angles live = Angles.read(player);
+        WORLD_SCOPE.set(new WorldScope(player, camera, facing));
+        try {
+            facing.entityAngles().apply(player);
+            draw.run();
+        } finally {
+            try {
+                live.apply(player);
+            } finally {
+                WORLD_SCOPE.remove();
+            }
+        }
+    }
+
     public static <E extends Entity> void render(EntityRenderer<E> renderer, E entity, float yaw,
-                                                 float partialTick, PoseStack pose,
-                                                 MultiBufferSource buffers, int light) {
+                                                  float partialTick, PoseStack pose,
+                                                  MultiBufferSource buffers, int light) {
         RenderScope outer = SCOPED.get();
         if (outer != null) {
-            if (outer.player() == entity) {
+            if (outer.player() == entity && !GuiRenderContext.isInGui()) {
                 FrozenMeshCapture.render(renderer, entity, outer.facing().entityAngles().yaw(),
                         partialTick, pose, buffers, light);
                 return;
@@ -54,38 +84,28 @@ public final class FrozenLocalYsmFacing {
         }
 
         Minecraft mc = Minecraft.getInstance();
-        if (entity != mc.player || mc.player == null || entity.level() != mc.level
-                || mc.getCameraEntity() != entity || mc.options.getCameraType().isFirstPerson()
-                || GuiRenderContext.isInGui() || !YsmPresence.LOADED) {
-            FrozenMeshCapture.render(renderer, entity, yaw, partialTick, pose, buffers, light);
-            return;
-        }
-
         LocalPlayer player = mc.player;
-        updateOwner(player);
-        Camera camera = mc.gameRenderer.getMainCamera();
-
-        if (!FrozenSurface.frozen(player)) {
-            clearFreeze();
-            lastFacing = Facing.capture(player, camera, partialTick);
-            lastFacingTick = player.tickCount;
+        if (entity != player || !canUseFacing(mc, player)) {
             FrozenMeshCapture.render(renderer, entity, yaw, partialTick, pose, buffers, light);
             return;
         }
 
-        if (frozenFacing == null) {
-            int age = player.tickCount - lastFacingTick;
-            frozenFacing = lastFacing != null && age >= 0 && age <= 2
-                    ? lastFacing
-                    : Facing.capture(player, camera, partialTick);
+        WorldScope world = WORLD_SCOPE.get();
+        Camera camera = mc.gameRenderer.getMainCamera();
+        Facing facing = world != null && world.player() == player && world.camera() == camera
+                ? world.facing()
+                : resolveFacing(player, camera, partialTick);
+
+        if (facing == null) {
+            FrozenMeshCapture.render(renderer, entity, yaw, partialTick, pose, buffers, light);
+            return;
         }
 
         Angles live = Angles.read(player);
-        Angles held = frozenFacing.entityAngles();
+        Angles held = facing.entityAngles();
         PoseStack.Pose base = pose.last();
-        Matrix4f root = new Matrix4f(base.pose());
-        Matrix3f rootNormal = new Matrix3f(base.normal());
-        SCOPED.set(new RenderScope(player, camera, frozenFacing, root, rootNormal));
+        SCOPED.set(new RenderScope(player, camera, facing,
+                new Matrix4f(base.pose()), new Matrix3f(base.normal())));
 
         try {
             held.apply(player);
@@ -99,9 +119,37 @@ public final class FrozenLocalYsmFacing {
         }
     }
 
+    private static boolean canUseFacing(Minecraft mc, LocalPlayer player) {
+        return player != null && player.level() == mc.level && mc.getCameraEntity() == player
+                && !mc.options.getCameraType().isFirstPerson() && !player.isSpectator()
+                && !player.isSleeping() && !GuiRenderContext.isInGui() && YsmPresence.LOADED;
+    }
+
+    private static Facing resolveFacing(LocalPlayer player, Camera camera, float partialTick) {
+        updateOwner(player);
+        if (!FrozenSurface.frozen(player)) {
+            clearFreeze();
+            lastFacing = Facing.capture(player, camera, partialTick);
+            lastFacingTick = player.tickCount;
+            return null;
+        }
+
+        if (frozenFacing == null) {
+            int age = player.tickCount - lastFacingTick;
+            frozenFacing = lastFacing != null && age >= 0 && age <= 2
+                    ? lastFacing
+                    : Facing.capture(player, camera, partialTick);
+        }
+
+        return frozenFacing;
+    }
+
     @SubscribeEvent
     public static void onClientTick(TickEvent.ClientTickEvent event) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
+
         Minecraft mc = Minecraft.getInstance();
         updateOwner(mc.player);
         if (owner == null || owner.level() != mc.level || !FrozenSurface.frozen(owner)) {
@@ -110,46 +158,78 @@ public final class FrozenLocalYsmFacing {
     }
 
     private static void updateOwner(LocalPlayer player) {
-        if (owner == player) return;
+        if (owner == player) {
+            return;
+        }
+
         owner = player;
         lastFacing = null;
         clearFreeze();
     }
 
     private static void clearFreeze() {
-        if (frozenFacing == null) return;
-        frozenFacing = null;
-        ROOT_POSES.clear();
+        if (frozenFacing != null) {
+            frozenFacing = null;
+            ROOT_POSES.clear();
+        }
     }
 
     public static Float cameraYaw(Camera camera) {
         RenderScope scope = SCOPED.get();
-        return scope != null && scope.camera() == camera ? scope.facing().cameraYaw() : null;
+        return scope != null && scope.camera() == camera && !GuiRenderContext.isInGui()
+                ? scope.facing().cameraYaw()
+                : null;
     }
 
     public static Float cameraPitch(Camera camera) {
         RenderScope scope = SCOPED.get();
-        return scope != null && scope.camera() == camera ? scope.facing().cameraPitch() : null;
+        return scope != null && scope.camera() == camera && !GuiRenderContext.isInGui()
+                ? scope.facing().cameraPitch()
+                : null;
     }
 
     public static Float playerYaw() {
-        RenderScope scope = SCOPED.get();
-        return scope == null ? null : scope.facing().entityAngles().yaw();
+        Angles angles = scopedAngles(null);
+        return angles == null ? null : angles.yaw();
     }
 
     public static Float playerPitch() {
-        RenderScope scope = SCOPED.get();
-        return scope == null ? null : scope.facing().entityAngles().pitch();
+        Angles angles = scopedAngles(null);
+        return angles == null ? null : angles.pitch();
     }
 
     public static Float playerHeadYaw(Player player) {
-        RenderScope scope = SCOPED.get();
-        return scope != null && scope.player() == player ? scope.facing().entityAngles().head() : null;
+        if (player == null) {
+            return null;
+        }
+
+        Angles angles = scopedAngles(player);
+        return angles == null ? null : angles.head();
+    }
+
+    private static Angles scopedAngles(Player player) {
+        if (GuiRenderContext.isInGui()) {
+            return null;
+        }
+
+        RenderScope render = SCOPED.get();
+        if (render != null && (player == null || render.player() == player)) {
+            return render.facing().entityAngles();
+        }
+
+        WorldScope world = WORLD_SCOPE.get();
+        if (world != null && (player == null || world.player() == player)) {
+            return world.facing().entityAngles();
+        }
+
+        return null;
     }
 
     public static boolean pushFrozenRoot(Entity entity, Object model, PoseStack pose) {
         RenderScope scope = SCOPED.get();
-        if (scope == null || scope.player() != entity) return false;
+        if (scope == null || scope.player() != entity || GuiRenderContext.isInGui()) {
+            return false;
+        }
 
         PoseStack.Pose current = pose.last();
         RootPose held = ROOT_POSES.get(model);
@@ -173,6 +253,8 @@ public final class FrozenLocalYsmFacing {
         next.normal().set(scope.rootNormal()).mul(held.normal());
         return true;
     }
+
+    private record WorldScope(LocalPlayer player, Camera camera, Facing facing) {}
 
     private record RenderScope(LocalPlayer player, Camera camera, Facing facing, Matrix4f root,
                                Matrix3f rootNormal) {}

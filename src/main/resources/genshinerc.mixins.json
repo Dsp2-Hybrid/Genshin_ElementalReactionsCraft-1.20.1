@@ -30,6 +30,10 @@
                    "core.reaction.MixinDendroCoreLightLifecycle",
                    "mods.core.combat.epicfight.MixinGuardPointLight"
                ],
+    "injectors":  {
+                      "defaultRequire":  1
+                  },
+    "plugin":  "com.dsp2.genshinerc.patch.compat.FrozenRenderMixinPlugin",
     "client":  [
                    "client.render.MixinZhenMieCameraZoom",
                    "client.render.MixinVanillaEntityOverlayRender",
@@ -59,10 +63,7 @@
                    "client.render.MixinFrozenEpicHeldSkinning",
                    "client.render.MixinFrozenVanillaHeldItems",
                    "client.render.vfx.MixinAaaLightEffectDefinition",
-                   "client.render.vfx.VanillaLightTextureAccess"
-               ],
-    "injectors":  {
-                      "defaultRequire":  1
-                  },
-    "plugin":  "com.dsp2.genshinerc.patch.compat.FrozenRenderMixinPlugin"
+                   "client.render.vfx.VanillaLightTextureAccess",
+                   "client.render.MixinFrozenYsmWorld"
+               ]
 }
