@@ -23,8 +23,10 @@ import yesman.epicfight.world.damagesource.EpicFightDamageTypeTags;
 import yesman.epicfight.world.damagesource.StunType;
 import yesman.epicfight.world.effect.EpicFightMobEffects;
 
+import java.util.Collections;
 import java.util.IdentityHashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 
@@ -33,20 +35,22 @@ public final class ZhenMieHitMotion {
     private static final int OVERLOAD_FALLBACK = 1;
     private static final int OVERLOAD = 2;
     private static final int CLASH = 3;
+    private static final double MOTION_EPSILON = 0.01;
+    private static final double MOTION_EPSILON_SQUARED = MOTION_EPSILON * MOTION_EPSILON;
 
     private record Hit(Level level, Vec3 away, float height, float horizontal, boolean launch) {}
     private record Impulse(Level level, Vec3 velocity, int priority, boolean initialFlight) {}
     private record NativeMotion(Level level, long tick, Vec3 velocity) {}
     private record PlayerHit(Level level, long tick) {}
     private record ClientMotion(Level level, int tick, Vec3 velocity) {}
-    private static final double MOTION_EPSILON = 0.01;
 
     private static final Map<LivingEntity, Hit> HITS = new WeakHashMap<>();
     private static final Map<LivingEntity, Impulse> IMPULSES = new WeakHashMap<>();
     private static final Map<LivingEntity, NativeMotion> NATIVE_MOTION = new WeakHashMap<>();
     private static final Map<ServerPlayer, PlayerHit> PLAYER_HITS = new WeakHashMap<>();
-    private static final Map<LivingEntity, ClientMotion> CLIENT_MOTION = new WeakHashMap<>();
     private static final Map<LivingEntity, Map<DamageSource, Long>> SHIELDED = new WeakHashMap<>();
+    private static final Map<LivingEntity, ClientMotion> CLIENT_MOTION = new WeakHashMap<>();
+
     private static volatile Predicate<LivingEntity> clientControl = entity -> false;
     private static volatile Predicate<LivingEntity> clientParalysis = entity -> false;
 
@@ -100,20 +104,32 @@ public final class ZhenMieHitMotion {
     }
 
     public static boolean meaningfulLaunch(LivingEntity entity, Vec3 impulse) {
-        if (impulse == null || !finite(impulse) || impulse.y < MOTION_EPSILON || !canLift(entity)) return false;
+        if (!finite(impulse) || impulse.y < MOTION_EPSILON || !canLift(entity)) {
+            ZhenMieMotionTrace.note(entity, "FLIGHT_PREDICTION",
+                    "requested=%s wait=false reason=velocity-or-lift", impulse);
+            return false;
+        }
 
         var gravityAttribute = entity.getAttribute(ForgeMod.ENTITY_GRAVITY.get());
         double gravity = gravityAttribute == null ? 0.08 : gravityAttribute.getValue();
+        double threshold = ZhenMieRules.MIN_CLASH_FLIGHT_RISE;
         double rise = 0.0;
         double vertical = impulse.y;
+
         for (int tick = 0; tick < 12 && vertical > 0.0; tick++) {
             rise += vertical;
-            if (rise + 1.0e-6 >= ZhenMieRules.MIN_CLASH_FLIGHT_RISE) {
-                double height = ZhenMieRules.MIN_CLASH_FLIGHT_RISE;
-                return entity.level().noCollision(entity, entity.getBoundingBox().move(0.0, height, 0.0));
+            if (rise + 1.0e-6 >= threshold) {
+                boolean clear = entity.level().noCollision(entity, entity.getBoundingBox().move(0.0, threshold, 0.0));
+                ZhenMieMotionTrace.note(entity, "FLIGHT_PREDICTION",
+                        "requested=%s gravity=%.5f rise=%.5f clearance=%s wait=%s",
+                        impulse, gravity, rise, clear, clear);
+                return clear;
             }
             vertical = (vertical - gravity) * 0.98;
         }
+
+        ZhenMieMotionTrace.note(entity, "FLIGHT_PREDICTION",
+                "requested=%s gravity=%.5f rise=%.5f wait=false reason=rise", impulse, gravity, rise);
         return false;
     }
 
@@ -131,18 +147,23 @@ public final class ZhenMieHitMotion {
 
     public static void recordNativeMotion(LivingEntity entity, Vec3 velocity) {
         if (!canPush(entity) || !controlled(entity) || !finite(velocity)
-                || velocity.lengthSqr() < MOTION_EPSILON * MOTION_EPSILON) return;
+                || velocity.lengthSqr() < MOTION_EPSILON_SQUARED) {
+            ZhenMieMotionTrace.note(entity, "NATIVE_NOT_SAVED", "velocity=%s", velocity);
+            return;
+        }
 
         NATIVE_MOTION.put(entity, new NativeMotion(entity.level(), entity.level().getGameTime(), velocity));
+        ZhenMieMotionTrace.note(entity, "NATIVE_SAVED", "velocity=%s", velocity);
     }
 
     public static void captureClientMotion(LivingEntity entity) {
         if (!entity.level().isClientSide() || !(entity instanceof Player player) || !player.isLocalPlayer()) return;
+
         CLIENT_MOTION.remove(entity);
         if (!usesPassivePhysics(entity)) return;
 
         Vec3 velocity = entity.getDeltaMovement();
-        if (finite(velocity) && velocity.lengthSqr() >= MOTION_EPSILON * MOTION_EPSILON) {
+        if (finite(velocity) && velocity.lengthSqr() >= MOTION_EPSILON_SQUARED) {
             CLIENT_MOTION.put(entity, new ClientMotion(entity.level(), entity.tickCount, velocity));
         }
     }
@@ -151,6 +172,7 @@ public final class ZhenMieHitMotion {
         if (entity.level().isClientSide()) {
             ClientMotion captured = CLIENT_MOTION.remove(entity);
             if (captured == null || captured.level() != entity.level() || !usesPassivePhysics(entity)) return;
+
             int age = entity.tickCount - captured.tick();
             if (age >= 0 && age <= 1) restoreLostMotion(entity, captured.velocity());
             return;
@@ -165,9 +187,8 @@ public final class ZhenMieHitMotion {
 
     private static void restoreLostMotion(LivingEntity entity, Vec3 captured) {
         Vec3 current = entity.getDeltaMovement();
-        double minimum = MOTION_EPSILON * MOTION_EPSILON;
-        boolean lostHorizontal = current.horizontalDistanceSqr() < minimum
-                && captured.horizontalDistanceSqr() >= minimum;
+        boolean lostHorizontal = current.horizontalDistanceSqr() < MOTION_EPSILON_SQUARED
+                && captured.horizontalDistanceSqr() >= MOTION_EPSILON_SQUARED;
         boolean lostLift = Math.abs(current.y) < 0.003 && captured.y >= MOTION_EPSILON;
         if (!lostHorizontal && !lostLift) return;
 
@@ -175,6 +196,9 @@ public final class ZhenMieHitMotion {
                 lostLift ? captured.y : current.y,
                 lostHorizontal ? captured.z : current.z);
         entity.hasImpulse = true;
+
+        ZhenMieMotionTrace.note(entity, "RESTORE_VELOCITY", "before=%s saved=%s after=%s",
+                current, captured, entity.getDeltaMovement());
     }
 
     private static boolean currentNativeMotion(LivingEntity entity, NativeMotion motion) {
@@ -196,7 +220,10 @@ public final class ZhenMieHitMotion {
     }
 
     private static void queueImpulse(LivingEntity entity, Vec3 velocity, int priority, boolean initialFlight) {
-        if ((!finite(velocity) || velocity.lengthSqr() <= 1.0e-5) && !initialFlight) return;
+        boolean dropped = (!finite(velocity) || velocity.lengthSqr() <= 1.0e-5) && !initialFlight;
+        ZhenMieMotionTrace.note(entity, "QUEUE_IMPULSE",
+                "priority=%d requested=%s initialFlight=%s dropped=%s", priority, velocity, initialFlight, dropped);
+        if (dropped) return;
 
         IMPULSES.merge(entity, new Impulse(entity.level(), velocity, priority, initialFlight), (old, next) -> {
             if (old.level() != next.level()) return next;
@@ -229,11 +256,14 @@ public final class ZhenMieHitMotion {
         LivingEntity entity = event.getEntity();
         DamageSource source = event.getSource();
         float damage = event.getAmount();
+
         if (entity instanceof ServerPlayer player && damage > 0f && Float.isFinite(damage)
                 && controlled(player) && canPush(player) && !wasShielded(player, source)
                 && source.getEntity() != player && ReactionDamage.reactionOf(source) == null) {
             PLAYER_HITS.put(player, new PlayerHit(player.level(), player.level().getGameTime()));
+            ZhenMieMotionTrace.note(player, "PLAYER_HIT_TRACKED", "source=%s", source.getMsgId());
         }
+
         explicitHitLaunch(entity, source, damage);
     }
 
@@ -242,20 +272,21 @@ public final class ZhenMieHitMotion {
                 || source.getEntity() == victim || ReactionDamage.reactionOf(source) != null) return;
 
         boolean nativeLaunch = source instanceof EpicFightDamageSource epic
-                && epic.getStunType() == StunType.KNOCKDOWN
-                && !source.is(EpicFightDamageTypeTags.NO_STUN);
-        double impact = source instanceof EpicFightDamageSource epic
-                ? ZhenMieRules.positive(epic.calculateImpact()) : 0.0;
+                && epic.getStunType() == StunType.KNOCKDOWN && !source.is(EpicFightDamageTypeTags.NO_STUN);
         var profile = ZhenMieAttackAPI.registered(source);
         boolean profileLaunch = profile != null && profile.launchMultiplier() > 0f
                 && (profile.intensity() == AttackIntensity.ASSAULT || profile.intensity() == AttackIntensity.FINISHER);
         if (!nativeLaunch && !profileLaunch) return;
 
-        float damageRatio = Mth.clamp(damage / Math.max(1f, victim.getMaxHealth()) * 2.5f, 0f, 1f);
+        double impact = source instanceof EpicFightDamageSource epic
+                ? ZhenMieRules.positive(epic.calculateImpact()) : 0.0;
         double attackerForce = source.getEntity() instanceof LivingEntity attacker
                 ? ZhenMieAttributeAPI.impactForce(attacker) : 0.0;
+        float damageRatio = Mth.clamp(damage / Math.max(1f, victim.getMaxHealth()) * 2.5f, 0f, 1f);
         double force = ZhenMieRules.soft(impact + 0.45 * attackerForce, 10.0);
         float height = (float) (0.32 + 0.18 * damageRatio + 0.17 * force);
+
+        ZhenMieMotionTrace.note(victim, "EXPLICIT_HIT_LAUNCH", "source=%s height=%.5f", source.getMsgId(), height);
         queueHit(victim, Vec3.ZERO, height, 0f, true);
     }
 
@@ -270,38 +301,20 @@ public final class ZhenMieHitMotion {
         IMPULSES.clear();
         HITS.clear();
 
-        var sent = java.util.Collections.newSetFromMap(new IdentityHashMap<LivingEntity, Boolean>());
+        Set<LivingEntity> sent = Collections.newSetFromMap(new IdentityHashMap<>());
         for (var entry : impulses) {
             LivingEntity entity = entry.getKey();
             Impulse impulse = entry.getValue();
             if (entity.level() == impulse.level() && applyImpulse(entity, impulse)) sent.add(entity);
         }
+
         for (var entry : hits) {
             LivingEntity entity = entry.getKey();
             Hit hit = entry.getValue();
             if (entity.level() == hit.level() && !sent.contains(entity) && applyHit(entity, hit)) sent.add(entity);
         }
 
-        var players = java.util.Collections.newSetFromMap(new IdentityHashMap<ServerPlayer, Boolean>());
-        players.addAll(PLAYER_HITS.keySet());
-        for (LivingEntity entity : NATIVE_MOTION.keySet()) {
-            if (entity instanceof ServerPlayer player) players.add(player);
-        }
-        for (ServerPlayer player : players) {
-            if (player == null) continue;
-            NativeMotion captured = NATIVE_MOTION.remove(player);
-            PlayerHit hit = PLAYER_HITS.get(player);
-            boolean currentHit = hit != null && hit.level() == player.level()
-                    && hit.tick() == player.level().getGameTime();
-            boolean currentCapture = currentNativeMotion(player, captured);
-            if (sent.contains(player) || !usesPassivePhysics(player) || !canPush(player)
-                    || (!currentHit && !currentCapture)) continue;
-
-            if (currentCapture) restoreLostMotion(player, captured.velocity());
-            Vec3 velocity = player.getDeltaMovement();
-            if (finite(velocity) && (velocity.horizontalDistanceSqr() >= MOTION_EPSILON * MOTION_EPSILON
-                    || velocity.y >= MOTION_EPSILON)) syncVelocity(player);
-        }
+        flushPlayerMotion(sent);
 
         NATIVE_MOTION.entrySet().removeIf(entry -> entry.getKey() == null
                 || !currentNativeMotion(entry.getKey(), entry.getValue()));
@@ -309,26 +322,73 @@ public final class ZhenMieHitMotion {
         SHIELDED.clear();
     }
 
+    private static void flushPlayerMotion(Set<LivingEntity> sent) {
+        Set<ServerPlayer> players = Collections.newSetFromMap(new IdentityHashMap<>());
+        players.addAll(PLAYER_HITS.keySet());
+        for (LivingEntity entity : NATIVE_MOTION.keySet()) {
+            if (entity instanceof ServerPlayer player) players.add(player);
+        }
+
+        for (ServerPlayer player : players) {
+            if (player == null) continue;
+
+            NativeMotion captured = NATIVE_MOTION.remove(player);
+            PlayerHit hit = PLAYER_HITS.get(player);
+            boolean currentHit = hit != null && hit.level() == player.level()
+                    && hit.tick() == player.level().getGameTime();
+            boolean currentCapture = currentNativeMotion(player, captured);
+            boolean alreadySent = sent.contains(player);
+
+            if (alreadySent || !usesPassivePhysics(player) || !canPush(player) || (!currentHit && !currentCapture)) {
+                ZhenMieMotionTrace.note(player, "PLAYER_FLUSH_SKIP", "sent=%s currentHit=%s native=%s",
+                        alreadySent, currentHit, currentCapture);
+                continue;
+            }
+
+            if (currentCapture) restoreLostMotion(player, captured.velocity());
+            Vec3 velocity = player.getDeltaMovement();
+            if (finite(velocity) && (velocity.horizontalDistanceSqr() >= MOTION_EPSILON_SQUARED
+                    || velocity.y >= MOTION_EPSILON)) {
+                syncVelocity(player);
+            } else {
+                ZhenMieMotionTrace.note(player, "PLAYER_FLUSH_NO_VELOCITY", "current=%s native=%s",
+                        velocity, currentCapture ? captured.velocity() : null);
+            }
+        }
+    }
+
     private static boolean applyImpulse(LivingEntity entity, Impulse impulse) {
-        if (!canPush(entity) || !finite(impulse.velocity())) {
+        Vec3 requested = impulse.velocity();
+        if (!canPush(entity) || !finite(requested)) {
+            if (ZhenMieMotionTrace.enabled(entity)) {
+                ZhenMieMotionTrace.note(entity, "IMPULSE_BLOCKED", "requested=%s initialFlight=%s %s",
+                        requested, impulse.initialFlight(), ZhenMieMotionTrace.rules(entity));
+            }
             if (impulse.initialFlight()) ZhenMieManager.resolveInitialLaunch(entity, false);
             return false;
         }
 
-        Vec3 requested = impulse.velocity();
         Vec3 old = entity.getDeltaMovement();
         double up = canLift(entity) ? Math.max(0.0, requested.y) : 0.0;
         boolean lifted = up >= MOTION_EPSILON;
-        boolean moved = lifted || requested.horizontalDistanceSqr() >= MOTION_EPSILON * MOTION_EPSILON;
+        boolean moved = lifted || requested.horizontalDistanceSqr() >= MOTION_EPSILON_SQUARED;
+
         if (moved) {
             NATIVE_MOTION.remove(entity);
-            double vertical = lifted
-                    ? (impulse.priority() == CLASH ? up : Math.max(old.y, up))
-                    : old.y;
+
+            double vertical = old.y;
+            if (lifted) {
+                vertical = impulse.priority() == CLASH ? up : Math.max(old.y, up);
+            }
+
             entity.setDeltaMovement(requested.x, vertical, requested.z);
             if (lifted && !(entity instanceof ServerPlayer)) entity.setOnGround(false);
             syncVelocity(entity);
         }
+
+        ZhenMieMotionTrace.note(entity, "IMPULSE_RESULT",
+                "priority=%d before=%s requested=%s after=%s moved=%s lifted=%s initialFlight=%s",
+                impulse.priority(), old, requested, entity.getDeltaMovement(), moved, lifted, impulse.initialFlight());
         if (impulse.initialFlight()) ZhenMieManager.resolveInitialLaunch(entity, lifted);
         return moved;
     }
@@ -346,9 +406,14 @@ public final class ZhenMieHitMotion {
         double horizontalResistance = 1.0 - ZhenMieImpactAPI.knockbackResistance(entity);
         double verticalResistance = ZhenMieAttributeAPI.impactResistanceMultiplier(entity);
         double sideways = horizontalAllowed ? hit.horizontal() * horizontalResistance * verticalResistance : 0.0;
-        double up = hit.launch()
-                ? (canLiftFromHit(entity) ? hit.height() * verticalResistance : 0.0)
-                : (canLift(entity) && entity.onGround() ? hit.height() * horizontalResistance * verticalResistance : 0.0);
+        double up = 0.0;
+
+        if (hit.launch()) {
+            if (canLiftFromHit(entity)) up = hit.height() * verticalResistance;
+        } else if (canLift(entity) && entity.onGround()) {
+            up = hit.height() * horizontalResistance * verticalResistance;
+        }
+
         boolean needsHorizontal = sideways > MOTION_EPSILON && old.dot(hit.away()) < sideways * 0.82;
         boolean needsVertical = up > MOTION_EPSILON && old.y < up;
         if (!needsHorizontal && !needsVertical) return false;
@@ -370,15 +435,20 @@ public final class ZhenMieHitMotion {
     private static void syncVelocity(LivingEntity entity) {
         entity.hasImpulse = true;
         if (entity instanceof ServerPlayer player && player.connection != null) {
-            player.connection.send(new ClientboundSetEntityMotionPacket(player));
+            var packet = new ClientboundSetEntityMotionPacket(player);
+            ZhenMieMotionTrace.note(entity, "VELOCITY_PACKET_SEND", "raw=%d,%d,%d velocity=%s",
+                    packet.getXa(), packet.getYa(), packet.getZa(), entity.getDeltaMovement());
+            player.connection.send(packet);
             entity.hurtMarked = false;
         } else {
             entity.hurtMarked = true;
+            ZhenMieMotionTrace.note(entity, "VELOCITY_TRACKER_MARK", "velocity=%s", entity.getDeltaMovement());
         }
     }
 
     private static boolean finite(Vec3 velocity) {
-        return Double.isFinite(velocity.x) && Double.isFinite(velocity.y) && Double.isFinite(velocity.z);
+        return velocity != null && Double.isFinite(velocity.x)
+                && Double.isFinite(velocity.y) && Double.isFinite(velocity.z);
     }
 
     static void clear() {

@@ -5,6 +5,7 @@ import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttributeAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieImpactAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieMotionTrace;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieOverloadMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieRules;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
@@ -28,11 +29,14 @@ public final class OverloadImpulse {
 
     @SubscribeEvent
     public static void onKnockBack(LivingKnockBackEvent event) {
-        if (!event.getEntity().level().isClientSide() && ReactionDamage.isOverloadHit()) event.setCanceled(true);
+        if (!event.getEntity().level().isClientSide() && ReactionDamage.isOverloadHit()) {
+            event.setCanceled(true);
+        }
     }
 
     public static void apply(LivingEntity center, @Nullable Entity attacker, ElementalStats stats) {
         if (center == null || !(center.level() instanceof ServerLevel level)) return;
+
         double radius = ServerConfig.OVERLOAD_RADIUS.get();
         var targets = new ArrayList<>(ReactionTargets.nearbyEnemies(center, attacker, radius));
         if (ReactionTargets.isEnemy(attacker, center)) targets.add(center);
@@ -49,6 +53,7 @@ public final class OverloadImpulse {
 
         for (LivingEntity target : targets) {
             if (target.level() != level || !target.isAlive() || !ReactionTargets.isEnemy(attacker, target)) continue;
+
             Vec3 offset = target.getBoundingBox().getCenter().subtract(center);
             double distance = offset.length();
             if (!Double.isFinite(distance) || distance > radius + 0.0001) continue;
@@ -58,26 +63,45 @@ public final class OverloadImpulse {
 
             double radial = Mth.clamp(distance / radius, 0.0, 1.0);
             float exposure = (float) (0.50 + 0.50 * Math.pow(1.0 - radial, 1.20));
-            Vec3 velocity = admission < 0 ? Vec3.ZERO : velocity(target,
+            Vec3 requested = admission < 0 ? Vec3.ZERO : velocity(target,
                     direction(target, attacker, center, offset), exposure, masteryScale);
-            boolean waitForGround = ZhenMieHitMotion.meaningfulLaunch(target, velocity);
+            boolean waitForGround = ZhenMieHitMotion.meaningfulLaunch(target, requested);
             double control = 0.14 * exposure + 0.16 * (masteryScale - 1.0);
+
             boolean started = ZhenMieManager.paralyzeFromOverload(target, livingAttacker, exposure, sourceLevel,
                     control, waitForGround);
-            ZhenMieHitMotion.queueOverload(target, velocity, started && waitForGround);
+            ZhenMieHitMotion.queueOverload(target, requested, started && waitForGround);
         }
     }
 
     public static Vec3 clashVelocity(LivingEntity target, @Nullable LivingEntity attacker,
                                     float meetingPoint, float profileScale) {
-        if (profileScale <= 0f || !ZhenMieHitMotion.canPush(target)) return Vec3.ZERO;
         float factor = ZhenMieRules.clashLaunchFactor(meetingPoint);
+        if (profileScale <= 0f || !ZhenMieHitMotion.canPush(target)) {
+            if (ZhenMieMotionTrace.enabled(target)) {
+                ZhenMieMotionTrace.note(target, "CLASH_CALC_BLOCKED", "point=%.5f factor=%.5f scale=%.5f %s",
+                        meetingPoint, factor, profileScale, ZhenMieMotionTrace.rules(target));
+            }
+            return Vec3.ZERO;
+        }
+
         Vec3 away = attacker == null ? target.getLookAngle().scale(-1.0)
                 : target.position().subtract(attacker.position());
         double peakScale = attacker == null ? 1.0
                 : masteryScale(attacker, ElementalStats.of(attacker), Math.max(0, WorldLevel.get()));
-        return velocity(target, direction(target, attacker, target.position(), away), factor,
+        Vec3 requested = velocity(target, direction(target, attacker, target.position(), away), factor,
                 peakScale * profileScale);
+
+        if (ZhenMieMotionTrace.enabled(target)) {
+            double configuredUp = ServerConfig.OVERLOAD_UP_BASE.get() + ServerConfig.OVERLOAD_UP_SCALE.get();
+            double configuredSide = ServerConfig.OVERLOAD_SIDE_BASE.get() + ServerConfig.OVERLOAD_SIDE_SCALE.get();
+            ZhenMieMotionTrace.note(target, "CLASH_CALC",
+                    "point=%.5f factor=%.5f profileScale=%.5f peakScale=%.5f upConfig=%.5f sideConfig=%.5f requested=%s %s",
+                    meetingPoint, factor, profileScale, peakScale, configuredUp, configuredSide,
+                    ZhenMieMotionTrace.vector(requested), ZhenMieMotionTrace.rules(target));
+        }
+
+        return requested;
     }
 
     private static double masteryScale(@Nullable Entity attacker, ElementalStats stats, int worldLevel) {

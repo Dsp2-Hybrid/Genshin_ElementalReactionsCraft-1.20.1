@@ -9,18 +9,14 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
 
 @SuppressWarnings("all")
-@Mixin(value = LivingEntityRenderer.class, remap = false)
+@Mixin(value = LivingEntityRenderer.class)
 public abstract class MixinFrozenClassicModel {
     @SuppressWarnings("unchecked")
     @ModifyVariable(
-            method = {
-                    "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
-                    "m_7392_(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V"
-            },
-            at = @At(value = "STORE", ordinal = 0),
+            method = "render(Lnet/minecraft/world/entity/LivingEntity;FFLcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;I)V",
+            at = @At(value = "STORE"),
             ordinal = 0,
-            require = 0,
-            remap = false
+            require = 0
     )
     private VertexConsumer genshinerc$captureClassicBodyBuffer(VertexConsumer consumer, LivingEntity entity) {
         if (consumer == null || !FrozenMeshCapture.hasCoating(entity)) {

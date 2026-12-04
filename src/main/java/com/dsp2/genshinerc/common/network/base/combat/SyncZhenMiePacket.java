@@ -2,6 +2,7 @@ package com.dsp2.genshinerc.common.network.base.combat;
 
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ClashResult;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieMotionTrace;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
@@ -20,8 +21,9 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
                             boolean decaying, @Nullable ClashResult clash, float clashPoint, int staggerTicks,
                             float breakPower, float crushPower, float resolve, float breakResistance,
                             float crushResistance, float critForce, long paralysisStart, long paralysisEnd) {
-        this(entityId, zhen, mie, zhenBuff, mieBuff, decaying, clash, clashPoint, staggerTicks, breakPower,
-                crushPower, resolve, breakResistance, crushResistance, critForce, paralysisStart, paralysisEnd, Float.NaN);
+        this(entityId, zhen, mie, zhenBuff, mieBuff, decaying, clash, clashPoint, staggerTicks,
+                breakPower, crushPower, resolve, breakResistance, crushResistance, critForce,
+                paralysisStart, paralysisEnd, Float.NaN);
     }
 
     public SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhenBuff, boolean mieBuff,
@@ -33,6 +35,7 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
     }
 
     public void encode(FriendlyByteBuf buf) {
+        ZhenMieMotionTrace.controlPacket(false, this);
         buf.writeVarInt(entityId);
         buf.writeFloat(zhen);
         buf.writeFloat(mie);
@@ -56,9 +59,9 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
         float zhen = buf.readFloat();
         float mie = buf.readFloat();
         int flags = buf.readByte();
-        int c = buf.readByte();
+        int ordinal = buf.readByte();
         ClashResult[] results = ClashResult.values();
-        ClashResult clash = c >= 0 && c < results.length ? results[c] : null;
+        ClashResult clash = ordinal >= 0 && ordinal < results.length ? results[ordinal] : null;
         float clashPoint = buf.readFloat();
         int staggerTicks = buf.readVarInt();
         float breakPower = buf.readFloat();
@@ -70,22 +73,19 @@ public record SyncZhenMiePacket(int entityId, float zhen, float mie, boolean zhe
         long start = buf.readLong();
         long end = buf.readLong();
         float yaw = buf.readableBytes() >= Float.BYTES ? buf.readFloat() : Float.NaN;
+
         return new SyncZhenMiePacket(id, zhen, mie,
                 (flags & 1) != 0,
                 (flags & 2) != 0,
                 (flags & 4) != 0,
-                clash,
-                clashPoint,
-                staggerTicks,
-                breakPower,
-                crushPower,
-                resolve,
-                breakResistance,
-                crushResistance,
-                critForce, start, end, yaw);
+                clash, clashPoint, staggerTicks, breakPower, crushPower, resolve,
+                breakResistance, crushResistance, critForce, start, end, yaw);
     }
 
     public static void handle(SyncZhenMiePacket msg, Supplier<NetworkEvent.Context> ctx) {
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ClientCombatBars.applyZhenMie(msg));
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> {
+            ZhenMieMotionTrace.controlPacket(true, msg);
+            ClientCombatBars.applyZhenMie(msg);
+        });
     }
 }
