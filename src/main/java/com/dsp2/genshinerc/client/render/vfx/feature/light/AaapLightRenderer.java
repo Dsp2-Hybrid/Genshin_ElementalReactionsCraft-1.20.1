@@ -38,6 +38,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 
+@SuppressWarnings({"deprecation", "removal"})
 public final class AaapLightRenderer {
     private static final int BATCH = 64;
     private static final int SHADER_PACK = 1;
