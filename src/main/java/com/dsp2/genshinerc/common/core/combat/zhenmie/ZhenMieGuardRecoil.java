@@ -42,12 +42,14 @@ public final class ZhenMieGuardRecoil {
                 * ZhenMieRules.damageFactor(guardedDamage);
         double recoilScale = weights.mieMultiplier() * levelScale * guardScale * resolveScale;
 
-        double mie = (hitBase * profile.mieMultiplier() + profile.flatMie()) * recoilScale
-                * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.crushPower(defender))
+        double mieScale = recoilScale * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.crushPower(defender))
                 * effectiveResistance(ZhenMieAttributeAPI.crushResistance(attacker), penetration);
+        double mie = (hitBase * profile.mieMultiplier() + profile.flatMie()) * mieScale
+                + (perfect ? PERFECT_PARRY_EXTRA_MIE : 0f);
         double zhen = 0.0;
         float profileScale = Math.max(1f, profile.mieMultiplier());
         float flatBudget = profile.flatMie();
+
         if (weights.zhenShare() > 0f) {
             zhen = (hitBase * profile.zhenMultiplier() + profile.flatZhen()) * recoilScale * weights.zhenShare()
                     * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.breakPower(defender))
@@ -61,11 +63,9 @@ public final class ZhenMieGuardRecoil {
         float flatFraction = Math.min(MAX_FLAT_CAPACITY_BONUS, flatBudget * weights.mieMultiplier() / capacity);
         float limitFraction = Math.min(MAX_CAPACITY_FRACTION, guardScale
                 * (ZhenMieRules.hitFractionLimit(intensity) * RECOIL_FRACTION_SCALE * authoredLimitScale + flatFraction));
-        var base = ZhenMieRules.limit(new ZhenMieRules.Delta((float) zhen, (float) mie), capacity * limitFraction);
-
-        float appliedZhen = perfect ? base.zhen() : base.zhen() * ORDINARY_RECOIL_MULTIPLIER;
-        float appliedMie = perfect ? base.mie() + PERFECT_PARRY_EXTRA_MIE : base.mie() * ORDINARY_RECOIL_MULTIPLIER;
-        ZhenMieManager.applyBuildup(attacker, defender, appliedZhen, appliedMie, ZhenMieAttackAPI.defaults(intensity));
+        var delta = ZhenMieRules.limit(new ZhenMieRules.Delta((float) zhen, (float) mie), capacity * limitFraction);
+        float resultScale = perfect ? 1f : ORDINARY_RECOIL_MULTIPLIER;
+        ZhenMieManager.applyGuardBuildup(attacker, delta.zhen() * resultScale, delta.mie() * resultScale);
     }
 
     private static Weights weights(AttackIntensity intensity) {

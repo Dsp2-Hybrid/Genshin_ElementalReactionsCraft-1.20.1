@@ -249,17 +249,17 @@ public final class ZhenMieCombatEvents {
         var profile = scope == null ? ZhenMieAttackAPI.resolve(source) : scope.profile();
         LivingEntity attacker = attacker(source);
         float damage = event.getDamage();
+        if (!Float.isFinite(damage) || damage <= 0f) return;
+
         if (broken) {
-            ZhenMieManager.applyDefense(defender, attacker, profile, DefenseOutcome.HIT, damage, false);
+            ZhenMieManager.applyGuardBreak(defender, attacker, profile, damage);
             return;
         }
 
         boolean parry = event.isParried() && !reducedGuard;
         ReactionVFX.guard(defender, attacker, parry);
-        if (Float.isFinite(damage) && damage > 0f) {
-            settleGuard(defender, attacker, profile, parry ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK,
-                    damage, reducedGuard, false);
-        }
+        settleGuard(defender, attacker, profile, parry ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK,
+                damage, reducedGuard, false);
     }
 
     private static void settleGuard(LivingEntity defender, @Nullable LivingEntity attacker,

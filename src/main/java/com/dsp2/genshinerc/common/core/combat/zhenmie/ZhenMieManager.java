@@ -161,17 +161,26 @@ public final class ZhenMieManager {
     public static void applyDefense(LivingEntity defender, @Nullable LivingEntity attacker,
                                     ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome, float damage,
                                     boolean rollHitStagger, boolean suppressClashImpulse) {
-        settleDefense(defender, attacker, profile, outcome, damage, rollHitStagger, suppressClashImpulse, false);
+        settleDefense(defender, attacker, profile, outcome, damage, rollHitStagger,
+                suppressClashImpulse, false, false);
     }
 
     public static void applyOrdinaryGuard(LivingEntity defender, LivingEntity attacker,
                                           ZhenMieAttackAPI.Profile profile, float damage) {
-        settleDefense(defender, attacker, profile, DefenseOutcome.BLOCK, damage, false, false, true);
+        settleDefense(defender, attacker, profile, DefenseOutcome.BLOCK, damage, false,
+                false, true, false);
+    }
+
+    public static void applyGuardBreak(LivingEntity defender, @Nullable LivingEntity attacker,
+                                       ZhenMieAttackAPI.Profile profile, float damage) {
+        settleDefense(defender, attacker, profile, DefenseOutcome.HIT, damage, false,
+                false, false, true);
     }
 
     private static void settleDefense(LivingEntity defender, @Nullable LivingEntity attacker,
                                       ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome, float damage,
-                                      boolean rollHitStagger, boolean suppressClashImpulse, boolean ordinaryGuard) {
+                                      boolean rollHitStagger, boolean suppressClashImpulse,
+                                      boolean ordinaryGuard, boolean guardBreak) {
         if (!valid(defender) || outcome == DefenseOutcome.DODGE || !Float.isFinite(damage)) return;
         if (attacker != null) markCombat(attacker);
         if (paralyzed(defender) || waitingForOverload(defender)) return;
@@ -184,11 +193,18 @@ public final class ZhenMieManager {
         float damageScale = ZhenMieRules.damageFactor(damage);
         var base = ZhenMieRules.forDefense(profile.intensity(), outcome);
 
-        float zhen = (float) ((base.zhen() * damageScale * profile.zhenMultiplier() + profile.flatZhen())
-                * levelScale * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.breakPower(attacker))
+        float rawZhen = base.zhen() * damageScale * profile.zhenMultiplier() + profile.flatZhen();
+        float rawMie = base.mie() * damageScale * profile.mieMultiplier() + profile.flatMie();
+        if (ordinaryGuard) {
+            rawZhen += 100f;
+            rawMie += 50f;
+        }
+
+        float zhen = (float) (rawZhen * levelScale
+                * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.breakPower(attacker))
                 * effectiveResistance(ZhenMieAttributeAPI.breakResistance(defender), penetration));
-        float mie = (float) ((base.mie() * damageScale * profile.mieMultiplier() + profile.flatMie())
-                * levelScale * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.crushPower(attacker))
+        float mie = (float) (rawMie * levelScale
+                * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.crushPower(attacker))
                 * effectiveResistance(ZhenMieAttributeAPI.crushResistance(defender), penetration));
 
         float profileScale = Math.max(1f, Math.max(profile.zhenMultiplier(), profile.mieMultiplier()));
@@ -197,15 +213,43 @@ public final class ZhenMieManager {
                 + Math.min(0.25f, (profile.flatZhen() + profile.flatMie()) / capacity));
         var delta = ZhenMieRules.limit(new ZhenMieRules.Delta(zhen, mie), capacity * limit);
 
-        float deltaZhen = delta.zhen() + (ordinaryGuard ? 100f : 0f);
-        float deltaMie = delta.mie() + (ordinaryGuard ? 50f : 0f);
+        if (guardBreak || outcome == DefenseOutcome.BLOCK || outcome == DefenseOutcome.PARRY) {
+            applyGuardBuildup(defender, delta.zhen(), delta.mie());
+            return;
+        }
+
         float damageRatio = Mth.clamp(damage / Math.max(1f, defender.getMaxHealth()) * 3f, 0f, 1f);
-        boolean clash = addInternal(defender, attacker, deltaZhen, deltaMie, profile,
+        boolean clash = addInternal(defender, attacker, delta.zhen(), delta.mie(), profile,
                 damageRatio, suppressClashImpulse);
         if (!clash && rollHitStagger && outcome == DefenseOutcome.HIT && damage > 0f
                 && !ZhenMieGuardRecovery.active(defender)) {
             tryHitStagger(defender, attacker, profile, damage, attackerLevel, defenderLevel);
         }
+    }
+
+    public static void applyGuardBuildup(LivingEntity entity, float zhen, float mie) {
+        if (!valid(entity) || paralyzed(entity) || waitingForOverload(entity)
+                || !Float.isFinite(zhen) || !Float.isFinite(mie)
+                || (zhen <= 0f && mie <= 0f)) return;
+        addWithoutClash(entity, Math.max(0f, zhen), Math.max(0f, mie));
+    }
+
+    private static void addWithoutClash(LivingEntity entity, float dZhen, float dMie) {
+        State state = STATES.computeIfAbsent(entity, key -> new State());
+        float baseZhen = Math.max(0f, state.zhen + Math.min(0f, dZhen));
+        float baseMie = Math.max(0f, state.mie + Math.min(0f, dMie));
+        double room = Math.max(0.0, capacity(entity) * 0.995 - baseZhen - baseMie);
+        double gainZhen = Math.max(0f, dZhen);
+        double gainMie = Math.max(0f, dMie);
+        double gain = gainZhen + gainMie;
+        double scale = gain > room ? room / gain : 1.0;
+        float newZhen = (float) (baseZhen + gainZhen * scale);
+        float newMie = (float) (baseMie + gainMie * scale);
+        markCombat(entity);
+        if (newZhen == state.zhen && newMie == state.mie) return;
+        state.zhen = newZhen;
+        state.mie = newMie;
+        DIRTY.add(entity);
     }
 
     private static double effectiveResistance(double stat, double penetration) {
@@ -237,6 +281,11 @@ public final class ZhenMieManager {
         if (!valid(entity) || paralyzed(entity) || waitingForOverload(entity) || !Float.isFinite(dZhen) || !Float.isFinite(dMie)
                 || (dZhen == 0f && dMie == 0f)) return false;
 
+        if (ZhenMieGuardRecovery.active(entity)) {
+            addWithoutClash(entity, dZhen, dMie);
+            return false;
+        }
+
         State state = STATES.computeIfAbsent(entity, key -> new State());
         long now = entity.level().getGameTime();
         state.lastCombatTick = now;
@@ -244,14 +293,6 @@ public final class ZhenMieManager {
         float capacity = capacity(entity);
         float oldZhen = Mth.clamp(state.zhen, 0f, capacity);
         float oldMie = Mth.clamp(state.mie, 0f, capacity);
-        if (ZhenMieGuardRecovery.active(entity)) {
-            var pending = new ZhenMieRules.Delta(Math.max(0f, oldZhen + dZhen), Math.max(0f, oldMie + dMie));
-            var retained = ZhenMieRules.limit(pending, capacity * 0.995f);
-            state.zhen = retained.zhen();
-            state.mie = retained.mie();
-            DIRTY.add(entity);
-            return false;
-        }
         float newZhen = Mth.clamp(oldZhen + dZhen, 0f, capacity);
         float newMie = Mth.clamp(oldMie + dMie, 0f, capacity);
         if ((double) newZhen + newMie >= capacity - EPSILON && (dZhen > 0f || dMie > 0f)) {
