@@ -27,6 +27,11 @@ public abstract class MixinAaaEmitterPosition {
         AaapEmitterLights.advance((ParticleEmitter) (Object) this, frames);
     }
 
+    @Inject(method = "runPreDrawCallbacks(F)V", at = @At("RETURN"), require = 0)
+    private void genshinerc$sampleDrawPosition(float partial, CallbackInfo ci) {
+        AaapEmitterLights.readyToDraw((ParticleEmitter) (Object) this);
+    }
+
     @Inject(method = "stop()V", at = @At("HEAD"), require = 0)
     private void genshinerc$removeLight(CallbackInfo ci) {
         AaapEmitterLights.stop((ParticleEmitter) (Object) this);
