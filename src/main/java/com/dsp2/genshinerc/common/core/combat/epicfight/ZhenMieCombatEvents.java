@@ -4,6 +4,7 @@ import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttackAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttributeAPI;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieGuardRecoil;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieOverloadMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
@@ -21,7 +22,9 @@ import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
+import org.jetbrains.annotations.Nullable;
 import yesman.epicfight.api.forgeevent.EntityStunEvent;
+import yesman.epicfight.api.utils.AttackResult;
 import yesman.epicfight.world.damagesource.EpicFightDamageSource;
 import yesman.epicfight.world.damagesource.EpicFightDamageTypeTags;
 import yesman.epicfight.world.damagesource.StunType;
@@ -36,7 +39,7 @@ import java.util.WeakHashMap;
 @Mod.EventBusSubscriber(modid = "genshinerc")
 public final class ZhenMieCombatEvents {
     private record GuardRoll(long tick, boolean allowed) {}
-    private record GuardScope(LivingEntity defender, DamageSource source) {}
+    private record GuardScope(LivingEntity defender, DamageSource source, ZhenMieAttackAPI.Profile profile) {}
 
     private static final Map<DamageSource, Map<LivingEntity, GuardRoll>> GUARD_ROLLS = new WeakHashMap<>();
     private static final Map<DamageSource, Map<LivingEntity, Long>> SHIELD_BLOCKS = new WeakHashMap<>();
@@ -103,7 +106,6 @@ public final class ZhenMieCombatEvents {
         ZhenMieManager.applyDefense(victim, attacker, profile, DefenseOutcome.HIT, damage, rollStagger);
     }
 
-
     public static void onElementShielded(LivingEntity defender, DamageSource source, float incoming, float blocked) {
         if (blocked <= 0f || !Float.isFinite(incoming) || defender.level().isClientSide()
                 || inGuardScope(defender, source)) return;
@@ -116,13 +118,15 @@ public final class ZhenMieCombatEvents {
         Long previous = targets.put(defender, now);
         if (previous != null && previous == now) return;
 
-        var profile = ZhenMieAttackAPI.resolve(source).edit().buildup(0f, ZhenMieAttackAPI.resolve(source).mieMultiplier())
-                .flatBuildup(0f, ZhenMieAttackAPI.resolve(source).flatMie())
+        var attack = ZhenMieAttackAPI.resolve(source);
+        var profile = attack.edit().buildup(0f, attack.mieMultiplier())
+                .flatBuildup(0f, attack.flatMie())
                 .stagger(0f, 0f, 0f).launch(0f).build();
         float force = blocked * 0.84f + Math.max(0f, incoming - blocked);
         ZhenMieManager.applyDefense(defender, attacker, profile, DefenseOutcome.HIT, force, false,
                 ZhenMieHitMotion.wasShielded(defender, source));
     }
+
     @SubscribeEvent(priority = EventPriority.HIGHEST)
     public static void onShieldAttempt(ShieldBlockEvent event) {
         LivingEntity defender = event.getEntity();
@@ -135,13 +139,15 @@ public final class ZhenMieCombatEvents {
     public static void onShieldBlock(ShieldBlockEvent event) {
         LivingEntity defender = event.getEntity();
         DamageSource source = event.getDamageSource();
-        if (defender.level().isClientSide() || event.getBlockedDamage() <= 0f || source.getEntity() == null
-                || ReactionDamage.reactionOf(source) != null || inGuardScope(defender, source)) return;
+        float blocked = event.getBlockedDamage();
+        if (defender.level().isClientSide() || !Float.isFinite(blocked) || blocked <= 0f
+                || source.getEntity() == null || ReactionDamage.reactionOf(source) != null
+                || inGuardScope(defender, source)) return;
+
         SHIELD_BLOCKS.computeIfAbsent(source, key -> new WeakHashMap<>())
                 .put(defender, defender.level().getGameTime());
-        LivingEntity attacker = attacker(source);
-        ZhenMieManager.applyDefense(defender, attacker, ZhenMieAttackAPI.resolve(source),
-                DefenseOutcome.BLOCK, event.getBlockedDamage(), false);
+        settleGuard(defender, attacker(source), ZhenMieAttackAPI.resolve(source),
+                DefenseOutcome.BLOCK, blocked, false);
     }
 
     public static boolean allowsGuard(LivingEntity defender, DamageSource source) {
@@ -179,21 +185,42 @@ public final class ZhenMieCombatEvents {
                 || !SETTLED_GUARDS.add(event)) return;
 
         boolean broken = BROKEN_GUARDS.remove(event);
-        DefenseOutcome outcome = broken ? DefenseOutcome.HIT
-                : event.isParried() ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK;
-        var profile = ZhenMieAttackAPI.resolve(source);
+        GuardScope scope = findGuardScope(defender, source);
+        var result = event.getResult();
+        boolean reducedGuard = result == AttackResult.ResultType.SUCCESS && scope != null;
+        if (!broken && result != AttackResult.ResultType.BLOCKED && !reducedGuard) return;
+
+        var profile = scope == null ? ZhenMieAttackAPI.resolve(source) : scope.profile();
         LivingEntity attacker = attacker(source);
-        if (!broken) ReactionVFX.guard(defender, attacker, outcome == DefenseOutcome.PARRY);
-        ZhenMieManager.applyDefense(defender, attacker, profile, outcome, event.getDamage(), false);
+        float damage = event.getDamage();
+        if (broken) {
+            ZhenMieManager.applyDefense(defender, attacker, profile, DefenseOutcome.HIT, damage, false);
+            return;
+        }
+
+        boolean parry = event.isParried() && !reducedGuard;
+        ReactionVFX.guard(defender, attacker, parry);
+        if (Float.isFinite(damage) && damage > 0f) {
+            settleGuard(defender, attacker, profile, parry ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK,
+                    damage, reducedGuard);
+        }
+    }
+
+    private static void settleGuard(LivingEntity defender, @Nullable LivingEntity attacker,
+                                    ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome,
+                                    float damage, boolean reducedGuard) {
+        ZhenMieManager.applyDefense(defender, attacker, profile, outcome, damage, false);
+        ZhenMieGuardRecoil.apply(defender, attacker, profile, outcome, damage, reducedGuard);
     }
 
     public static void withGuardScope(LivingEntity defender, DamageSource source, Runnable operation) {
+        var profile = ZhenMieAttackAPI.resolve(source);
         var scopes = GUARD_SCOPES.get();
         if (scopes == null) {
             scopes = new ArrayDeque<>();
             GUARD_SCOPES.set(scopes);
         }
-        scopes.push(new GuardScope(defender, source));
+        scopes.push(new GuardScope(defender, source, profile));
         try {
             operation.run();
         } finally {
@@ -203,17 +230,22 @@ public final class ZhenMieCombatEvents {
     }
 
     private static boolean inGuardScope(LivingEntity defender, DamageSource source) {
+        return findGuardScope(defender, source) != null;
+    }
+
+    @Nullable
+    private static GuardScope findGuardScope(LivingEntity defender, DamageSource source) {
         var scopes = GUARD_SCOPES.get();
-        if (scopes == null) return false;
+        if (scopes == null) return null;
         for (GuardScope scope : scopes) {
+            if (scope.defender() != defender) continue;
             DamageSource original = scope.source();
-            if (scope.defender() == defender && (original == source
-                    || (source.is(EpicFightDamageTypeTags.UNBLOCKALBE)
+            if (original == source || (source.is(EpicFightDamageTypeTags.UNBLOCKALBE)
                     && source.is(EpicFightDamageTypeTags.NO_STUN)
                     && source.getEntity() == original.getEntity()
-                    && source.getDirectEntity() == original.getDirectEntity()))) return true;
+                    && source.getDirectEntity() == original.getDirectEntity())) return scope;
         }
-        return false;
+        return null;
     }
 
     private static boolean consumeShieldBlock(LivingEntity defender, DamageSource source) {

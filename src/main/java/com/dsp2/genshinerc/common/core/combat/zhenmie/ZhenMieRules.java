@@ -98,8 +98,8 @@ public final class ZhenMieRules {
     public static int paralysisTicks(ClashResult result, int recentClashes, float meetingPoint, float overflow,
                                      double levelPressure, double force, double resistance, float exposure,
                                      ZhenMieAttackAPI.Profile profile) {
-        return paralysisTicks(result, recentClashes, meetingPoint, overflow, levelPressure, force,
-                resistance, exposure, profile, 0f);
+        return paralysisTicks(result, recentClashes, meetingPoint, overflow, levelPressure, force, resistance,
+                exposure, profile, 0f);
     }
 
     public static int paralysisTicks(ClashResult result, int recentClashes, float meetingPoint, float overflow,
@@ -245,15 +245,15 @@ public final class ZhenMieRules {
                 case FINISHER -> new Delta(0f, 100f);
             };
             case BLOCK -> switch (intensity) {
-                case SILENT -> new Delta(6f, 0f);
-                case LIGHT -> new Delta(10f, 0f);
+                case SILENT -> new Delta(6f, 2.5f);
+                case LIGHT -> new Delta(10f, 4f);
                 case HEAVY -> new Delta(12f, 8f);
                 case ASSAULT -> new Delta(15f, 15f);
                 case FINISHER -> new Delta(0f, 60f);
             };
             case PARRY -> switch (intensity) {
-                case SILENT -> new Delta(8f, 0f);
-                case LIGHT -> new Delta(12f, 0f);
+                case SILENT -> new Delta(8f, 2f);
+                case LIGHT -> new Delta(12f, 3.2f);
                 case HEAVY -> new Delta(5f, 10f);
                 case ASSAULT -> new Delta(5f, 18f);
                 case FINISHER -> new Delta(0f, 40f);
