@@ -42,6 +42,15 @@ public abstract class MixinGuardSkill {
                 () -> original.call(skill, patch, event, advanced));
     }
 
+    @WrapOperation(method = "dealEvent", at = @At(value = "INVOKE",
+            target = "Lyesman/epicfight/world/capabilities/entitypatch/player/PlayerPatch;countHurtTime(F)V"))
+    private void genshinerc$guardHurtTime(PlayerPatch<?> receiver, float damage, Operation<Void> original,
+                                         PlayerPatch<?> patch, TakeDamageEvent.Attack event, boolean advanced) {
+        if (ZhenMieCombatEvents.shouldCountGuardHurtTime(patch.getOriginal(), event)) {
+            original.call(receiver, damage);
+        }
+    }
+
     @Inject(method = "dealEvent", at = @At("RETURN"))
     private void genshinerc$onGuard(PlayerPatch<?> patch, TakeDamageEvent.Attack event, boolean advanced,
                                     CallbackInfo ci) {

@@ -8,6 +8,8 @@ import org.jetbrains.annotations.Nullable;
 public final class ZhenMieGuardRecoil {
     private static final float PARRY_MULTIPLIER = 1.25f;
     private static final float REDUCED_GUARD_MULTIPLIER = 0.65f;
+    private static final float ORDINARY_RECOIL_MULTIPLIER = 0.50f;
+    private static final float PERFECT_PARRY_EXTRA_MIE = 50f;
     private static final float MAX_ZHEN_TO_MIE = 0.25f;
     private static final float RECOIL_FRACTION_SCALE = 0.55f;
     private static final float MAX_CAPACITY_FRACTION = 0.45f;
@@ -28,12 +30,12 @@ public final class ZhenMieGuardRecoil {
 
         AttackIntensity intensity = profile.intensity();
         Weights weights = weights(intensity);
+        boolean perfect = outcome == DefenseOutcome.PARRY && !reducedGuard;
         int attackerLevel = levelOf(attacker);
         int defenderLevel = levelOf(defender);
         float capacity = ZhenMieRules.maxCapacity(attacker.getMaxHealth(), attackerLevel);
         float levelScale = ZhenMieRules.suppression(defenderLevel, attackerLevel);
-        float guardScale = reducedGuard ? REDUCED_GUARD_MULTIPLIER
-                : outcome == DefenseOutcome.PARRY ? PARRY_MULTIPLIER : 1f;
+        float guardScale = reducedGuard ? REDUCED_GUARD_MULTIPLIER : perfect ? PARRY_MULTIPLIER : 1f;
         double resolveScale = 1.0 + 0.28 * ZhenMieRules.soft(ZhenMieAttributeAPI.resolve(defender), 22.0);
         double penetration = ZhenMieAttributeAPI.penetrationMultiplier(defender);
         double hitBase = ZhenMieRules.forDefense(intensity, DefenseOutcome.HIT).mie()
@@ -43,8 +45,6 @@ public final class ZhenMieGuardRecoil {
         double mie = (hitBase * profile.mieMultiplier() + profile.flatMie()) * recoilScale
                 * ZhenMieRules.powerMultiplier(ZhenMieAttributeAPI.crushPower(defender))
                 * effectiveResistance(ZhenMieAttributeAPI.crushResistance(attacker), penetration);
-        if (mie <= 0.0) return;
-
         double zhen = 0.0;
         float profileScale = Math.max(1f, profile.mieMultiplier());
         float flatBudget = profile.flatMie();
@@ -61,8 +61,11 @@ public final class ZhenMieGuardRecoil {
         float flatFraction = Math.min(MAX_FLAT_CAPACITY_BONUS, flatBudget * weights.mieMultiplier() / capacity);
         float limitFraction = Math.min(MAX_CAPACITY_FRACTION, guardScale
                 * (ZhenMieRules.hitFractionLimit(intensity) * RECOIL_FRACTION_SCALE * authoredLimitScale + flatFraction));
-        var delta = ZhenMieRules.limit(new ZhenMieRules.Delta((float) zhen, (float) mie), capacity * limitFraction);
-        ZhenMieManager.applyBuildup(attacker, defender, delta.zhen(), delta.mie(), ZhenMieAttackAPI.defaults(intensity));
+        var base = ZhenMieRules.limit(new ZhenMieRules.Delta((float) zhen, (float) mie), capacity * limitFraction);
+
+        float appliedZhen = perfect ? base.zhen() : base.zhen() * ORDINARY_RECOIL_MULTIPLIER;
+        float appliedMie = perfect ? base.mie() + PERFECT_PARRY_EXTRA_MIE : base.mie() * ORDINARY_RECOIL_MULTIPLIER;
+        ZhenMieManager.applyBuildup(attacker, defender, appliedZhen, appliedMie, ZhenMieAttackAPI.defaults(intensity));
     }
 
     private static Weights weights(AttackIntensity intensity) {

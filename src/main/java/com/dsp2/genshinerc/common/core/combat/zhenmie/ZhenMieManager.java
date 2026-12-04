@@ -128,6 +128,7 @@ public final class ZhenMieManager {
 
     public static float incomingMultiplier(LivingEntity entity, @Nullable LivingEntity attacker) {
         if (!valid(entity)) return 1f;
+        if (ZhenMieGuardRecovery.active(entity)) return 1f;
         State state = STATES.get(entity);
         if (state == null) return 1f;
         long now = entity.level().getGameTime();
@@ -160,6 +161,17 @@ public final class ZhenMieManager {
     public static void applyDefense(LivingEntity defender, @Nullable LivingEntity attacker,
                                     ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome, float damage,
                                     boolean rollHitStagger, boolean suppressClashImpulse) {
+        settleDefense(defender, attacker, profile, outcome, damage, rollHitStagger, suppressClashImpulse, false);
+    }
+
+    public static void applyOrdinaryGuard(LivingEntity defender, LivingEntity attacker,
+                                          ZhenMieAttackAPI.Profile profile, float damage) {
+        settleDefense(defender, attacker, profile, DefenseOutcome.BLOCK, damage, false, false, true);
+    }
+
+    private static void settleDefense(LivingEntity defender, @Nullable LivingEntity attacker,
+                                      ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome, float damage,
+                                      boolean rollHitStagger, boolean suppressClashImpulse, boolean ordinaryGuard) {
         if (!valid(defender) || outcome == DefenseOutcome.DODGE || !Float.isFinite(damage)) return;
         if (attacker != null) markCombat(attacker);
         if (paralyzed(defender) || waitingForOverload(defender)) return;
@@ -185,10 +197,13 @@ public final class ZhenMieManager {
                 + Math.min(0.25f, (profile.flatZhen() + profile.flatMie()) / capacity));
         var delta = ZhenMieRules.limit(new ZhenMieRules.Delta(zhen, mie), capacity * limit);
 
+        float deltaZhen = delta.zhen() + (ordinaryGuard ? 100f : 0f);
+        float deltaMie = delta.mie() + (ordinaryGuard ? 50f : 0f);
         float damageRatio = Mth.clamp(damage / Math.max(1f, defender.getMaxHealth()) * 3f, 0f, 1f);
-        boolean clash = addInternal(defender, attacker, delta.zhen(), delta.mie(), profile,
+        boolean clash = addInternal(defender, attacker, deltaZhen, deltaMie, profile,
                 damageRatio, suppressClashImpulse);
-        if (!clash && rollHitStagger && outcome == DefenseOutcome.HIT && damage > 0f) {
+        if (!clash && rollHitStagger && outcome == DefenseOutcome.HIT && damage > 0f
+                && !ZhenMieGuardRecovery.active(defender)) {
             tryHitStagger(defender, attacker, profile, damage, attackerLevel, defenderLevel);
         }
     }
@@ -229,6 +244,14 @@ public final class ZhenMieManager {
         float capacity = capacity(entity);
         float oldZhen = Mth.clamp(state.zhen, 0f, capacity);
         float oldMie = Mth.clamp(state.mie, 0f, capacity);
+        if (ZhenMieGuardRecovery.active(entity)) {
+            var pending = new ZhenMieRules.Delta(Math.max(0f, oldZhen + dZhen), Math.max(0f, oldMie + dMie));
+            var retained = ZhenMieRules.limit(pending, capacity * 0.995f);
+            state.zhen = retained.zhen();
+            state.mie = retained.mie();
+            DIRTY.add(entity);
+            return false;
+        }
         float newZhen = Mth.clamp(oldZhen + dZhen, 0f, capacity);
         float newMie = Mth.clamp(oldMie + dMie, 0f, capacity);
         if ((double) newZhen + newMie >= capacity - EPSILON && (dZhen > 0f || dMie > 0f)) {
@@ -294,6 +317,7 @@ public final class ZhenMieManager {
     public static boolean paralyzeFromOverload(LivingEntity defender, @Nullable LivingEntity attacker,
                                               float exposure, int sourceLevel, double intensity, boolean willLaunch) {
         if (!valid(defender) || !Float.isFinite(exposure) || paralyzed(defender) || waitingForOverload(defender)) return false;
+        if (ZhenMieGuardRecovery.active(defender)) return false;
         long now = defender.level().getGameTime();
         State state = STATES.computeIfAbsent(defender, key -> new State());
         if (now < state.paralysisRecoveryUntil) return false;

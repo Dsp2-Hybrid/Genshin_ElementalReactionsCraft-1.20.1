@@ -5,10 +5,12 @@ import com.dsp2.genshinerc.common.core.combat.zhenmie.DefenseOutcome;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttackAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieAttributeAPI;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieGuardRecoil;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieGuardRecovery;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieHitMotion;
-import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieOverloadMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieManager;
+import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieOverloadMotion;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ZhenMieRules;
+import com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import com.dsp2.genshinerc.common.core.reaction.Reaction;
 import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
@@ -18,6 +20,8 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.event.entity.living.LivingDamageEvent;
+import net.minecraftforge.event.entity.living.LivingEntityUseItemEvent;
+import net.minecraftforge.event.entity.living.LivingEvent;
 import net.minecraftforge.event.entity.living.ShieldBlockEvent;
 import net.minecraftforge.eventbus.api.EventPriority;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -28,6 +32,7 @@ import yesman.epicfight.api.utils.AttackResult;
 import yesman.epicfight.world.damagesource.EpicFightDamageSource;
 import yesman.epicfight.world.damagesource.EpicFightDamageTypeTags;
 import yesman.epicfight.world.damagesource.StunType;
+import yesman.epicfight.world.effect.EpicFightMobEffects;
 import yesman.epicfight.world.entity.eventlistener.TakeDamageEvent;
 
 import java.util.ArrayDeque;
@@ -61,10 +66,21 @@ public final class ZhenMieCombatEvents {
         if (victim.level().isClientSide()) return;
         DamageSource source = event.getSource();
         if (source.getEntity() instanceof LivingEntity attacker && attacker != victim
-                && source.getDirectEntity() == attacker && ZhenMieManager.staggered(attacker)
+                && source.getDirectEntity() == attacker
+                && (ZhenMieManager.staggered(attacker) || ZhenMieGuardRecovery.active(attacker))
                 && ReactionDamage.reactionOf(source) == null) {
             event.setCanceled(true);
         }
+    }
+
+    @SubscribeEvent(priority = EventPriority.HIGHEST)
+    public static void onUseItem(LivingEntityUseItemEvent.Start event) {
+        if (ZhenMieGuardRecovery.active(event.getEntity())) event.setCanceled(true);
+    }
+
+    @SubscribeEvent
+    public static void onLivingTick(LivingEvent.LivingTickEvent event) {
+        ZhenMieGuardRecovery.tick(event.getEntity());
     }
 
     @SubscribeEvent(priority = EventPriority.HIGHEST)
@@ -78,6 +94,40 @@ public final class ZhenMieCombatEvents {
         if ((ShieldManager.protectsFromImpact(victim) && event.getStunType() != StunType.KNOCKDOWN)
                 || (source != null && ZhenMieAttackAPI.registered(source) != null)) {
             event.setCanceled(true);
+            return;
+        }
+
+        if (ZhenMieGuardRecovery.active(victim)) {
+            event.setCanceled(true);
+            preserveNativeKnockback(event, source);
+        }
+    }
+
+    private static void preserveNativeKnockback(EntityStunEvent event, @Nullable DamageSource source) {
+        if (!(source instanceof EpicFightDamageSource epicSource)) return;
+        var position = epicSource.getInitialPosition();
+        if (position == null) return;
+
+        var patch = event.getStunnedEntityPatch();
+        var victim = patch.getOriginal();
+        float impact = epicSource.calculateImpact();
+        if (!Float.isFinite(impact) || impact < 0f) return;
+
+        float knockback = switch (event.getStunType()) {
+            case LONG, KNOCKDOWN -> Math.min(impact * 0.05f, 5f);
+            case SHORT -> {
+                float stunTime = (0.25f + impact * 0.1f) * (1f - patch.getStunReduction());
+                if (victim.hasEffect(EpicFightMobEffects.STUN_IMMUNITY.get())
+                        || patch.getStunShield() > impact || stunTime < 0.075f) {
+                    yield 0f;
+                }
+                yield Math.min(stunTime >= 0.83f ? impact * 0.05f : stunTime, 2f);
+            }
+            default -> 0f;
+        };
+
+        if (knockback > 0f) {
+            patch.knockBackEntity(position, knockback * (40f / Math.max(1f, patch.getWeight())));
         }
     }
 
@@ -88,7 +138,7 @@ public final class ZhenMieCombatEvents {
         if (victim.level().isClientSide() || !Float.isFinite(damage) || damage <= 0f) return;
 
         DamageSource source = event.getSource();
-        if (com.dsp2.genshinerc.common.core.damage.EnvironmentDamageHandler.bypassesProtection(source)) return;
+        if (EnvironmentDamageHandler.bypassesProtection(source)) return;
         LivingEntity attacker = attacker(source);
         Reaction reaction = ReactionDamage.reactionOf(source);
         if (reaction == Reaction.OVERLOAD && damage < victim.getHealth()) {
@@ -147,11 +197,11 @@ public final class ZhenMieCombatEvents {
         SHIELD_BLOCKS.computeIfAbsent(source, key -> new WeakHashMap<>())
                 .put(defender, defender.level().getGameTime());
         settleGuard(defender, attacker(source), ZhenMieAttackAPI.resolve(source),
-                DefenseOutcome.BLOCK, blocked, false);
+                DefenseOutcome.BLOCK, blocked, false, true);
     }
 
     public static boolean allowsGuard(LivingEntity defender, DamageSource source) {
-        if (FrozenControl.locked(defender)) return false;
+        if (FrozenControl.locked(defender) || ZhenMieGuardRecovery.active(defender)) return false;
         if (defender.level().isClientSide()) return true;
         if (source.is(EpicFightDamageTypeTags.UNBLOCKALBE)) return false;
 
@@ -179,6 +229,12 @@ public final class ZhenMieCombatEvents {
         BROKEN_GUARDS.add(event);
     }
 
+    public static boolean shouldCountGuardHurtTime(LivingEntity defender, TakeDamageEvent.Attack event) {
+        DamageSource source = event.getDamageSource();
+        return event.isParried() || BROKEN_GUARDS.contains(event) || ReactionDamage.reactionOf(source) != null
+                || !ZhenMieGuardRecovery.eligible(defender, attacker(source), event.getDamage());
+    }
+
     public static void onGuard(LivingEntity defender, TakeDamageEvent.Attack event) {
         DamageSource source = event.getDamageSource();
         if (defender.level().isClientSide() || ReactionDamage.reactionOf(source) != null
@@ -202,14 +258,21 @@ public final class ZhenMieCombatEvents {
         ReactionVFX.guard(defender, attacker, parry);
         if (Float.isFinite(damage) && damage > 0f) {
             settleGuard(defender, attacker, profile, parry ? DefenseOutcome.PARRY : DefenseOutcome.BLOCK,
-                    damage, reducedGuard);
+                    damage, reducedGuard, false);
         }
     }
 
     private static void settleGuard(LivingEntity defender, @Nullable LivingEntity attacker,
                                     ZhenMieAttackAPI.Profile profile, DefenseOutcome outcome,
-                                    float damage, boolean reducedGuard) {
-        ZhenMieManager.applyDefense(defender, attacker, profile, outcome, damage, false);
+                                    float damage, boolean reducedGuard, boolean fromShieldEvent) {
+        if (outcome == DefenseOutcome.BLOCK && attacker != null
+                && ZhenMieGuardRecovery.eligible(defender, attacker, damage)) {
+            ZhenMieGuardRecovery.begin(defender, profile.intensity(), fromShieldEvent);
+            ZhenMieManager.applyOrdinaryGuard(defender, attacker, profile, damage);
+        } else {
+            ZhenMieManager.applyDefense(defender, attacker, profile, outcome, damage, false);
+        }
+
         ZhenMieGuardRecoil.apply(defender, attacker, profile, outcome, damage, reducedGuard);
     }
 
@@ -262,6 +325,7 @@ public final class ZhenMieCombatEvents {
         BROKEN_GUARDS.clear();
         SETTLED_GUARDS.clear();
         ZhenMieOverloadMotion.clear();
+        ZhenMieGuardRecovery.clear();
         GUARD_SCOPES.remove();
     }
 }

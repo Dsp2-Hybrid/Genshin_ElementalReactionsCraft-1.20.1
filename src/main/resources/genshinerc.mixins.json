@@ -64,6 +64,7 @@
                    "client.render.MixinFrozenVanillaHeldItems",
                    "client.render.vfx.MixinAaaLightEffectDefinition",
                    "client.render.vfx.VanillaLightTextureAccess",
-                   "client.render.MixinFrozenYsmWorld"
+                   "client.render.MixinFrozenYsmWorld",
+                   "client.render.MixinFrozenYsmMouse"
                ]
 }
