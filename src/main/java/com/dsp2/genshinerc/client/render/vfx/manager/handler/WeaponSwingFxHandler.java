@@ -1,12 +1,9 @@
 package com.dsp2.genshinerc.client.render.vfx.manager.handler;
 
-import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.BladeSampler;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.BladeSegment;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.SwingFxProfile;
 import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.SwingFxProfiles;
-import mod.chloeprime.aaaparticles.api.common.AAALevel;
-import mod.chloeprime.aaaparticles.api.common.ParticleEmitterInfo;
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.item.ItemStack;
@@ -20,14 +17,13 @@ import java.util.WeakHashMap;
 public final class WeaponSwingFxHandler {
     private static final Map<LivingEntity, LastSample> LAST = new WeakHashMap<>();
 
-    private record LastSample(BladeSegment blade, int tick) {}
+    private record LastSample(BladeSegment blade, int tick, SwingFxProfile profile, Joint joint) {}
 
     private WeaponSwingFxHandler() {}
 
-    public static void tick(LivingEntityPatch<?> patch, ItemStack stack) {
+    public static void tick(LivingEntityPatch patch, ItemStack stack) {
         Object original = patch.getOriginal();
         if (!(original instanceof LivingEntity entity) || !entity.level().isClientSide()) return;
-
         if (!entity.isAlive() || !patch.getEntityState().attacking() || patch.getArmature() == null) {
             LAST.remove(entity);
             return;
@@ -47,26 +43,23 @@ public final class WeaponSwingFxHandler {
             return;
         }
 
-        LastSample previous = LAST.put(entity, new LastSample(current, entity.tickCount));
-        if (previous == null || entity.tickCount - previous.tick() > 1) return;
+        LastSample previous = LAST.put(entity, new LastSample(current, entity.tickCount, profile, joint));
+        if (previous == null || previous.profile() != profile || previous.joint() != joint
+                || entity.tickCount - previous.tick() > 1) return;
 
         BladeSegment last = previous.blade();
-        if (current.tip().subtract(last.tip()).lengthSqr() < (double) profile.minTipStep() * profile.minTipStep()) return;
+        double minStep = Math.max(0.0001, profile.minTipStep());
+        if (current.tip().distanceToSqr(last.tip()) < minStep * minStep) return;
 
         if (profile.sweptEffect() != null) {
-            AaapEmitterLights.markSwingEffect(profile.sweptEffect());
-            Vec3 midpoint = last.tip().add(current.tip()).scale(0.5);
-            ParticleEmitterInfo info = ParticleEmitterInfo.create(entity.level(), profile.sweptEffect())
-                    .position(midpoint.x, midpoint.y, midpoint.z);
-            AAALevel.addParticle(entity.level(), true, info);
+            Vec3 point = last.tip().lerp(current.tip(), 0.5);
+            com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.WeaponSwingFxHandler.playAlternate(
+                    entity, profile, joint, profile.sweptEffect(), point, false);
         }
-
         if (profile.followEffect() != null) {
-            AaapEmitterLights.markSwingEffect(profile.followEffect());
-            Vec3 anchor = current.at(profile.followAnchor());
-            ParticleEmitterInfo info = ParticleEmitterInfo.create(entity.level(), profile.followEffect())
-                    .position(anchor.x, anchor.y, anchor.z);
-            AAALevel.addParticle(entity.level(), true, info);
+            Vec3 point = current.at(profile.followAnchor());
+            com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.WeaponSwingFxHandler.playAlternate(
+                    entity, profile, joint, profile.followEffect(), point, true);
         }
     }
 

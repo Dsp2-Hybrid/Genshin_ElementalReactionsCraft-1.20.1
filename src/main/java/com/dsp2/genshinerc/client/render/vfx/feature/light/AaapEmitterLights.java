@@ -10,39 +10,29 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
-import java.util.Collections;
-import java.util.HashSet;
-import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
+import java.util.concurrent.ConcurrentHashMap;
 
 public final class AaapEmitterLights {
-    private static final Map<ParticleEmitter, State> ACTIVE = new IdentityHashMap<>();
-    private static final Set<ParticleEmitter> RETIRED = Collections.newSetFromMap(new WeakHashMap<>());
+    private static final Map<ParticleEmitter, State> ACTIVE = new WeakHashMap<>();
     private static final Map<EffectDefinition, Definition> DEFINITIONS = new WeakHashMap<>();
-    private static final Set<ResourceLocation> SWINGS = new HashSet<>();
-
+    private static final Set<ResourceLocation> SWINGS = ConcurrentHashMap.newKeySet();
     private static ClientLevel world;
     private static long lastScan = Long.MIN_VALUE;
-    private static long lastPrune = Long.MIN_VALUE;
-    private static long frame;
-    private static boolean frameOpen;
+    private static boolean needsScan;
 
     private record Definition(ResourceLocation id, float term) {}
 
     private static final class State {
-        final double born;
+        final double birth;
         Vec3 position;
-        Vec3 drawnPosition;
-        long positionFrame = Long.MIN_VALUE;
-        long drawFrame = Long.MIN_VALUE;
         ResourceLocation nativeId;
         ResourceLocation requestedId;
         ResourceLocation explicitId;
         float size = 1f;
-        float drawnSize = 1f;
         float term;
         float hitTerm;
         float hitFade;
@@ -50,12 +40,13 @@ public final class AaapEmitterLights {
         float alpha = 1f;
         boolean nativeClock;
         boolean named;
-        boolean follow;
+        boolean managedAlpha;
         boolean hit;
-        boolean hasAlpha;
+        boolean swing;
+        boolean stopped;
 
-        State(double born) {
-            this.born = born;
+        State(double birth) {
+            this.birth = birth;
         }
     }
 
@@ -63,37 +54,22 @@ public final class AaapEmitterLights {
 
     static synchronized void beginFrame(ClientLevel level) {
         useLevel(level);
-        frame++;
-        frameOpen = level != null;
-        if (level == null) return;
-
-        long tick = level.getGameTime();
-        if (lastPrune != Long.MIN_VALUE && tick - lastPrune < 20L) return;
-        lastPrune = tick;
-        for (var iterator = ACTIVE.entrySet().iterator(); iterator.hasNext();) {
-            var entry = iterator.next();
-            ParticleEmitter emitter = entry.getKey();
-            if (emitter.exists()) continue;
-            AaapLightRegistry.remove(emitter);
-            iterator.remove();
-        }
     }
 
-    static synchronized void endFrame() {
-        frameOpen = false;
-    }
+    static void endFrame() {}
 
-    public static synchronized void markSwingEffect(ResourceLocation id) {
+    public static void markSwingEffect(ResourceLocation id) {
         if (id != null) SWINGS.add(id);
     }
 
     static synchronized boolean track(ParticleEmitter emitter) {
-        return state(emitter) != null;
+        State state = state(emitter);
+        return state != null && !state.swing && !state.stopped;
     }
 
     public static synchronized void bindCreated(ParticleEmitter emitter, EffectDefinition definition, boolean named) {
         State state = state(emitter);
-        if (state == null || definition == null) return;
+        if (state == null || definition == null || state.stopped) return;
 
         Definition info = DEFINITIONS.computeIfAbsent(definition, AaapEmitterLights::inspect);
         if (info.id() != null) state.nativeId = info.id();
@@ -104,7 +80,7 @@ public final class AaapEmitterLights {
     public static synchronized void bindRouted(ParticleEmitter emitter, EffectDefinition definition, ClientLevel level) {
         if (level == null || level != Minecraft.getInstance().level || definition == null) return;
         State state = state(emitter);
-        if (state == null) return;
+        if (state == null || state.stopped) return;
 
         Definition info = DEFINITIONS.computeIfAbsent(definition, AaapEmitterLights::inspect);
         if (info.id() != null) state.requestedId = info.id();
@@ -112,82 +88,78 @@ public final class AaapEmitterLights {
     }
 
     public static synchronized void bindSwing(ParticleEmitter emitter, EffectDefinition definition, ResourceLocation id) {
-        markSwingEffect(id);
         bindCreated(emitter, definition, false);
         State state = state(emitter);
-        if (state == null) return;
-        state.follow = true;
+        if (state == null || state.stopped) return;
+
+        state.swing = true;
         state.explicitId = id;
+        AaapLightRegistry.remove(emitter);
     }
 
     public static synchronized void bindHit(ParticleEmitter emitter, EffectDefinition definition, ResourceLocation id,
                                             float durationSeconds, float fadeSeconds) {
         bindCreated(emitter, definition, false);
         State state = state(emitter);
-        if (state == null) return;
+        if (state == null || state.stopped) return;
 
         state.hit = true;
+        state.swing = false;
         state.explicitId = id;
         state.hitTerm = Float.isFinite(durationSeconds) && durationSeconds > 0f
-                ? Mth.clamp(durationSeconds * 60f, 2f, 180f) : 0f;
+                ? Mth.clamp(durationSeconds * 60f, 2f, 180f) : 21f;
         state.hitFade = Float.isFinite(fadeSeconds) && fadeSeconds > 0f
-                ? Mth.clamp(fadeSeconds * 60f, 1f, 36f) : 0f;
+                ? Mth.clamp(fadeSeconds * 60f, 1f, 36f) : 9f;
     }
 
     public static synchronized void position(ParticleEmitter emitter, double x, double y, double z) {
         if (!Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) return;
         State state = state(emitter);
-        if (state == null) return;
-
-        state.position = new Vec3(x, y, z);
-        state.positionFrame = frameOpen ? frame : Long.MIN_VALUE;
+        if (state != null && !state.stopped && !state.swing) state.position = new Vec3(x, y, z);
     }
 
     public static synchronized void size(ParticleEmitter emitter, float x, float y, float z) {
         if (!Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z)) return;
         State state = state(emitter);
-        if (state != null) {
+        if (state != null && !state.stopped && !state.swing) {
             state.size = Mth.clamp((float) Math.cbrt(Math.abs((double) x * y * z)), 0f, 8f);
         }
     }
 
     public static synchronized void advance(ParticleEmitter emitter, float frames) {
         State state = ACTIVE.get(emitter);
-        if (state == null || !Float.isFinite(frames) || frames <= 0f || Minecraft.getInstance().isPaused()) return;
+        if (state == null || state.stopped || !Float.isFinite(frames) || frames <= 0f
+                || Minecraft.getInstance().isPaused()) return;
 
         state.nativeClock = true;
         state.frames += frames * speed(emitter);
     }
 
-    public static synchronized void readyToDraw(ParticleEmitter emitter) {
-        if (!frameOpen || !Minecraft.getInstance().isSameThread() || world != Minecraft.getInstance().level) return;
-
-        State state = ACTIVE.get(emitter);
-        if (state == null || state.position == null || !emitter.isVisible() || !emitter.exists()) return;
-        if (state.follow && state.positionFrame != frame && !Minecraft.getInstance().isPaused()) return;
-
-        state.drawnPosition = state.position;
-        state.drawnSize = state.size;
-        state.drawFrame = frame;
-    }
+    public static void readyToDraw(ParticleEmitter emitter) {}
 
     public static synchronized void stop(ParticleEmitter emitter) {
-        if (emitter == null || emitter.type != ParticleEmitter.Type.WORLD
-                || emitter == ParticleEmitter.dummy(emitter.type)) return;
-        RETIRED.add(emitter);
-        ACTIVE.remove(emitter);
+        State state = ACTIVE.get(emitter);
+        if (state != null) state.stopped = true;
         AaapLightRegistry.remove(emitter);
     }
 
     public static synchronized void clear() {
-        for (ParticleEmitter emitter : ACTIVE.keySet()) AaapLightRegistry.remove(emitter);
+        for (ParticleEmitter emitter : ACTIVE.keySet()) {
+            if (emitter != null) AaapLightRegistry.remove(emitter);
+        }
+
         ACTIVE.clear();
-        RETIRED.clear();
         DEFINITIONS.clear();
+        SWINGS.clear();
         world = null;
-        frameOpen = false;
         lastScan = Long.MIN_VALUE;
-        lastPrune = Long.MIN_VALUE;
+        needsScan = false;
+    }
+
+    private static void useLevel(ClientLevel level) {
+        if (world == level) return;
+        clear();
+        world = level;
     }
 
     private static State state(ParticleEmitter emitter) {
@@ -198,32 +170,29 @@ public final class AaapEmitterLights {
         ClientLevel level = minecraft.level;
         if (level == null) return null;
         useLevel(level);
-        if (RETIRED.contains(emitter)) return null;
 
-        return ACTIVE.computeIfAbsent(emitter, unused -> new State(now(level, minecraft.getFrameTime())));
-    }
-
-    private static void useLevel(ClientLevel level) {
-        if (world == level) return;
-        clear();
-        world = level;
+        return ACTIVE.computeIfAbsent(emitter, unused -> {
+            needsScan = true;
+            return new State(now(level, minecraft.getFrameTime()));
+        });
     }
 
     private static double now(ClientLevel level, float partial) {
-        return level.getGameTime() + Mth.clamp(partial, 0f, 1f);
+        return level.getGameTime() + (double) Mth.clamp(partial, 0f, 1f);
     }
 
     private static float speed(ParticleEmitter emitter) {
-        float value = emitter.getSpeed();
-        return Float.isFinite(value) && value >= 0f ? value : 1f;
+        float speed = emitter.getSpeed();
+        return Float.isFinite(speed) && speed >= 0f ? speed : 1f;
     }
 
     private static Definition inspect(EffectDefinition definition) {
         ResourceLocation id = null;
-        float frames = 0f;
+        float term = 0f;
+
         try {
             Object value = definition.getClass().getMethod("getId").invoke(definition);
-            if (value instanceof ResourceLocation key) id = key;
+            if (value instanceof ResourceLocation resource) id = resource;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
         }
 
@@ -238,35 +207,37 @@ public final class AaapEmitterLights {
                     value = nativeEffect == null ? null
                             : nativeEffect.getClass().getMethod("GetTermMax").invoke(nativeEffect);
                 }
-
                 if (value instanceof Number number) {
-                    float term = number.floatValue();
-                    if (Float.isFinite(term) && term >= 1f && term <= 18000f) frames = term;
+                    float frames = number.floatValue();
+                    if (Float.isFinite(frames) && frames >= 1f && frames <= 18000f) term = frames;
                 }
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
         }
-        return new Definition(id, frames);
+
+        return new Definition(id, term);
     }
 
     private static void discover(long tick) {
-        if (lastScan == tick || ACTIVE.values().stream().noneMatch(state -> state.nativeId == null)) return;
-
+        if (lastScan == tick && !needsScan) return;
         lastScan = tick;
+        needsScan = false;
+        if (ACTIVE.values().stream().noneMatch(state -> !state.swing && !state.stopped && state.nativeId == null)) return;
+
         EffectRegistry.entries().forEach(entry -> entry.getValue().lazyGet().ifPresent(definition -> {
-            Definition info = DEFINITIONS.computeIfAbsent(definition, AaapEmitterLights::inspect);
             definition.emitters(ParticleEmitter.Type.WORLD).forEach(emitter -> {
                 State state = ACTIVE.get(emitter);
-                if (state == null || state.nativeId != null) return;
+                if (state == null || state.swing || state.stopped || state.nativeId != null) return;
+
                 state.nativeId = entry.getKey();
-                if (state.term <= 0f) state.term = info.term();
+                if (state.term <= 0f) state.term = DEFINITIONS.computeIfAbsent(definition, AaapEmitterLights::inspect).term();
             });
         }));
     }
 
     private static boolean authoredColor(ResourceLocation id) {
-        return id != null && (AaapTransientLights.spec(id) != null
-                || AaapLightExtraBoost.color("aaa." + id, -1) >= 0 || AaapTransientLights.isHydro(id));
+        return id != null && (AaapTransientLights.spec(id) != null || AaapTransientLights.isHydro(id)
+                || AaapLightExtraBoost.color("aaa." + id, -1) >= 0);
     }
 
     private static ResourceLocation colorId(State state) {
@@ -274,15 +245,11 @@ public final class AaapEmitterLights {
         if (authoredColor(state.requestedId)) return state.requestedId;
         if (authoredColor(state.nativeId)) return state.nativeId;
         if (state.explicitId != null) return state.explicitId;
-        return state.requestedId != null ? state.requestedId : state.nativeId;
+        return state.requestedId == null ? state.nativeId : state.requestedId;
     }
 
     private static boolean trailId(ResourceLocation id) {
         return id != null && (SWINGS.contains(id) || AaapTransientLights.isTrailEffect(id));
-    }
-
-    private static boolean isTrail(State state) {
-        return state.follow || trailId(state.explicitId) || trailId(state.requestedId) || trailId(state.nativeId);
     }
 
     private static boolean hitId(ResourceLocation id) {
@@ -294,22 +261,74 @@ public final class AaapEmitterLights {
 
     static synchronized boolean ownsNearby(ResourceLocation id, Vec3 point) {
         if (id == null) return false;
-        if (trailId(id)) return true;
 
         for (var entry : ACTIVE.entrySet()) {
             State state = entry.getValue();
-            Vec3 at = state.position;
-            if (at == null || at.distanceToSqr(point) > 0.64) continue;
+            if (state.swing || state.stopped || state.position == null
+                    || state.position.distanceToSqr(point) > 0.64) continue;
             if (!(id.equals(state.explicitId) || id.equals(state.requestedId) || id.equals(state.nativeId))) continue;
+
             ParticleEmitter emitter = entry.getKey();
-            if (emitter.exists() && emitter.isVisible()) return true;
+            if (emitter != null && emitter.exists() && emitter.isVisible()) return true;
         }
         return false;
     }
 
+    static synchronized AaapLightRegistry.Light useRegisteredColor(ParticleEmitter emitter, AaapLightRegistry.Light light) {
+        State state = ACTIVE.get(emitter);
+        if (state == null) return light;
+        if (state.swing || state.stopped) {
+            return new AaapLightRegistry.Light(light.x(), light.y(), light.z(), light.radius(), light.innerRadius(),
+                    light.r(), light.g(), light.b(), 0f);
+        }
+
+        ResourceLocation id = colorId(state);
+        if (!authoredColor(id)) return light;
+        var color = AaapTransientLights.color(id, false);
+        return new AaapLightRegistry.Light(light.x(), light.y(), light.z(), light.radius(), light.innerRadius(),
+                color.r(), color.g(), color.b(), light.intensity());
+    }
+
+    public static synchronized boolean publishSwing(Object owner, ParticleEmitter emitter, ResourceLocation id,
+                                                    Vec3 position, float visualScale, float weight,
+                                                    double time, boolean oneShot) {
+        State state = ACTIVE.get(emitter);
+        if (owner == null || id == null || state == null || state.stopped || !state.swing
+                || !emitter.exists() || !emitter.isVisible()
+                || !Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)
+                || !Float.isFinite(visualScale) || visualScale <= 0f) {
+            AaapLightRegistry.remove(owner);
+            return false;
+        }
+
+        float opacity = alpha(emitter, state) * weight;
+        if (oneShot) opacity *= lifespan(emitter, state, time, true, false);
+        if (!(opacity > 0.0001f)) {
+            AaapLightRegistry.remove(owner);
+            return false;
+        }
+
+        var color = AaapTransientLights.color(id, true);
+        var tuning = AaapLightExtraBoost.scale("aaa." + id, AaapLightExtraBoost.scale("aaa.trail"));
+        float size = Mth.clamp((float) Math.sqrt(visualScale / 0.05f), 0.50f, 2.0f);
+        float radius = Mth.clamp(color.radiusPerSize() * 0.46f, 0.9f, 2.0f) * size
+                * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(true) * tuning.radius();
+        float intensity = Math.min(color.intensity(), 2.4f) * 1.22f * size
+                * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(true)
+                * tuning.intensity() * opacity;
+        if (!(radius > 0.05f) || !(intensity > 0.0001f)) {
+            AaapLightRegistry.remove(owner);
+            return false;
+        }
+
+        AaapLightRegistry.put(owner, new AaapLightRegistry.Light(position.x, position.y, position.z,
+                Math.min(radius, 4.5f), 0f, color.r(), color.g(), color.b(), intensity));
+        return true;
+    }
+
     static synchronized void collect(ClientLevel level, Vec3 camera, float partial,
                                      List<AaapLightRegistry.Light> lights) {
-        if (world != level) return;
+        useLevel(level);
         discover(level.getGameTime());
         double time = now(level, partial);
 
@@ -317,86 +336,86 @@ public final class AaapEmitterLights {
             var entry = iterator.next();
             ParticleEmitter emitter = entry.getKey();
             State state = entry.getValue();
-            if (!emitter.exists()) {
-                AaapLightRegistry.remove(emitter);
+
+            if (emitter == null) {
                 iterator.remove();
                 continue;
             }
-            if (!emitter.isVisible()) continue;
-
-            boolean trail = isTrail(state);
-            boolean hit = state.hit || !trail && (hitId(state.explicitId)
-                    || hitId(state.requestedId) || hitId(state.nativeId));
-            if (trail && state.drawFrame != frame) continue;
-
-            if (ElementEmitterAlpha.has(emitter)) {
-                float alpha = ElementEmitterAlpha.get(emitter);
-                if (Float.isFinite(alpha)) {
-                    state.hasAlpha = true;
-                    state.alpha = Mth.clamp(alpha, 0f, 1f);
+            if (state.stopped) continue;
+            if (!emitter.exists()) {
+                if (time - state.birth > 2.0) {
+                    AaapLightRegistry.remove(emitter);
+                    iterator.remove();
                 }
+                continue;
             }
+            if (state.swing || !emitter.isVisible() || state.size <= 0f) continue;
 
+            ResourceLocation id = colorId(state);
+            boolean trail = !state.hit && trailId(id);
+            boolean hit = state.hit || !trail && hitId(id);
+            float opacity = alpha(emitter, state) * lifespan(emitter, state, time, trail, hit);
+            if (!(opacity > 0.0001f)) continue;
+
+            Vec3 position = state.position;
             AaapLightRegistry.Light specified = AaapLightRegistry.get(emitter);
-            Vec3 at = state.drawFrame == frame ? state.drawnPosition : state.position;
-            if (!trail && at == null && specified != null) {
-                at = new Vec3(specified.x(), specified.y(), specified.z());
+            if (position == null && specified != null) position = new Vec3(specified.x(), specified.y(), specified.z());
+            if (position == null || position.distanceToSqr(camera) > 96 * 96) continue;
+
+            if (specified != null) {
+                var colored = useRegisteredColor(emitter, specified);
+                lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, colored.radius(),
+                        colored.innerRadius(), colored.r(), colored.g(), colored.b(), colored.intensity() * opacity));
+                continue;
             }
-            float size = state.drawFrame == frame ? state.drawnSize : state.size;
-            if (at == null || at.distanceToSqr(camera) > 96 * 96 || size <= 0f) continue;
 
-            float fade = state.alpha * lifespan(emitter, state, time, trail, hit);
-            if (fade <= 0.0001f) continue;
+            var color = AaapTransientLights.color(id, trail);
+            var tuning = AaapLightExtraBoost.scale(hit ? "aaa.instant" : trail ? "aaa.trail" : "aaa.emitter");
+            if (id != null) tuning = AaapLightExtraBoost.scale("aaa." + id, tuning);
+            if (AaapTransientLights.isHydro(id)) {
+                var hydro = AaapLightExtraBoost.scale("ambient.hydro");
+                tuning = new AaapLightExtraBoost.Scale(tuning.intensity() * hydro.intensity(),
+                        tuning.radius() * hydro.radius());
+            }
 
-            AaapLightRegistry.Light light = sample(state, at, specified, size, trail, hit, fade);
-            if (light != null) lights.add(light);
+            float intensity = color.intensity() * (hit ? 1.13f : trail ? 0.84f : 0.80f)
+                    * (float) Math.sqrt(state.size) * opacity * tuning.intensity()
+                    * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(trail);
+            float radius = color.radiusPerSize() * (hit ? 1f : trail ? 1.09f : 0.98f)
+                    * (float) Math.pow(state.size, 0.68) * tuning.radius()
+                    * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(trail);
+
+            if (intensity > 0f && radius > 0f) {
+                lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, radius, 0f,
+                        color.r(), color.g(), color.b(), intensity));
+            }
         }
     }
 
+    private static float alpha(ParticleEmitter emitter, State state) {
+        if (ElementEmitterAlpha.has(emitter)) {
+            float value = ElementEmitterAlpha.get(emitter);
+            if (Float.isFinite(value)) {
+                state.managedAlpha = true;
+                state.alpha = Mth.clamp(value, 0f, 1f);
+            }
+        }
+        return state.alpha;
+    }
+
     private static float lifespan(ParticleEmitter emitter, State state, double time, boolean trail, boolean hit) {
-        if (state.named && state.hasAlpha && !hit && !trail) return 1f;
+        if (state.managedAlpha && !trail && !hit) return 1f;
 
         float term = state.term;
         if (hit && state.hitTerm > 0f) term = term > 0f ? Math.min(term, state.hitTerm) : state.hitTerm;
         if (term <= 0f && hit) term = 21f;
-        if (term <= 0f && trail && !state.follow && !state.named) term = 14f;
+        if (term <= 0f && trail && !state.named) term = 14f;
         if (term <= 0f) return 1f;
 
-        float age = state.nativeClock ? state.frames
-                : (float) Math.max(0.0, time - state.born) * 3f * speed(emitter);
-        float preferred = state.hitFade > 0f ? state.hitFade : hit ? 9f : trail ? 7f : 17f;
-        float window = Math.max(0.75f, Math.min(preferred, term * (hit || trail ? 0.55f : 0.25f)));
-        float value = Mth.clamp((term - age) / window, 0f, 1f);
-        return value * value * (3f - 2f * value);
-    }
-
-    private static AaapLightRegistry.Light sample(State state, Vec3 position, AaapLightRegistry.Light specified,
-                                                   float size, boolean trail, boolean hit, float fade) {
-        ResourceLocation id = colorId(state);
-        var spec = AaapTransientLights.color(id, trail && !hit);
-        if (specified != null) {
-            boolean recolor = authoredColor(id);
-            return new AaapLightRegistry.Light(position.x, position.y, position.z, specified.radius(),
-                    specified.innerRadius(), recolor ? spec.r() : specified.r(), recolor ? spec.g() : specified.g(),
-                    recolor ? spec.b() : specified.b(), specified.intensity() * fade);
-        }
-
-        var tuning = AaapLightExtraBoost.scale(hit ? "aaa.instant" : trail ? "aaa.trail" : "aaa.emitter");
-        if (id != null) tuning = AaapLightExtraBoost.scale("aaa." + id, tuning);
-        if (AaapTransientLights.isHydro(id)) {
-            var hydro = AaapLightExtraBoost.scale("ambient.hydro");
-            tuning = new AaapLightExtraBoost.Scale(tuning.intensity() * hydro.intensity(), tuning.radius() * hydro.radius());
-        }
-
-        float intensity = spec.intensity() * (hit ? 1.13f : trail ? 0.84f : 0.80f)
-                * (float) Math.sqrt(size) * fade * tuning.intensity()
-                * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(trail && !hit);
-        float radius = spec.radiusPerSize() * (hit ? 1f : trail ? 1.09f : 0.98f)
-                * (float) Math.pow(size, 0.68) * tuning.radius()
-                * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(trail && !hit);
-        if (!(intensity > 0f) || !(radius > 0f)) return null;
-
-        return new AaapLightRegistry.Light(position.x, position.y, position.z, radius, 0f,
-                spec.r(), spec.g(), spec.b(), intensity);
+        float age = state.nativeClock ? state.frames : (float) Math.max(0.0, time - state.birth) * 3f * speed(emitter);
+        float preferredFade = hit && state.hitFade > 0f ? state.hitFade : hit ? 9f : trail ? 7f : 17f;
+        float fadeWindow = Math.max(0.75f, Math.min(preferredFade, term * (hit || trail ? 0.55f : 0.25f)));
+        float amount = Mth.clamp((term - age) / fadeWindow, 0f, 1f);
+        return amount * amount * (3f - 2f * amount);
     }
 }

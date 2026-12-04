@@ -1,39 +1,47 @@
 package com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons;
 
-import javax.annotation.Nullable;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
 import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.phys.Vec3;
+import yesman.epicfight.api.animation.Joint;
 
 final class SwingTracker {
-    int lastTickCount = Integer.MIN_VALUE;
-    float lastPartial;
-    @Nullable
+    record Shot(ParticleEmitter emitter, ResourceLocation id, Vec3 position, float size,
+                long frame, double createdAt, boolean followsBlade) {}
+
+    SwingFxProfile profile;
+    Joint joint;
     BladeSegment lastSegment;
+    int lastTick = Integer.MIN_VALUE;
+    float lastPartial;
     float spawnBudget;
     int spawnedThisFrame;
     long lastSeenFrame;
-    boolean followRequested;
-    int swingId;
-    @Nullable
     ParticleEmitter follow;
+    Shot shot;
 
-    @Nullable
-    com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights.Handle light;
-    long lastTrailLightTick = Long.MIN_VALUE;
+    void use(SwingFxProfile profile, Joint joint) {
+        if (this.profile == profile && this.joint == joint) return;
+        endSwing();
+        this.profile = profile;
+        this.joint = joint;
+    }
 
     void endSwing() {
-        this.swingId++;
-        this.lastSegment = null;
-        this.lastTickCount = Integer.MIN_VALUE;
-        this.spawnBudget = 0.0F;
-        this.followRequested = false;
-        if (this.follow != null) {
-            this.follow.stop();
-            this.follow = null;
-        }
-        
-        if (this.light != null) {
-            this.light.release(0.25f);
-            this.light = null;
-        }
+        AaapLightRegistry.remove(this);
+
+        ParticleEmitter previousFollow = follow;
+        follow = null;
+        if (previousFollow != null && previousFollow.exists()) previousFollow.stop();
+
+        profile = null;
+        joint = null;
+        lastSegment = null;
+        lastTick = Integer.MIN_VALUE;
+        lastPartial = 0f;
+        spawnBudget = 0f;
+        spawnedThisFrame = 0;
+        shot = null;
     }
 }
