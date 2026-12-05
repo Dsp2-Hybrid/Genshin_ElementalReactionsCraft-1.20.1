@@ -3,6 +3,7 @@ package com.dsp2.genshinerc.client.render.vfx.aura.element;
 import com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache;
 import com.dsp2.genshinerc.client.render.hud.bar.element.EntityAuras;
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost;
 import com.dsp2.genshinerc.client.render.vfx.manager.EffekVisibilityManager;
 import com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout.ElementAaapEmitterAlpha;
 import com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout.AuraAaapOpacityProcessor;
@@ -233,8 +234,13 @@ public final class ElementAaapShellRenderer {
             float radius = (1.85f + smoothedSize * 0.85f) * scale.radius()
                     * com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost.worldRadius();
             if (cfg.aaaLightEnabled && power > 0.0005f) {
+                int rgb = AaapLightExtraBoost.hydroColor();
+                float r = ((rgb >> 16) & 255) / 255f;
+                float g = ((rgb >> 8) & 255) / 255f;
+                float b = (rgb & 255) / 255f;
+
                 AaapLightRegistry.put(emitter, new AaapLightRegistry.Light(x, y, z, radius, 0f,
-                        HYDRO_LIGHT[0], HYDRO_LIGHT[1], HYDRO_LIGHT[2], power));
+                        r, g, b, power));
             } else {
                 AaapLightRegistry.remove(emitter);
             }

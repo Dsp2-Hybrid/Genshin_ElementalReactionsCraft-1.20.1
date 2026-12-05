@@ -11,22 +11,22 @@ import java.util.Map;
 import java.util.Properties;
 
 public final class AaapLightExtraBoost {
-    public static float instantIntensity = 1.06f;
-    public static float instantRadius = 1.12f;
-    public static float trailExtraIntensity = 4.50f;
-    public static float trailRadius = 1.95f;
+    public static float instantIntensity = 2.60f;
+    public static float instantRadius = 1.60f;
+    public static float trailExtraIntensity = 6.90f;
+    public static float trailRadius = 2.25f;
 
     public record Scale(float intensity, float radius) {}
 
-    private static final Scale DEFAULT = new Scale(1f, 1f);
+    private static final Scale DEFAULT = new Scale(2.4f, 1.5f);
 
     public static final Map<String, Scale> TUNING = Map.ofEntries(
-            Map.entry("reaction.overload", new Scale(1.15f, 1.08f)),
-            Map.entry("reaction.superconduct", new Scale(1.08f, 1f)),
+            Map.entry("reaction.overload", new Scale(6.05f, 1.08f)),
+            Map.entry("reaction.superconduct", new Scale(3.08f, 2f)),
             Map.entry("reaction.crystallize", DEFAULT),
-            Map.entry("reaction.bloom", new Scale(1.08f, 1.04f)),
-            Map.entry("reaction.burgeon", new Scale(1.14f, 1.07f)),
-            Map.entry("reaction.hyperbloom", new Scale(1.10f, 1.04f)),
+            Map.entry("reaction.bloom", new Scale(2.48f, 1.94f)),
+            Map.entry("reaction.burgeon", new Scale(1.94f, 1.67f)),
+            Map.entry("reaction.hyperbloom", new Scale(2.10f, 1.80f)),
             Map.entry("reaction.block", DEFAULT),
             Map.entry("reaction.parry", DEFAULT),
             Map.entry("reaction.swirl", DEFAULT),
@@ -42,7 +42,7 @@ public final class AaapLightExtraBoost {
             Map.entry("reaction.bloom_start", DEFAULT),
             Map.entry("reaction.shield_hit", DEFAULT),
             Map.entry("reaction.shield_break", DEFAULT),
-            Map.entry("ambient.core", new Scale(1f, 0.94f)),
+            Map.entry("ambient.core", new Scale(3f, 1.34f)),
             Map.entry("ambient.missile", DEFAULT),
             Map.entry("ambient.shard", DEFAULT),
             Map.entry("ambient.shield", DEFAULT),
@@ -52,7 +52,7 @@ public final class AaapLightExtraBoost {
             Map.entry("aaa.instant", DEFAULT),
             Map.entry("aaa.trail", DEFAULT),
             Map.entry("aaa.emitter", DEFAULT),
-            Map.entry("aaa.genshinerc:hit_fire_c01", new Scale(1.06f, 1f))
+            Map.entry("aaa.genshinerc:hit_fire_c01", new Scale(3.20f, 1.50f))
     );
 
     private static volatile Properties overrides;
@@ -125,5 +125,9 @@ public final class AaapLightExtraBoost {
         } catch (NumberFormatException ex) {
             return fallback;
         }
+    }
+
+    public static int hydroColor() {
+        return color("ambient.hydro", 0x40A0FF);
     }
 }

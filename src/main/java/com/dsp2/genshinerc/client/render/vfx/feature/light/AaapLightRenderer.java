@@ -44,7 +44,7 @@ public final class AaapLightRenderer {
     private static final int BATCH = 64;
     private static final int SHADER_PACK = 1;
     private static final int CLASSIC_VANILLA = 2;
-    private static final AaapLightExtraBoost.Scale CLASSIC_DEFAULT = new AaapLightExtraBoost.Scale(0f, 1f);
+    private static final AaapLightExtraBoost.Scale CLASSIC_DEFAULT = new AaapLightExtraBoost.Scale(2.0f, 1.5f);
     private static final Matrix4f VIEW = new Matrix4f();
     private static final Matrix4f PROJECTION = new Matrix4f();
 
