@@ -7,6 +7,9 @@ import com.dsp2.genshinerc.client.render.hud.bar.layout.BarTextures;
 import com.dsp2.genshinerc.client.render.hud.bar.shield.ShieldBarRenderer;
 import com.dsp2.genshinerc.client.render.hud.bar.zhenmie.ZhenMieBarRenderer;
 import com.dsp2.genshinerc.client.render.hud.DeferredHudRenderer;
+import com.dsp2.genshinerc.common.core.combat.shield.ShieldKind;
+import com.dsp2.genshinerc.common.core.element.ElementType;
+import com.dsp2.genshinerc.common.network.base.combat.SyncShieldPacket;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -33,6 +36,7 @@ import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 import java.awt.Color;
 import java.lang.reflect.Method;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 @net.minecraftforge.fml.common.Mod.EventBusSubscriber(modid = "genshinerc", value = net.minecraftforge.api.distmarker.Dist.CLIENT)
@@ -579,9 +583,16 @@ public class CustomHealthBar extends EntityUI {
         private long phaseStartTime = 0;
         public long lastAuraMs = 0;
         public float currentAlpha = 0f;
-        private boolean conditionalVisibilityActive;
+        private boolean managedVisibilityActive;
         private float transitionStartAlpha;
         private float deathStartAlpha = 1.0f;
+        private long lastDisplayChangeTime = -1L;
+        private float lastZhenTarget;
+        private float lastMieTarget;
+        private List<SyncShieldPacket.Entry> lastShieldEntries = List.of();
+        private Map<ShieldKey, Float> lastShieldAmounts = Map.of();
+
+        private record ShieldKey(ShieldKind kind, ElementType element) {}
 
         public float getShakeOffset(long now, BarConfig config) {
             if (!isShaking) return 0f;
@@ -612,13 +623,15 @@ public class CustomHealthBar extends EntityUI {
             float maxHealth = entity.getMaxHealth();
             boolean isPlayer = entity instanceof Player;
             boolean conditionalMode = isConditionalMode(isPlayer, config);
+            boolean changeMode = isChangeMode(isPlayer, config);
 
             if (entity.isAlive() && isDead) {
                 isDead = false;
                 phase = Phase.IDLE;
                 currentAlpha = 0f;
                 isShaking = false;
-                conditionalVisibilityActive = false;
+                managedVisibilityActive = false;
+                lastDisplayChangeTime = -1L;
             }
 
             if (currentHealth == -1f) {
@@ -662,7 +675,7 @@ public class CustomHealthBar extends EntityUI {
                 currentHealth = health;
                 currentAbsorption = absorption;
                 lastHealthChangeTime = now;
-                if (!conditionalMode && health < maxHealth) {
+                if (!conditionalMode && !changeMode && health < maxHealth) {
                     phase = Phase.HOLDING;
                     phaseStartTime = now;
                 }
@@ -749,7 +762,7 @@ public class CustomHealthBar extends EntityUI {
             if (!entity.isAlive() && !isDead) {
                 isDead = true;
                 deathTime = now;
-                deathStartAlpha = conditionalMode ? currentAlpha : 1.0f;
+                deathStartAlpha = conditionalMode || changeMode ? currentAlpha : 1.0f;
             }
 
             if (isDead) {
@@ -761,25 +774,45 @@ public class CustomHealthBar extends EntityUI {
                 return;
             }
 
-            if (conditionalMode) {
-                var zm = ClientCombatBars.zhenMie(entity.getId());
-                var shield = ClientCombatBars.shield(entity.getId());
-                boolean hasZhenMie = zm != null && (zm.zhenTarget() > 0f || zm.mieTarget() > 0f);
-                boolean hasShield = shield != null && shield.amount() > 0f;
-                updateConditionalVisibility(
-                        health < maxHealth || absorption > 0f || hasZhenMie || hasShield, now, config);
-                return;
+            boolean combatValuesChanged = sampleCombatValues(entity.getId());
+            if (!changeMode) {
+                lastDisplayChangeTime = -1L;
             }
 
-            if (conditionalVisibilityActive) {
-                conditionalVisibilityActive = false;
-                phase = currentAlpha > 0f ? Phase.HOLDING : Phase.IDLE;
-                phaseStartTime = now;
+            if (conditionalMode) {
+                updateManagedVisibility(health < maxHealth || absorption > 0f
+                        || lastZhenTarget > 0f || lastMieTarget > 0f
+                        || !lastShieldAmounts.isEmpty(), now, config);
+                return;
             }
 
             var auras = com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache.get(entity.getId());
             if (auras != null && !auras.isEmpty()) lastAuraMs = now;
             boolean isAuraActive = now - lastAuraMs < 500L;
+
+            if (changeMode) {
+                if (healthChanged || absorptionChanged || maxHealthChanged || combatValuesChanged) {
+                    lastDisplayChangeTime = now;
+                }
+
+                if (managedVisibilityActive) sampleManagedFade(now, config);
+
+                boolean healthAnimationActive = hpWhite.active || absWhite.active
+                        || hpWhite.oldActive || absWhite.oldActive || mainBarAnimating || isSmallChangeActive;
+                boolean showForChange = lastDisplayChangeTime >= 0L
+                        && (now - lastDisplayChangeTime <= config.hurtDisplayTime * 1000f
+                        || healthAnimationActive
+                        || (managedVisibilityActive && phase == Phase.FADING_IN));
+
+                updateManagedVisibility(showForChange || isAuraActive, now, config);
+                return;
+            }
+
+            if (managedVisibilityActive) {
+                managedVisibilityActive = false;
+                phase = currentAlpha > 0f ? Phase.HOLDING : Phase.IDLE;
+                phaseStartTime = now;
+            }
 
             BarConfig.PlayerMode pMode = config.playerMode;
             BarConfig.MobMode mMode = config.mobMode;
@@ -852,22 +885,54 @@ public class CustomHealthBar extends EntityUI {
             }
         }
 
-        private void updateConditionalVisibility(boolean show, long now, BarConfig config) {
-            if (conditionalVisibilityActive) {
-                sampleConditionalFade(now, config);
+        private boolean sampleCombatValues(int entityId) {
+            var zm = ClientCombatBars.zhenMie(entityId);
+            float zhenTarget = zm == null ? 0f : positiveValue(zm.zhenTarget());
+            float mieTarget = zm == null ? 0f : positiveValue(zm.mieTarget());
+            boolean changed = zhenTarget != lastZhenTarget || mieTarget != lastMieTarget;
+            lastZhenTarget = zhenTarget;
+            lastMieTarget = mieTarget;
+
+            var shield = ClientCombatBars.shield(entityId);
+            List<SyncShieldPacket.Entry> entries = shield == null ? List.of() : shield.entries();
+            if (entries != lastShieldEntries) {
+                Map<ShieldKey, Float> amounts = new HashMap<>();
+                for (SyncShieldPacket.Entry entry : entries) {
+                    float amount = positiveValue(entry.amount());
+                    if (amount > 0f) {
+                        amounts.put(new ShieldKey(entry.kind(), entry.element()), amount);
+                    }
+                }
+                if (!amounts.equals(lastShieldAmounts)) {
+                    changed = true;
+                    lastShieldAmounts = amounts;
+                }
+                lastShieldEntries = entries;
+            }
+
+            return changed;
+        }
+
+        private static float positiveValue(float value) {
+            return Float.isFinite(value) && value > 0f ? value : 0f;
+        }
+
+        private void updateManagedVisibility(boolean show, long now, BarConfig config) {
+            if (managedVisibilityActive) {
+                sampleManagedFade(now, config);
                 boolean openingOrVisible = phase == Phase.FADING_IN || phase == Phase.HOLDING;
                 if (show == openingOrVisible) return;
             } else {
-                conditionalVisibilityActive = true;
+                managedVisibilityActive = true;
             }
 
             transitionStartAlpha = currentAlpha;
             phaseStartTime = now;
             phase = show ? Phase.FADING_IN : Phase.FADING_OUT;
-            sampleConditionalFade(now, config);
+            sampleManagedFade(now, config);
         }
 
-        private void sampleConditionalFade(long now, BarConfig config) {
+        private void sampleManagedFade(long now, BarConfig config) {
             if (phase != Phase.FADING_IN && phase != Phase.FADING_OUT) return;
 
             boolean opening = phase == Phase.FADING_IN;
@@ -885,5 +950,10 @@ public class CustomHealthBar extends EntityUI {
 
     private static boolean isConditionalMode(boolean isPlayer, BarConfig config) {
         return !isPlayer && config.mobMode == BarConfig.MobMode.ALWAYS_WHEN_NOT_FULLHP;
+    }
+
+    private static boolean isChangeMode(boolean isPlayer, BarConfig config) {
+        return isPlayer ? config.playerMode == BarConfig.PlayerMode.ON_CHANGE
+                : config.mobMode == BarConfig.MobMode.ON_HURT;
     }
 }
