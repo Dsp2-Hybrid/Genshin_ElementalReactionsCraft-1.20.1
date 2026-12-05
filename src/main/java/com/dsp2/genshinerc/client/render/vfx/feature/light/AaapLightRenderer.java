@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.apply.ReactionClientAaapLightVisuals;
 import com.dsp2.genshinerc.mixin.client.render.vfx.VanillaLightTextureAccess;
 import com.guhao.vix.client.compat.oculus.OculusShaderCompat;
 import com.mojang.blaze3d.pipeline.RenderTarget;
@@ -263,7 +264,7 @@ public final class AaapLightRenderer {
 
     private static List<Sample> collect(ClientLevel level, int width, int height, int limit) {
         var sources = new ArrayList<AaapLightRegistry.Light>();
-        ReactionClientVisuals.collect(sources, level, camera, partial);
+        ReactionClientAaapLightVisuals.collect(sources, level, camera, partial);
         AaapEmitterLights.collect(level, camera, partial, sources);
         AaapTransientLights.collect(level, partial, sources);
         sources.addAll(AaapLightRegistry.all());

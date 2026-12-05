@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.common.network.base.element;
 
-import com.dsp2.genshinerc.client.render.vfx.feature.light.ReactionClientVisuals;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.apply.ReactionClientAaapLightVisuals;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.resources.ResourceLocation;
@@ -69,7 +69,7 @@ public record ReactionVisualPacket(ResourceLocation dimension, Kind kind, Vec3 p
     public static void handle(ReactionVisualPacket packet, Supplier<NetworkEvent.Context> supplier) {
         var context = supplier.get();
         context.enqueueWork(() ->
-                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ReactionClientVisuals.receive(packet)));
+                DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> ReactionClientAaapLightVisuals.receive(packet)));
         context.setPacketHandled(true);
     }
 }

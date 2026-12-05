@@ -1,9 +1,13 @@
-package com.dsp2.genshinerc.client.render.vfx.feature.light;
+package com.dsp2.genshinerc.client.render.vfx.feature.light.apply;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.DendroCoreRenderer;
 import com.dsp2.genshinerc.client.render.entity.elereaction.ReactionFragments;
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.client.render.hud.bar.element.ElementHudRenderer;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
 import com.dsp2.genshinerc.common.core.reaction.CrystallizeShardDrop;
 import com.dsp2.genshinerc.common.core.reaction.DendroCoreEntity;
 import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket;
@@ -35,7 +39,7 @@ import java.util.Locale;
 import java.util.Map;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT)
-public final class ReactionClientVisuals {
+public final class ReactionClientAaapLightVisuals {
     private record Profile(int color, float intensity, float radius, float duration, float fade) {}
     private record ZoneKey(Kind kind, long key) {}
     private static final Profile CORE = new Profile(0x79E637, 1.04f, 2.45f, 0, 0);
@@ -75,7 +79,7 @@ public final class ReactionClientVisuals {
     private static final Map<Integer, Long> BURST_IDS = new HashMap<>();
     private static ClientLevel world;
 
-    private ReactionClientVisuals() {}
+    private ReactionClientAaapLightVisuals() {}
 
     public static void receive(ReactionVisualPacket packet) {
         ClientLevel level = Minecraft.getInstance().level;
@@ -172,7 +176,7 @@ public final class ReactionClientVisuals {
                 if (!coreEnded(core) && core.remainingVisualTicks(0f) > 0f) coreParticles(level, core, now);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
                     && !CrystallizeShardDrop.expired(shard)) {
-                CrystallizeShardClientVisuals.particles(level, shard);
+                CrystallizeShardAaapLightClientVisuals.particles(level, shard);
                 if (entity.distanceToSqr(listener) > 17 * 17) continue;
                 int id = shard.getId();
                 audibleShards.add(id);
