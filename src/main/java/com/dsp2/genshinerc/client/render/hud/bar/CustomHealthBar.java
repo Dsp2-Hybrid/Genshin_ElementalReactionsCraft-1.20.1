@@ -281,16 +281,11 @@ public class CustomHealthBar extends EntityUI {
         float r = awtColor.getRed() / 255f;
         float g = awtColor.getGreen() / 255f;
         float b = awtColor.getBlue() / 255f;
-boolean allowShowBar = true;
-        if (!isPlayer && config.mobMode == BarConfig.MobMode.ALWAYS_WHEN_NOT_FULLHP && entity.getHealth() >= entity.getMaxHealth()) {
-            allowShowBar = false;
-        }
-        if (isPlayer && config.playerMode == BarConfig.PlayerMode.NONE) {
-            allowShowBar = false;
-        }
 
-        float alpha = allowShowBar ? tracker.currentAlpha * opacityMult : 0f;
-        float textAlpha = allowShowBar ? tracker.currentAlpha : 1.0f;
+        float alpha = tracker.currentAlpha * opacityMult;
+        boolean standaloneStatus = isConditionalMode(isPlayer, config) && entity.isAlive()
+                && entity.getHealth() >= entity.getMaxHealth();
+        float textAlpha = standaloneStatus ? 1.0f : tracker.currentAlpha;
 
         float renderHealthEnd = tracker.visualHealthEnd;
         float renderAbsStart = renderHealthEnd;
@@ -584,6 +579,9 @@ boolean allowShowBar = true;
         private long phaseStartTime = 0;
         public long lastAuraMs = 0;
         public float currentAlpha = 0f;
+        private boolean conditionalVisibilityActive;
+        private float transitionStartAlpha;
+        private float deathStartAlpha = 1.0f;
 
         public float getShakeOffset(long now, BarConfig config) {
             if (!isShaking) return 0f;
@@ -612,12 +610,15 @@ boolean allowShowBar = true;
             float health = entity.getHealth();
             float absorption = entity.getAbsorptionAmount();
             float maxHealth = entity.getMaxHealth();
+            boolean isPlayer = entity instanceof Player;
+            boolean conditionalMode = isConditionalMode(isPlayer, config);
 
             if (entity.isAlive() && isDead) {
                 isDead = false;
                 phase = Phase.IDLE;
                 currentAlpha = 0f;
                 isShaking = false;
+                conditionalVisibilityActive = false;
             }
 
             if (currentHealth == -1f) {
@@ -661,7 +662,7 @@ boolean allowShowBar = true;
                 currentHealth = health;
                 currentAbsorption = absorption;
                 lastHealthChangeTime = now;
-                if (health < maxHealth) {
+                if (!conditionalMode && health < maxHealth) {
                     phase = Phase.HOLDING;
                     phaseStartTime = now;
                 }
@@ -740,8 +741,6 @@ boolean allowShowBar = true;
                     visualAbsEnd = startAbsEnd + (targetAbsEnd - startAbsEnd) * eased;
                 }
             }
-
-            boolean isPlayer = entity instanceof Player;
             float baseShrinkTime = isPlayer ? config.playerOverlayShrinkTime : config.mobOverlayShrinkTime;
 
             hpWhite.update(now, visualHealthEnd, baseShrinkTime, config.overlayFadeTime, config.whiteEasing);
@@ -750,44 +749,41 @@ boolean allowShowBar = true;
             if (!entity.isAlive() && !isDead) {
                 isDead = true;
                 deathTime = now;
+                deathStartAlpha = conditionalMode ? currentAlpha : 1.0f;
             }
 
             if (isDead) {
                 long elapsedSinceDeath = now - deathTime;
                 float fadeMs = config.deathFadeOutTime * 1000f;
-
-                if (fadeMs <= 0 || elapsedSinceDeath >= fadeMs) {
-                    currentAlpha = 0f;
-                } else {
-                    currentAlpha = 1.0f - ((float)elapsedSinceDeath / fadeMs);
-                }
-
+                currentAlpha = fadeMs <= 0f || elapsedSinceDeath >= fadeMs
+                        ? 0f : deathStartAlpha * (1f - elapsedSinceDeath / fadeMs);
                 phase = Phase.IDLE;
                 return;
             }
 
-                        boolean hasAura = false;
-            com.dsp2.genshinerc.client.render.hud.bar.element.EntityAuras auras = com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache.get(entity.getId());
-            if (auras != null && !auras.isEmpty()) hasAura = true;
-            
-            if (hasAura) {
-                lastAuraMs = now;
+            if (conditionalMode) {
+                var zm = ClientCombatBars.zhenMie(entity.getId());
+                var shield = ClientCombatBars.shield(entity.getId());
+                boolean hasZhenMie = zm != null && (zm.zhenTarget() > 0f || zm.mieTarget() > 0f);
+                boolean hasShield = shield != null && shield.amount() > 0f;
+                updateConditionalVisibility(
+                        health < maxHealth || absorption > 0f || hasZhenMie || hasShield, now, config);
+                return;
             }
-            boolean isAuraActive = (now - lastAuraMs < 500);
+
+            if (conditionalVisibilityActive) {
+                conditionalVisibilityActive = false;
+                phase = currentAlpha > 0f ? Phase.HOLDING : Phase.IDLE;
+                phaseStartTime = now;
+            }
+
+            var auras = com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache.get(entity.getId());
+            if (auras != null && !auras.isEmpty()) lastAuraMs = now;
+            boolean isAuraActive = now - lastAuraMs < 500L;
 
             BarConfig.PlayerMode pMode = config.playerMode;
             BarConfig.MobMode mMode = config.mobMode;
-            boolean isAlways = false;
-
-            if (isPlayer) {
-                isAlways = (pMode == BarConfig.PlayerMode.ALWAYS);
-            } else {
-                if (mMode == BarConfig.MobMode.ALWAYS) {
-                    isAlways = true;
-                } else if (mMode == BarConfig.MobMode.ALWAYS_WHEN_NOT_FULLHP && health < maxHealth) {
-                    isAlways = true;
-                }
-            }
+            boolean isAlways = isPlayer ? pMode == BarConfig.PlayerMode.ALWAYS : mMode == BarConfig.MobMode.ALWAYS;
 
             if (healthChanged || absorptionChanged || maxHealthChanged) {
                 if (phase == Phase.IDLE) {
@@ -799,18 +795,12 @@ boolean allowShowBar = true;
                 }
             }
 
-            if (!isPlayer && mMode == BarConfig.MobMode.ALWAYS_WHEN_NOT_FULLHP && health < maxHealth && phase == Phase.IDLE) {
+            boolean forceDisplay = isAlways || (isAuraActive
+                    && (isPlayer ? pMode != BarConfig.PlayerMode.NONE : mMode != BarConfig.MobMode.NONE));
+
+            if (forceDisplay && (phase == Phase.IDLE || phase == Phase.FADING_OUT)) {
                 phase = Phase.FADING_IN;
                 phaseStartTime = now;
-            }
-
-            boolean forceDisplay = isAlways || (isAuraActive && (isPlayer ? pMode != BarConfig.PlayerMode.NONE : mMode != BarConfig.MobMode.NONE));
-
-            if (forceDisplay) {
-                if (phase == Phase.IDLE || phase == Phase.FADING_OUT) {
-                    phase = Phase.FADING_IN;
-                    phaseStartTime = now;
-                }
             }
 
             if (phase == Phase.HOLDING && !forceDisplay) {
@@ -861,5 +851,39 @@ boolean allowShowBar = true;
                     break;
             }
         }
+
+        private void updateConditionalVisibility(boolean show, long now, BarConfig config) {
+            if (conditionalVisibilityActive) {
+                sampleConditionalFade(now, config);
+                boolean openingOrVisible = phase == Phase.FADING_IN || phase == Phase.HOLDING;
+                if (show == openingOrVisible) return;
+            } else {
+                conditionalVisibilityActive = true;
+            }
+
+            transitionStartAlpha = currentAlpha;
+            phaseStartTime = now;
+            phase = show ? Phase.FADING_IN : Phase.FADING_OUT;
+            sampleConditionalFade(now, config);
+        }
+
+        private void sampleConditionalFade(long now, BarConfig config) {
+            if (phase != Phase.FADING_IN && phase != Phase.FADING_OUT) return;
+
+            boolean opening = phase == Phase.FADING_IN;
+            float durationMs = (opening ? config.fadeInTime : config.fadeOutTime) * 1000f;
+            float distance = durationMs > 0f ? Math.max(0L, now - phaseStartTime) / durationMs : 1f;
+            currentAlpha = Mth.clamp(transitionStartAlpha + (opening ? distance : -distance), 0f, 1f);
+
+            if (opening && currentAlpha >= 1f) {
+                phase = Phase.HOLDING;
+            } else if (!opening && currentAlpha <= 0f) {
+                phase = Phase.IDLE;
+            }
+        }
+    }
+
+    private static boolean isConditionalMode(boolean isPlayer, BarConfig config) {
+        return !isPlayer && config.mobMode == BarConfig.MobMode.ALWAYS_WHEN_NOT_FULLHP;
     }
 }

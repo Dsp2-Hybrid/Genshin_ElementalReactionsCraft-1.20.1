@@ -101,6 +101,7 @@ public final class ElectroChargedTracker {
                 ACTIVE.remove(target);
                 continue;
             }
+
             long now = level.getGameTime();
             boolean coexist = coexist(target);
             if (!target.isAlive() || target.isSpectator() || (!coexist && now >= state.fieldUntil)) {
@@ -119,7 +120,9 @@ public final class ElectroChargedTracker {
                     ElementAuraManager.consume(target, ElementType.HYDRO, STEP, false);
                     ElementAuraManager.consume(target, ElementType.ELECTRO, STEP, false);
                 }
+
                 ReactionDamage.dealElectroCharged(target, owner, state.stats, environmental);
+
                 if (coexist && radius > 0.0) {
                     var center = target.getBoundingBox().getCenter();
                     for (LivingEntity near : level.getEntitiesOfClass(LivingEntity.class,
@@ -129,11 +132,11 @@ public final class ElectroChargedTracker {
                                     && entity.getBoundingBox().getCenter().distanceToSqr(center) <= radius * radius
                                     && ElementAuraManager.hasAura(entity, ElementType.HYDRO)
                                     && !coexist(entity))) {
-                        ReactionParticles.spawnElectroCharged(near);
                         ReactionDamage.dealElectroCharged(near, owner, state.stats, environmental);
                     }
                 }
             }
+
             if (now >= state.nextVisual) {
                 int remaining = (int) Math.max(0L, state.fieldUntil - now);
                 if (coexist(target)) {
@@ -147,6 +150,7 @@ public final class ElectroChargedTracker {
                 ReactionVFX.entityElectro(target, now + remaining, remaining == 0 ? 0 : state.visualDuration, radius);
                 state.nextVisual = now + 5L;
             }
+
             write(target, state);
         }
     }

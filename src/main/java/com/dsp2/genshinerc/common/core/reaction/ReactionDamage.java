@@ -5,19 +5,24 @@ import com.dsp2.genshinerc.common.core.damage.DamageKind;
 import com.dsp2.genshinerc.common.core.damage.ElementalDamage;
 import com.dsp2.genshinerc.common.core.damage.ElementalMath;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;
+import com.dsp2.genshinerc.common.level.WorldLevel;
 import com.dsp2.genshinerc.common.level.WorldLevelScaling;
 import com.dsp2.genshinerc.common.network.base.damageindicator.DamageIndicatorNetworkHandler;
+import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
 import com.dsp2.genshinerc.server.render.damageindicator.DamageServerEventHandler;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.util.Mth;
 import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import org.jetbrains.annotations.Nullable;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.NeutralMob;
 import net.minecraft.world.entity.ai.memory.MemoryModuleType;
 import net.minecraft.world.entity.ai.memory.MemoryStatus;
 import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.phys.Vec3;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayDeque;
 import java.util.EnumMap;
@@ -29,7 +34,9 @@ public final class ReactionDamage {
     private static boolean dealing;
     private static String activeIndicatorKey;
     private static String activePalette;
+
     private record ReactionHit(DamageSource source, Reaction reaction) {}
+
     private static ReactionHit activeHit;
 
     @Nullable
@@ -41,7 +48,9 @@ public final class ReactionDamage {
     public static String indicatorPalette() {
         return activePalette;
     }
+
     private record ShieldImpact(LivingEntity target, DamageSource source, float cost) {}
+
     private static ShieldImpact shieldImpact;
 
     public static float overloadShieldCost(LivingEntity target, DamageSource source) {
@@ -49,15 +58,14 @@ public final class ReactionDamage {
         return hit != null && hit.target() == target && hit.source() == source ? hit.cost() : 1f;
     }
 
-    static void dealOverload(LivingEntity target, @Nullable Entity attacker, ElementalStats stats,
-                             net.minecraft.world.phys.Vec3 center) {
+    static void dealOverload(LivingEntity target, @Nullable Entity attacker, ElementalStats stats, Vec3 center) {
         double radius = Math.max(0.01, ServerConfig.OVERLOAD_RADIUS.get());
         double ratio = Math.min(1.0, target.getBoundingBox().getCenter().distanceTo(center) / radius);
         double proximity = 0.28 + 0.72 * Math.pow(1.0 - ratio, 1.25);
-        int world = Math.max(0, com.dsp2.genshinerc.common.level.WorldLevel.get());
+        int world = Math.max(0, WorldLevel.get());
         int defender = ElementalStats.of(target).level();
         int strength = attacker == null ? 1 + 8 * world : stats.level();
-        double levels = net.minecraft.util.Mth.clamp((strength - defender) / 90.0, -0.35, 0.35);
+        double levels = Mth.clamp((strength - defender) / 90.0, -0.35, 0.35);
         double mastery = attacker == null || !Double.isFinite(stats.mastery()) ? 0.0 : Math.max(0.0, stats.mastery());
         double factor = (attacker == null ? 0.78 : 1.0)
                 * (1.0 + 0.035 * world) * (1.0 + levels) * (1.0 + 0.25 * mastery / (mastery + 700.0));
@@ -68,11 +76,14 @@ public final class ReactionDamage {
     public static String indicatorKey(String fallback) {
         return activeIndicatorKey == null ? fallback : activeIndicatorKey;
     }
-    private static final Map<LivingEntity, Map<Reaction, ArrayDeque<Long>>> HITS = new WeakHashMap<>();
+
+    private static final Map<LivingEntity, EnumMap<Reaction, ArrayDeque<Long>>> HITS = new WeakHashMap<>();
 
     private ReactionDamage() {}
 
-    public static boolean isDealing() { return dealing; }
+    public static boolean isDealing() {
+        return dealing;
+    }
 
     public static boolean isOverloadHit() {
         return dealing && "overload".equals(activeIndicatorKey);
@@ -84,26 +95,24 @@ public final class ReactionDamage {
     }
 
     static void dealElectroCharged(LivingEntity target, @Nullable Entity attacker,
-                                   ElementalStats stats, boolean natural) {
+                                  ElementalStats stats, boolean natural) {
         deal(target, attacker, DamageKind.ELECTRO, Reaction.ELECTRO_CHARGED, stats, 1f, natural);
     }
 
     static void dealWaterField(LivingEntity target) {
-        if (target instanceof net.minecraft.world.entity.player.Player player && player.getAbilities().invulnerable) return;
+        if (target instanceof Player player && player.getAbilities().invulnerable) return;
         deal(target, null, DamageKind.ELECTRO, Reaction.ELECTRO_CHARGED, ElementalStats.NONE, 1f, true, 0.78f);
     }
 
     static void dealSwirlScaled(LivingEntity target, @Nullable Entity attacker, DamageKind kind,
                                 ElementalStats stats, float scale) {
-        deal(target, attacker, kind, Reaction.SWIRL, stats, 1f, false,
-                net.minecraft.util.Mth.clamp(scale, 0.5f, 1f));
+        deal(target, attacker, kind, Reaction.SWIRL, stats, 1f, false, Mth.clamp(scale, 0.5f, 1f));
     }
 
     static void dealSwirlScaled(LivingEntity target, @Nullable Entity attacker, DamageKind kind,
                                 ElementalStats stats, float scale, boolean allowSelfDamage) {
         if (!allowSelfDamage && target == attacker) return;
-        deal(target, attacker, kind, Reaction.SWIRL, stats, 1f, false,
-                net.minecraft.util.Mth.clamp(scale, 0.5f, 1f));
+        deal(target, attacker, kind, Reaction.SWIRL, stats, 1f, false, Mth.clamp(scale, 0.5f, 1f));
     }
 
     static void dealProbeFalloff(LivingEntity target, @Nullable Entity attacker, DamageKind kind,
@@ -125,6 +134,7 @@ public final class ReactionDamage {
                          Reaction reaction, ElementalStats stats) {
         deal(target, attacker, DamageKind.DENDRO, reaction, stats, 1f, false, 1f, core);
     }
+
     private static void deal(LivingEntity target, @Nullable Entity attacker, DamageKind kind, Reaction reaction,
                              ElementalStats stats, float shieldCost, boolean naturalElectroCharged, float damageScale) {
         deal(target, attacker, kind, reaction, stats, shieldCost, naturalElectroCharged, damageScale, attacker);
@@ -168,16 +178,19 @@ public final class ReactionDamage {
         } else {
             amount = ElementalMath.transformativeNoEM(coefficient, stats.level());
         }
+
         if (reaction == Reaction.SHATTER || reaction == Reaction.OVERLOAD || reaction == Reaction.SWIRL
                 || reaction == Reaction.ELECTRO_CHARGED || reaction == Reaction.HYPERBLOOM) {
             var attribute = kind.resistanceAttribute();
             var instance = attribute == null ? null : target.getAttribute(attribute);
             if (instance != null) amount *= ElementalMath.resistanceMultiplier(instance.getValue());
         }
+
         if ((reaction == Reaction.BLOOM || reaction == Reaction.HYPERBLOOM || reaction == Reaction.BURGEON)
-                && target == attacker && target instanceof net.minecraft.world.entity.player.Player) {
+                && target == attacker && target instanceof Player) {
             amount *= 0.05;
         }
+
         amount = ElementalMath.capReaction(amount, target) * damageScale;
         if (reaction == Reaction.ELECTRO_CHARGED && naturalElectroCharged) {
             amount *= WorldLevelScaling.damageMultiplier();
@@ -187,7 +200,7 @@ public final class ReactionDamage {
         DamageSource source = ElementalDamage.source(level, kind, direct, attacker);
         float hp = target.getHealth();
         float absorb = target.getAbsorptionAmount();
-        net.minecraft.world.phys.Vec3 priorVelocity = target.getDeltaMovement();
+        Vec3 priorVelocity = target.getDeltaMovement();
         int invulnerable = target.invulnerableTime;
         ReactionHit previousHit = activeHit;
         activeHit = new ReactionHit(source, reaction);
@@ -200,6 +213,7 @@ public final class ReactionDamage {
         activePalette = palette;
         activeIndicatorKey = reaction.indicatorKey(kind);
         dealing = true;
+
         boolean accepted;
         try {
             target.invulnerableTime = 0;
@@ -221,14 +235,16 @@ public final class ReactionDamage {
         float lostAbsorb = Math.max(0f, absorb - target.getAbsorptionAmount());
         boolean damageApplied = lostHp > 0f || lostAbsorb > 0f;
         boolean hitSettled = accepted || damageApplied;
-        if (hitSettled) rememberAttacker(target, attacker);
-        if (reaction == Reaction.ELECTRO_CHARGED) {
-            if (damageApplied) ReactionSoundEvents.playElectroCharged(target);
-            if (hitSettled) {
-                ReactionVFX.flash(level, com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind.ELECTRO_PULSE,
-                        target.getBoundingBox().getCenter(), 0);
+
+        if (hitSettled) {
+            rememberAttacker(target, attacker);
+            if (reaction == Reaction.ELECTRO_CHARGED) {
+                ReactionParticles.spawnElectroCharged(target);
+                ReactionSoundEvents.playElectroCharged(target);
+                ReactionVFX.flash(level, Kind.ELECTRO_PULSE, target.getBoundingBox().getCenter(), 0);
             }
         }
+
         if (lostHp < 0.001f && lostAbsorb < 0.001f) return;
         DamageServerEventHandler.discount(target, lostHp, lostAbsorb);
         if (ServerConfig.ENABLED.get()) {
@@ -256,6 +272,7 @@ public final class ReactionDamage {
             }
         }
     }
+
     private static boolean allow(LivingEntity target, Reaction reaction, long now) {
         ArrayDeque<Long> hits = HITS.computeIfAbsent(target, k -> new EnumMap<>(Reaction.class))
                 .computeIfAbsent(reaction, k -> new ArrayDeque<>());
@@ -267,5 +284,7 @@ public final class ReactionDamage {
         return true;
     }
 
-    static void reset() { HITS.clear(); }
+    static void reset() {
+        HITS.clear();
+    }
 }
