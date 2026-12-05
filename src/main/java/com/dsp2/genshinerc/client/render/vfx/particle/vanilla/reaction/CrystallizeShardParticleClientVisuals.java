@@ -1,13 +1,13 @@
-package com.dsp2.genshinerc.client.render.vfx.feature.light.apply;
+package com.dsp2.genshinerc.client.render.vfx.particle.vanilla.reaction;
 
 import com.dsp2.genshinerc.common.core.reaction.CrystallizeShardDrop;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.world.entity.item.ItemEntity;
 
-final class CrystallizeShardAaapLightClientVisuals {
-    private CrystallizeShardAaapLightClientVisuals() {}
+public final class CrystallizeShardParticleClientVisuals {
+    private CrystallizeShardParticleClientVisuals() {}
 
-    static void particles(ClientLevel level, ItemEntity shard) {
+    public static void particles(ClientLevel level, ItemEntity shard) {
         if (((level.getGameTime() + shard.getId()) & 1L) != 0L) return;
         float fade = CrystallizeShardDrop.ambientFraction(shard);
         float life = CrystallizeShardDrop.life(shard, 0f);

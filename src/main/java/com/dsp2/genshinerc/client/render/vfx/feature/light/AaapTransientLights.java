@@ -160,13 +160,13 @@ public final class AaapTransientLights {
         flash(id, spec, scale(id, spec.isTrail()), x, y, z, size, duration, fade);
     }
 
-    static void spawnCustom(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size,
-                            float duration, float fade) {
+    public static void spawnCustom(Spec spec, AaapLightExtraBoost.Scale scale, double x, double y, double z, float size,
+                                   float duration, float fade) {
         flash(null, spec, scale, x, y, z, size, duration, fade);
     }
 
-    static void guard(int entityId, boolean parry, Spec spec, AaapLightExtraBoost.Scale scale,
-                      Vec3 position, float duration, float fade) {
+    public static void guard(int entityId, boolean parry, Spec spec, AaapLightExtraBoost.Scale scale,
+                             Vec3 position, float duration, float fade) {
         useLevel(Minecraft.getInstance().level);
         double now = currentTime();
         GUARDS.removeIf(entry -> entry.light().dead || now - entry.light().born > 2.0);

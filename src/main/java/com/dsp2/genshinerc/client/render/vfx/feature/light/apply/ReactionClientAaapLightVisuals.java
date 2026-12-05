@@ -8,6 +8,7 @@ import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
+import com.dsp2.genshinerc.client.render.vfx.particle.vanilla.reaction.CrystallizeShardParticleClientVisuals;
 import com.dsp2.genshinerc.common.core.reaction.CrystallizeShardDrop;
 import com.dsp2.genshinerc.common.core.reaction.DendroCoreEntity;
 import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket;
@@ -176,7 +177,7 @@ public final class ReactionClientAaapLightVisuals {
                 if (!coreEnded(core) && core.remainingVisualTicks(0f) > 0f) coreParticles(level, core, now);
             } else if (entity instanceof ItemEntity shard && CrystallizeShardDrop.isShard(shard.getItem())
                     && !CrystallizeShardDrop.expired(shard)) {
-                CrystallizeShardAaapLightClientVisuals.particles(level, shard);
+                CrystallizeShardParticleClientVisuals.particles(level, shard);
                 if (entity.distanceToSqr(listener) > 17 * 17) continue;
                 int id = shard.getId();
                 audibleShards.add(id);
