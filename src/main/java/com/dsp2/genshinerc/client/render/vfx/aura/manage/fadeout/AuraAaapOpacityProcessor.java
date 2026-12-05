@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout;
+package com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout;
 
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRenderer;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessContext;
@@ -17,7 +17,7 @@ import net.minecraft.server.packs.resources.ResourceManager;
 import org.joml.Matrix4f;
 import java.io.IOException;
 
-public final class ElementOpacityProcessor implements PerEmitterAaaPostProcessor {
+public final class AuraAaapOpacityProcessor implements PerEmitterAaaPostProcessor {
     private EffectInstance shader;
     public static boolean ENABLED = true;
     public static float currentAlpha = 1.0f;
@@ -47,7 +47,7 @@ public final class ElementOpacityProcessor implements PerEmitterAaaPostProcessor
 
         shader.safeGetUniform("ProjMat").set(new Matrix4f().setOrtho(0f, scene.width, 0f, scene.height, 0.1f, 1000f));
         shader.safeGetUniform("OutSize").set((float) scene.width, (float) scene.height);
-        shader.safeGetUniform("Alpha").set(ElementEmitterAlpha.resolve(ShaderPackAaaPostProcess.currentEmitters(), currentAlpha));
+        shader.safeGetUniform("Alpha").set(ElementAaapEmitterAlpha.resolve(ShaderPackAaaPostProcess.currentEmitters(), currentAlpha));
 
         shader.apply();
         RenderSystem.disableBlend();

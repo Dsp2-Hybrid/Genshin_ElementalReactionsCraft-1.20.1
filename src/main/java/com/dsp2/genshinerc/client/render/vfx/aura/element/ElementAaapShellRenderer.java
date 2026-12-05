@@ -1,11 +1,11 @@
-package com.dsp2.genshinerc.client.render.vfx.aura.elevfx;
+package com.dsp2.genshinerc.client.render.vfx.aura.element;
 
 import com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache;
 import com.dsp2.genshinerc.client.render.hud.bar.element.EntityAuras;
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.dsp2.genshinerc.client.render.vfx.manager.EffekVisibilityManager;
-import com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterAlpha;
-import com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementOpacityProcessor;
+import com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout.ElementAaapEmitterAlpha;
+import com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout.AuraAaapOpacityProcessor;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
 import com.mojang.logging.LogUtils;
@@ -35,7 +35,7 @@ import java.util.concurrent.ConcurrentHashMap;
 
 @SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(modid = "genshinerc", bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
-public final class ElementShellRenderer {
+public final class ElementAaapShellRenderer {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final double MAX_DISTANCE_SQR = 48.0 * 48.0;
     private static final ResourceLocation HYDRO_EFFECT = new ResourceLocation("genshinerc", "hydro_eff");
@@ -47,7 +47,7 @@ public final class ElementShellRenderer {
     private static final float SHELL_SIZE_FACTOR = 0.8f;
     private static long lastNanos;
 
-    private ElementShellRenderer() {}
+    private ElementAaapShellRenderer() {}
 
     public static void onReaction(int entityId) { ElementReactionDim.mark(entityId); }
 
@@ -59,7 +59,7 @@ public final class ElementShellRenderer {
         if (!cfg.elementShellEnabled) {
             SHELLS.values().forEach(Shell::stop);
             SHELLS.clear();
-            ElementOpacityProcessor.currentAlpha = 0f;
+            AuraAaapOpacityProcessor.currentAlpha = 0f;
             return;
         }
 
@@ -112,16 +112,16 @@ public final class ElementShellRenderer {
             s.stop();
             return true;
         });
-        com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterAlpha.prune();
+        ElementAaapEmitterAlpha.prune();
 
-        ElementOpacityProcessor.currentAlpha = maxAlphaThisFrame;
+        AuraAaapOpacityProcessor.currentAlpha = maxAlphaThisFrame;
     }
 
     @SubscribeEvent
     public static void onLevelUnload(LevelEvent.Unload event) {
         if (!event.getLevel().isClientSide()) return;
         SHELLS.values().forEach(Shell::stop);
-        ElementEmitterAlpha.clear();
+        ElementAaapEmitterAlpha.clear();
         SHELLS.clear();
         ElementReactionDim.clear();
         EffekVisibilityManager.clear();
@@ -239,7 +239,7 @@ public final class ElementShellRenderer {
                 AaapLightRegistry.remove(emitter);
             }
 
-            ElementEmitterAlpha.put(emitter, alpha);
+            ElementAaapEmitterAlpha.put(emitter, alpha);
             return alpha;
         }
 
@@ -249,7 +249,7 @@ public final class ElementShellRenderer {
             if (em == ParticleEmitter.dummy(em.type)) return;
             float s = targetSize(entity, cfg);
             em.setScale(s, s, s);
-            ElementEmitterAlpha.put(em, 0f);
+            ElementAaapEmitterAlpha.put(em, 0f);
             em.setVisibility(visible);
             this.emitter = em;
         }

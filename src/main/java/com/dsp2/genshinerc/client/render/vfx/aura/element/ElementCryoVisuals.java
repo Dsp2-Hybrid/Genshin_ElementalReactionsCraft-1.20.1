@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.vfx.aura.elevfx;
+package com.dsp2.genshinerc.client.render.vfx.aura.element;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenSurface;
 import com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache;

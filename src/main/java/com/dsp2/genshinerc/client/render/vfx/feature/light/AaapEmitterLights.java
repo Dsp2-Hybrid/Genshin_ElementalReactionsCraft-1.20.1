@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
-import com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout.ElementEmitterAlpha;
+import com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout.ElementAaapEmitterAlpha;
 import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;
 import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
@@ -393,8 +393,8 @@ public final class AaapEmitterLights {
     }
 
     private static float alpha(ParticleEmitter emitter, State state) {
-        if (ElementEmitterAlpha.has(emitter)) {
-            float value = ElementEmitterAlpha.get(emitter);
+        if (ElementAaapEmitterAlpha.has(emitter)) {
+            float value = ElementAaapEmitterAlpha.get(emitter);
             if (Float.isFinite(value)) {
                 state.managedAlpha = true;
                 state.alpha = Mth.clamp(value, 0f, 1f);

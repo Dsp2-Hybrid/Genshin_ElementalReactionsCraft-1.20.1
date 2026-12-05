@@ -1,14 +1,14 @@
-package com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout;
+package com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout;
 
 import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
 
-public final class ElementEmitterAlpha {
+public final class ElementAaapEmitterAlpha {
     private static final Map<ParticleEmitter, Float> ALPHA = new IdentityHashMap<>();
 
-    private ElementEmitterAlpha() {}
+    private ElementAaapEmitterAlpha() {}
 
     public static float get(ParticleEmitter e) {
         Float a = ALPHA.get(e);
