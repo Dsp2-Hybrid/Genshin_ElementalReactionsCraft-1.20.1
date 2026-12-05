@@ -53,7 +53,7 @@ import java.util.Optional;
 public final class FrozenMeshCapture {
     private static final int STRIDE = 10;
     private static final int MAX_VERTICES = 360_000;
-    private static final ResourceLocation SHADER_ID = new ResourceLocation("genshinerc", "frozen_mesh");
+    private static final ResourceLocation SHADER_ID = new ResourceLocation("genshinerc", "entity.overlay.frozen_mesh");
     private static final BufferBuilder DRAW_BUFFER = new BufferBuilder(16384);
     private static final Map<LivingEntity, Hold> HOLDS = new IdentityHashMap<>();
     private static final List<Frame> PENDING = new ArrayList<>();
