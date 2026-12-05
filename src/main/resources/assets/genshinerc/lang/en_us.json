@@ -721,7 +721,7 @@
   "genshinerc.bar.config.aaa_light_enabled": "Enable AAA Particle Dynamic Light",
   "genshinerc.bar.config.aaa_light_enabled.desc": "Whether AAA particle effects should emit dynamic light when shader packs (Iris/Oculus) are active. When this option is enabled, lighting will be rendered even without shaders.",
   "genshinerc.bar.config.aaa_light_intensity": "AAA Particle Light Intensity",
-  "genshinerc.bar.config.aaa_light_intensity.desc": "Controls the brightness multiplier of the light (1.0 is the vanilla intensity, max 10.0). Only works with shader packs.",
+  "genshinerc.bar.config.aaa_light_intensity.desc": "Controls the brightness multiplier of the light.",
   "genshinerc.bar.config.aaa_light_max_count": "AAA Particle Max Light Count",
   "genshinerc.bar.config.aaa_light_max_count.desc": "The maximum number of dynamic lights rendered simultaneously. Higher values look brighter but cost more performance.",
   "genshinerc.bar.config.aaa_light_radius_scale": "AAA Particle Light Radius Scale",
