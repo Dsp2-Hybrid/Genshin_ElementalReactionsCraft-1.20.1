@@ -16,7 +16,11 @@ public final class AaapLightExtraBoost {
     public static float trailExtraIntensity = 6.90f;
     public static float trailRadius = 2.25f;
 
-    public record Scale(float intensity, float radius) {}
+    public record Scale(float intensity, float radius, boolean reactionFlash) {
+        public Scale(float intensity, float radius) {
+            this(intensity, radius, false);
+        }
+    }
 
     private static final Scale DEFAULT = new Scale(2.4f, 1.5f);
 
@@ -51,8 +55,7 @@ public final class AaapLightExtraBoost {
             Map.entry("ambient.hydro", DEFAULT),
             Map.entry("aaa.instant", DEFAULT),
             Map.entry("aaa.trail", DEFAULT),
-            Map.entry("aaa.emitter", DEFAULT),
-            Map.entry("aaa.genshinerc:hit_fire_c01", new Scale(3.20f, 1.50f))
+            Map.entry("aaa.emitter", DEFAULT)
     );
 
     private static volatile Properties overrides;
@@ -83,8 +86,19 @@ public final class AaapLightExtraBoost {
         Scale base = TUNING.getOrDefault(key, fallback);
         if (overrides == null) reload();
         Properties values = overrides;
-        return new Scale(number(values, key + ".intensity", base.intensity()),
-                number(values, key + ".radius", base.radius()));
+        return new Scale(number(values, key + ".intensity", base.intensity(), 64f),
+                number(values, key + ".radius", base.radius(), 16f), isReactionFlash(key));
+    }
+
+    private static boolean isReactionFlash(String key) {
+        return switch (key) {
+            case "reaction.overload", "reaction.superconduct", "reaction.crystallize",
+                 "reaction.bloom", "reaction.burgeon", "reaction.hyperbloom", "reaction.swirl",
+                 "reaction.melt", "reaction.vaporize", "reaction.freeze", "reaction.shatter",
+                 "reaction.electro_pulse", "reaction.burning", "reaction.catalyze",
+                 "reaction.aggravate", "reaction.spread", "reaction.bloom_start" -> true;
+            default -> key.startsWith("reaction.swirl.");
+        };
     }
 
     public static int color(String key, int fallback) {
@@ -116,13 +130,13 @@ public final class AaapLightExtraBoost {
         overrides = values;
     }
 
-    private static float number(Properties values, String key, float fallback) {
+    private static float number(Properties values, String key, float fallback, float maximum) {
         String value = values.getProperty(key);
         if (value == null) return fallback;
         try {
             float parsed = Float.parseFloat(value.trim());
-            return Float.isFinite(parsed) ? Mth.clamp(parsed, 0f, 4f) : fallback;
-        } catch (NumberFormatException ex) {
+            return Float.isFinite(parsed) ? Mth.clamp(parsed, 0f, maximum) : fallback;
+        } catch (NumberFormatException ignored) {
             return fallback;
         }
     }

@@ -10,6 +10,7 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
+import java.lang.ref.WeakReference;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -17,7 +18,13 @@ import java.util.WeakHashMap;
 import java.util.concurrent.ConcurrentHashMap;
 
 public final class AaapEmitterLights {
+    private static final float WEAPON_TRAIL_INTENSITY = 3.5f;
+    private static final float WEAPON_TRAIL_RADIUS = 1.5f;
+    private static final float WEAPON_HIT_INTENSITY = 6.5f;
+    private static final float WEAPON_HIT_RADIUS = 2.5f;
+
     private static final Map<ParticleEmitter, State> ACTIVE = new WeakHashMap<>();
+    private static final Map<Object, WeakReference<ParticleEmitter>> SWING_OWNERS = new WeakHashMap<>();
     private static final Map<EffectDefinition, Definition> DEFINITIONS = new WeakHashMap<>();
     private static final Set<ResourceLocation> SWINGS = ConcurrentHashMap.newKeySet();
     private static ClientLevel world;
@@ -93,6 +100,7 @@ public final class AaapEmitterLights {
         if (state == null || state.stopped) return;
 
         state.swing = true;
+        state.hit = false;
         state.explicitId = id;
         AaapLightRegistry.remove(emitter);
     }
@@ -141,9 +149,18 @@ public final class AaapEmitterLights {
         State state = ACTIVE.get(emitter);
         if (state != null) state.stopped = true;
         AaapLightRegistry.remove(emitter);
+        if (state != null && state.swing) {
+            SWING_OWNERS.entrySet().removeIf(entry -> {
+                if (entry.getValue().get() != emitter) return false;
+                AaapLightRegistry.remove(entry.getKey());
+                return true;
+            });
+        }
     }
 
     public static synchronized void clear() {
+        SWING_OWNERS.keySet().forEach(AaapLightRegistry::remove);
+        SWING_OWNERS.clear();
         for (ParticleEmitter emitter : ACTIVE.keySet()) {
             if (emitter != null) AaapLightRegistry.remove(emitter);
         }
@@ -294,43 +311,54 @@ public final class AaapEmitterLights {
                                                     double time, boolean oneShot) {
         State state = ACTIVE.get(emitter);
         if (owner == null || id == null || state == null || state.stopped || !state.swing
-                || !emitter.exists() || !emitter.isVisible()
+                || !emitter.exists() || !emitter.isVisible() || position == null
                 || !Double.isFinite(position.x) || !Double.isFinite(position.y) || !Double.isFinite(position.z)
-                || !Float.isFinite(visualScale) || visualScale <= 0f) {
-            AaapLightRegistry.remove(owner);
+                || !Float.isFinite(visualScale) || visualScale <= 0f || !Float.isFinite(weight)) {
+            removeSwing(owner);
             return false;
         }
 
-        float opacity = alpha(emitter, state) * weight;
+        float opacity = alpha(emitter, state) * Mth.clamp(weight, 0f, 1f);
         if (oneShot) opacity *= lifespan(emitter, state, time, true, false);
         if (!(opacity > 0.0001f)) {
-            AaapLightRegistry.remove(owner);
+            removeSwing(owner);
             return false;
         }
 
         var color = AaapTransientLights.color(id, true);
-        var tuning = AaapLightExtraBoost.scale("aaa." + id, AaapLightExtraBoost.scale("aaa.trail"));
-        float size = Mth.clamp((float) Math.sqrt(visualScale / 0.05f), 0.50f, 2.0f);
-        float radius = Mth.clamp(color.radiusPerSize() * 0.46f, 0.9f, 2.0f) * size
-                * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(true) * tuning.radius();
-        float intensity = Math.min(color.intensity(), 2.4f) * 1.22f * size
-                * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(true)
-                * tuning.intensity() * opacity;
-        if (!(radius > 0.05f) || !(intensity > 0.0001f)) {
-            AaapLightRegistry.remove(owner);
-            return false;
-        }
-
+        var previous = SWING_OWNERS.get(owner);
+        if (previous == null || previous.get() != emitter) SWING_OWNERS.put(owner, new WeakReference<>(emitter));
         AaapLightRegistry.put(owner, new AaapLightRegistry.Light(position.x, position.y, position.z,
-                Math.min(radius, 4.5f), 0f, color.r(), color.g(), color.b(), intensity));
+                WEAPON_TRAIL_RADIUS, 0f, color.r(), color.g(), color.b(), WEAPON_TRAIL_INTENSITY * opacity));
         return true;
+    }
+
+    private static void removeSwing(Object owner) {
+        if (owner == null) return;
+        SWING_OWNERS.remove(owner);
+        AaapLightRegistry.remove(owner);
+    }
+
+    private static void pruneSwingLights() {
+        SWING_OWNERS.entrySet().removeIf(entry -> {
+            Object owner = entry.getKey();
+            ParticleEmitter emitter = entry.getValue().get();
+            State state = emitter == null ? null : ACTIVE.get(emitter);
+            if (state != null && state.swing && !state.stopped && emitter.exists() && emitter.isVisible()
+                    && AaapLightRegistry.contains(owner)) return false;
+            AaapLightRegistry.remove(owner);
+            return true;
+        });
     }
 
     static synchronized void collect(ClientLevel level, Vec3 camera, float partial,
                                      List<AaapLightRegistry.Light> lights) {
         useLevel(level);
+        pruneSwingLights();
         discover(level.getGameTime());
         double time = now(level, partial);
+        float worldIntensity = AaapLightExtraBoost.worldIntensity();
+        float worldRadius = AaapLightExtraBoost.worldRadius();
 
         for (var iterator = ACTIVE.entrySet().iterator(); iterator.hasNext();) {
             var entry = iterator.next();
@@ -362,6 +390,13 @@ public final class AaapEmitterLights {
             if (position == null && specified != null) position = new Vec3(specified.x(), specified.y(), specified.z());
             if (position == null || position.distanceToSqr(camera) > 96 * 96) continue;
 
+            if (state.hit) {
+                var color = AaapTransientLights.color(state.explicitId == null ? id : state.explicitId, false);
+                lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, WEAPON_HIT_RADIUS,
+                        0f, color.r(), color.g(), color.b(), WEAPON_HIT_INTENSITY * opacity));
+                continue;
+            }
+
             if (specified != null) {
                 var colored = useRegisteredColor(emitter, specified);
                 lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, colored.radius(),
@@ -380,10 +415,10 @@ public final class AaapEmitterLights {
 
             float intensity = color.intensity() * (hit ? 2.55f : trail ? 1.25f : 0.80f)
                     * (float) Math.sqrt(state.size) * opacity * tuning.intensity()
-                    * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(trail);
+                    * worldIntensity * AaapLightExtraBoost.getIntensityMultiplier(trail);
             float radius = color.radiusPerSize() * (hit ? 1f : trail ? 1.09f : 0.98f)
                     * (float) Math.pow(state.size, 0.68) * tuning.radius()
-                    * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(trail);
+                    * worldRadius * AaapLightExtraBoost.getRadiusMultiplier(trail);
 
             if (intensity > 0f && radius > 0f) {
                 lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, radius, 0f,

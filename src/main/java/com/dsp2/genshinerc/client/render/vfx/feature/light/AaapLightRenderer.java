@@ -2,12 +2,12 @@ package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.apply.ReactionClientAaapLightVisuals;
-import com.dsp2.genshinerc.mixin.client.render.vfx.VanillaLightTextureAccess;
 import com.guhao.vix.client.compat.oculus.OculusShaderCompat;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.logging.LogUtils;
+import it.unimi.dsi.fastutil.longs.Long2ByteOpenHashMap;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -22,9 +22,12 @@ import org.joml.Vector3f;
 import org.lwjgl.opengl.ARBDrawBuffersBlend;
 import org.lwjgl.opengl.GL;
 import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
 import org.lwjgl.opengl.GL13;
 import org.lwjgl.opengl.GL14;
+import org.lwjgl.opengl.GL15;
 import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL21;
 import org.lwjgl.opengl.GL30;
 import org.lwjgl.opengl.GL31;
 import org.lwjgl.opengl.GL33;
@@ -43,15 +46,18 @@ import java.util.List;
 public final class AaapLightRenderer {
     private static final int BATCH = 64;
     private static final int SHADER_PACK = 1;
-    private static final int CLASSIC_VANILLA = 2;
-    private static final AaapLightExtraBoost.Scale CLASSIC_DEFAULT = new AaapLightExtraBoost.Scale(2.0f, 1.5f);
+    private static final int CLASSIC = 0;
+    private static final int GRID_EDGE = 7;
+    private static final int GRID_HALF = GRID_EDGE / 2;
+    private static final int FIELD_WIDTH = GRID_EDGE * GRID_EDGE;
+    private static final int FIELD_HEIGHT = GRID_EDGE * BATCH;
     private static final Matrix4f VIEW = new Matrix4f();
     private static final Matrix4f PROJECTION = new Matrix4f();
+    private static final Long2ByteOpenHashMap BLOCK_CACHE = new Long2ByteOpenHashMap(4096);
 
     private static ClientLevel world;
     private static Vec3 camera = Vec3.ZERO;
     private static float partial;
-    private static int lightmap;
     private static boolean captured;
     private static boolean shaderPack;
     private static int retry;
@@ -61,16 +67,17 @@ public final class AaapLightRenderer {
     private static int outputFbo;
     private static int accumulationTex;
     private static int sceneTex;
+    private static int blockLightTex;
     private static int bufferWidth;
     private static int bufferHeight;
     private static LightProgram light;
     private static CompositeProgram composite;
 
-    private record LightProgram(int id, int depth, int inverseProjection, int bounds, int position, int power,
-                                int core, int mode) {}
-    private record CompositeProgram(int id, int accumulation, int scene, int lightmap, int mode) {}
-    private record Sample(Vector3f at, float radius, float inner, float r, float g, float b,
-                          float ambient, double importance, int[] bounds) {}
+    private record LightProgram(int id, int depth, int blockField, int inverseProjection, int inverseView,
+                                int bounds, int position, int power, int core, int grid) {}
+    private record CompositeProgram(int id, int accumulation, int scene, int mode) {}
+    private record Sample(Vector3f at, Vec3 worldAt, float radius, float inner, float r, float g, float b,
+                          double importance, int[] bounds) {}
 
     private AaapLightRenderer() {}
 
@@ -129,14 +136,14 @@ public final class AaapLightRenderer {
     }
 
     public static void capture(PoseStack pose, Camera cam, Matrix4f projection) {
-        capture(pose, cam, projection, Minecraft.getInstance().getFrameTime(), null);
-    }
-
-    public static void capture(PoseStack pose, Camera cam, Matrix4f projection, float partialTick) {
-        capture(pose, cam, projection, partialTick, null);
+        capture(pose, cam, projection, Minecraft.getInstance().getFrameTime());
     }
 
     public static void capture(PoseStack pose, Camera cam, Matrix4f projection, float partialTick, LightTexture nativeLightmap) {
+        capture(pose, cam, projection, partialTick);
+    }
+
+    public static void capture(PoseStack pose, Camera cam, Matrix4f projection, float partialTick) {
         if (!isActive()) return;
 
         world = Minecraft.getInstance().level;
@@ -146,8 +153,6 @@ public final class AaapLightRenderer {
         camera = cam.getPosition();
         partial = Mth.clamp(partialTick, 0f, 1f);
         shaderPack = shaderPackActive();
-        lightmap = nativeLightmap instanceof VanillaLightTextureAccess access
-                ? access.genshinerc$getLightmap().getId() : 0;
         captured = world != null;
     }
 
@@ -190,8 +195,6 @@ public final class AaapLightRenderer {
         int limit = Mth.clamp(config.aaaLightMaxCount, 0, 128);
         if (limit == 0 || width <= 0 || height <= 0 || color <= 0 || depth <= 0) return;
 
-        int mode = shaderPack ? SHADER_PACK : lightmap > 0
-                && AaapLightExtraBoost.scale("classic.vanilla", CLASSIC_DEFAULT).intensity() > 0f ? CLASSIC_VANILLA : 0;
         List<Sample> lights = collect(level, width, height, limit);
         if (lights.isEmpty()) return;
 
@@ -201,7 +204,6 @@ public final class AaapLightRenderer {
                 prepareState(width, height);
                 ensureResources(width, height);
                 GL30.glBindVertexArray(vao);
-
                 GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, outputFbo);
                 attach(color);
                 try {
@@ -213,18 +215,18 @@ public final class AaapLightRenderer {
 
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, accumulationFbo);
                     GL30.glClearBufferfv(GL11.GL_COLOR, 0, stack.floats(0f, 0f, 0f, 0f));
-
                     GL30.glEnablei(GL11.GL_BLEND, 0);
-                    int equation = mode == CLASSIC_VANILLA ? GL14.GL_MAX : GL14.GL_FUNC_ADD;
-                    state.setBlend(equation, equation, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
-
+                    state.setBlend(GL14.GL_FUNC_ADD, GL14.GL_MAX, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE, GL11.GL_ONE);
                     GL20.glUseProgram(light.id());
                     state.bind(0, depth);
+                    state.bind(1, blockLightTex);
                     GL20.glUniform1i(light.depth(), 0);
-                    GL20.glUniform1i(light.mode(), mode);
+                    GL20.glUniform1i(light.blockField(), 1);
                     GL20.glUniformMatrix4fv(light.inverseProjection(), false,
                             new Matrix4f(PROJECTION).invert().get(stack.mallocFloat(16)));
-                    drawLights(stack, lights, width, height);
+                    GL20.glUniformMatrix4fv(light.inverseView(), false,
+                            new Matrix4f(VIEW).invert().get(stack.mallocFloat(16)));
+                    drawLights(stack, level, lights, width, height);
 
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, outputFbo);
                     GL30.glDisablei(GL11.GL_BLEND, 0);
@@ -232,11 +234,9 @@ public final class AaapLightRenderer {
                     GL20.glUseProgram(composite.id());
                     state.bind(0, accumulationTex);
                     state.bind(1, sceneTex);
-                    state.bind(2, mode == CLASSIC_VANILLA ? lightmap : 0);
                     GL20.glUniform1i(composite.accumulation(), 0);
                     GL20.glUniform1i(composite.scene(), 1);
-                    GL20.glUniform1i(composite.lightmap(), 2);
-                    GL20.glUniform1i(composite.mode(), mode);
+                    GL20.glUniform1i(composite.mode(), shaderPack ? SHADER_PACK : CLASSIC);
                     GL11.glDrawArrays(GL11.GL_TRIANGLES, 0, 3);
                 } finally {
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, outputFbo);
@@ -260,6 +260,11 @@ public final class AaapLightRenderer {
         GL11.glDisable(GL11.GL_CULL_FACE);
         GL11.glDisable(GL30.GL_FRAMEBUFFER_SRGB);
         GL30.glColorMaski(0, true, true, true, true);
+        GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, 1);
+        GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, 0);
+        GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, 0);
     }
 
     private static List<Sample> collect(ClientLevel level, int width, int height, int limit) {
@@ -293,13 +298,13 @@ public final class AaapLightRenderer {
             float b = Mth.clamp(source.b(), 0f, 1f);
             if (Math.max(r, Math.max(g, b)) <= 0.0001f) continue;
 
-            float ambient = environment(level, source, daylight, block);
-            float intensity = Math.min(8f, source.intensity()) * Mth.lerp(ambient, 1.00f, 0.49f);
+            float ambient = skyEnvironment(level, source, daylight, block);
+            float intensity = source.intensity() * Mth.lerp(ambient, 1.00f, 0.54f);
             float inner = Float.isFinite(source.innerRadius())
                     ? Mth.clamp(source.innerRadius(), 0f, radius * 0.40f) : 0f;
-            double importance = intensity * radius * radius / Math.max(distanceSquared, 1.0);
-            result.add(new Sample(view, radius, inner, r * intensity, g * intensity, b * intensity,
-                    ambient, importance, bounds));
+            double importance = Math.log1p(intensity) * radius * radius / Math.max(distanceSquared, 1.0);
+            result.add(new Sample(view, new Vec3(source.x(), source.y(), source.z()), radius, inner,
+                    r * intensity, g * intensity, b * intensity, importance, bounds));
         }
 
         if (result.size() <= limit) return result;
@@ -319,8 +324,9 @@ public final class AaapLightRenderer {
                 * (1f - 0.20f * level.getThunderLevel(partial));
     }
 
-    private static float environment(ClientLevel level, AaapLightRegistry.Light light, float daylight,
-                                     BlockPos.MutableBlockPos block) {
+    private static float skyEnvironment(ClientLevel level, AaapLightRegistry.Light light, float daylight,
+                                        BlockPos.MutableBlockPos block) {
+        if (daylight <= 0f) return 0f;
         double x = light.x() - 0.5;
         double y = light.y() - 0.5;
         double z = light.z() - 0.5;
@@ -337,13 +343,11 @@ public final class AaapLightRenderer {
             int dy = i >> 1 & 1;
             int dz = i >> 2 & 1;
             block.set(ix + dx, iy + dy, iz + dz);
-
             float sky = level.getBrightness(LightLayer.SKY, block) / 15f;
-            float local = level.getBrightness(LightLayer.BLOCK, block) / 15f;
-            float lightLevel = 1f - (1f - sky * sky * daylight) * (1f - 0.65f * local * local);
-            ambient += lightLevel * (dx == 0 ? 1f - fx : fx) * (dy == 0 ? 1f - fy : fy) * (dz == 0 ? 1f - fz : fz);
+            ambient += sky * sky * (dx == 0 ? 1f - fx : fx) * (dy == 0 ? 1f - fy : fy)
+                    * (dz == 0 ? 1f - fz : fz);
         }
-        return Mth.clamp(ambient, 0f, 1f);
+        return Mth.clamp(ambient * daylight, 0f, 1f);
     }
 
     private static int[] screenBounds(Vector3f position, float radius, int width, int height) {
@@ -365,11 +369,16 @@ public final class AaapLightRenderer {
         return right > left && top > bottom ? new int[]{left, bottom, right, top} : null;
     }
 
-    private static void drawLights(MemoryStack stack, List<Sample> lights, int width, int height) {
+    private static void drawLights(MemoryStack stack, ClientLevel level, List<Sample> lights, int width, int height) {
         var bounds = stack.mallocFloat(BATCH * 4);
         var positions = stack.mallocFloat(BATCH * 4);
         var powers = stack.mallocFloat(BATCH * 4);
         var cores = stack.mallocFloat(BATCH);
+        var grids = stack.mallocFloat(BATCH * 4);
+        var field = stack.malloc(FIELD_WIDTH * FIELD_HEIGHT);
+        var block = new BlockPos.MutableBlockPos();
+        BLOCK_CACHE.clear();
+        BLOCK_CACHE.defaultReturnValue((byte) -1);
 
         float pixelX = 2f / width;
         float pixelY = 2f / height;
@@ -379,6 +388,8 @@ public final class AaapLightRenderer {
             positions.clear();
             powers.clear();
             cores.clear();
+            grids.clear();
+            field.clear();
 
             for (int i = 0; i < count; i++) {
                 Sample sample = lights.get(start + i);
@@ -386,30 +397,70 @@ public final class AaapLightRenderer {
                 bounds.put(box[0] * pixelX - 1f).put(box[1] * pixelY - 1f)
                         .put(box[2] * pixelX - 1f).put(box[3] * pixelY - 1f);
                 positions.put(sample.at().x).put(sample.at().y).put(sample.at().z).put(sample.radius());
-                powers.put(sample.r()).put(sample.g()).put(sample.b()).put(sample.ambient());
+                powers.put(sample.r()).put(sample.g()).put(sample.b()).put(0f);
                 cores.put(sample.inner());
+
+                Vec3 at = sample.worldAt();
+                int step = Math.max(1, Mth.ceil((sample.radius() + 0.5f) / GRID_HALF));
+                int baseX = Mth.floor(at.x) - GRID_HALF * step;
+                int baseY = Mth.floor(at.y) - GRID_HALF * step;
+                int baseZ = Mth.floor(at.z) - GRID_HALF * step;
+                boolean lit = writeBlockField(level, field, block, baseX, baseY, baseZ, step);
+                float inverseStep = 1f / step;
+                grids.put((float) (at.x - baseX - 0.5) * inverseStep)
+                        .put((float) (at.y - baseY - 0.5) * inverseStep)
+                        .put((float) (at.z - baseZ - 0.5) * inverseStep)
+                        .put(lit ? inverseStep : 0f);
             }
 
+            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, FIELD_WIDTH, count * GRID_EDGE,
+                    GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, field.flip());
             GL20.glUniform4fv(light.bounds(), bounds.flip());
             GL20.glUniform4fv(light.position(), positions.flip());
             GL20.glUniform4fv(light.power(), powers.flip());
             GL20.glUniform1fv(light.core(), cores.flip());
+            GL20.glUniform4fv(light.grid(), grids.flip());
             GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, count);
         }
+    }
+
+    private static boolean writeBlockField(ClientLevel level, ByteBuffer field, BlockPos.MutableBlockPos block,
+                                           int baseX, int baseY, int baseZ, int step) {
+        boolean lit = false;
+        for (int y = 0; y < GRID_EDGE; y++) {
+            int by = baseY + y * step;
+            for (int z = 0; z < GRID_EDGE; z++) {
+                int bz = baseZ + z * step;
+                for (int x = 0; x < GRID_EDGE; x++) {
+                    int bx = baseX + x * step;
+                    long key = BlockPos.asLong(bx, by, bz);
+                    byte value = BLOCK_CACHE.get(key);
+                    if (value < 0) {
+                        block.set(bx, by, bz);
+                        value = (byte) level.getBrightness(LightLayer.BLOCK, block);
+                        BLOCK_CACHE.put(key, value);
+                    }
+                    lit |= value > 0;
+                    field.put((byte) (value * 17));
+                }
+            }
+        }
+        return lit;
     }
 
     private static void ensureResources(int width, int height) throws IOException {
         if (light == null) {
             int id = program("bounds.vsh", "irradiance.fsh");
-            light = new LightProgram(id, uniform(id, "DepthSampler"), uniform(id, "InverseProjection"),
-                    uniform(id, "LightBounds[0]"), uniform(id, "LightPosition[0]"), uniform(id, "LightPower[0]"),
-                    uniform(id, "InnerRadius[0]"), uniform(id, "Mode"));
+            light = new LightProgram(id, uniform(id, "DepthSampler"), uniform(id, "BlockLightField"),
+                    uniform(id, "InverseProjection"), uniform(id, "InverseView"), uniform(id, "LightBounds[0]"),
+                    uniform(id, "LightPosition[0]"), uniform(id, "LightPower[0]"), uniform(id, "InnerRadius[0]"),
+                    uniform(id, "BlockGrid[0]"));
         }
 
         if (composite == null) {
             int id = program("screen.vsh", "composite.fsh");
             composite = new CompositeProgram(id, uniform(id, "LightSampler"), uniform(id, "SceneSampler"),
-                    uniform(id, "VanillaLightmap"), uniform(id, "Mode"));
+                    uniform(id, "Mode"));
         }
 
         if (vao == 0) vao = GL30.glGenVertexArrays();
@@ -418,25 +469,34 @@ public final class AaapLightRenderer {
         if (outputFbo == 0) outputFbo = GL30.glGenFramebuffers();
         if (accumulationTex == 0) accumulationTex = GL11.glGenTextures();
         if (sceneTex == 0) sceneTex = GL11.glGenTextures();
-        if (width == bufferWidth && height == bufferHeight) return;
 
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
+        if (blockLightTex == 0) {
+            blockLightTex = GL11.glGenTextures();
+            bindTextureForAllocation(blockLightTex, GL11.GL_LINEAR);
+            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, FIELD_WIDTH, FIELD_HEIGHT, 0,
+                    GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+        }
+        if (width == bufferWidth && height == bufferHeight) return;
+
         allocateTarget(accumulationFbo, accumulationTex, width, height);
         allocateTarget(sceneFbo, sceneTex, width, height);
-
         bufferWidth = width;
         bufferHeight = height;
     }
 
-    private static void allocateTarget(int framebuffer, int texture, int width, int height) {
+    private static void bindTextureForAllocation(int texture, int filter) {
         GL11.glBindTexture(GL11.GL_TEXTURE_2D, texture);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, GL11.GL_NEAREST);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, GL11.GL_NEAREST);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL13.GL_CLAMP_TO_EDGE);
-        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL13.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MIN_FILTER, filter);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_MAG_FILTER, filter);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_S, GL12.GL_CLAMP_TO_EDGE);
+        GL11.glTexParameteri(GL11.GL_TEXTURE_2D, GL11.GL_TEXTURE_WRAP_T, GL12.GL_CLAMP_TO_EDGE);
+    }
+
+    private static void allocateTarget(int framebuffer, int texture, int width, int height) {
+        bindTextureForAllocation(texture, GL11.GL_NEAREST);
         GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_RGBA16F, width, height, 0,
                 GL11.GL_RGBA, GL11.GL_FLOAT, (ByteBuffer) null);
-
         GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, framebuffer);
         attach(texture);
         requireCompleteFramebuffer();
@@ -512,11 +572,13 @@ public final class AaapLightRenderer {
         if (outputFbo != 0) GL30.glDeleteFramebuffers(outputFbo);
         if (accumulationTex != 0) GL11.glDeleteTextures(accumulationTex);
         if (sceneTex != 0) GL11.glDeleteTextures(sceneTex);
+        if (blockLightTex != 0) GL11.glDeleteTextures(blockLightTex);
 
         light = null;
         composite = null;
-        vao = accumulationFbo = sceneFbo = outputFbo = accumulationTex = sceneTex = 0;
+        vao = accumulationFbo = sceneFbo = outputFbo = accumulationTex = sceneTex = blockLightTex = 0;
         bufferWidth = bufferHeight = 0;
+        BLOCK_CACHE.clear();
     }
 
     private static final class GlState {
@@ -527,13 +589,18 @@ public final class AaapLightRenderer {
         private final boolean[] capabilities = new boolean[CAPS.length];
         private final int[] viewport = new int[4];
         private final boolean[] mask = new boolean[4];
-        private final int[] textures = new int[3];
-        private final int[] samplers = new int[3];
+        private final int[] textures = new int[2];
+        private final int[] samplers = new int[2];
         private final int draw = GL11.glGetInteger(GL30.GL_DRAW_FRAMEBUFFER_BINDING);
         private final int read = GL11.glGetInteger(GL30.GL_READ_FRAMEBUFFER_BINDING);
         private final int program = GL11.glGetInteger(GL20.GL_CURRENT_PROGRAM);
         private final int vao = GL11.glGetInteger(GL30.GL_VERTEX_ARRAY_BINDING);
         private final int unit = GL11.glGetInteger(GL13.GL_ACTIVE_TEXTURE);
+        private final int unpackBuffer = GL11.glGetInteger(GL21.GL_PIXEL_UNPACK_BUFFER_BINDING);
+        private final int unpackAlignment = GL11.glGetInteger(GL11.GL_UNPACK_ALIGNMENT);
+        private final int unpackRowLength = GL11.glGetInteger(GL11.GL_UNPACK_ROW_LENGTH);
+        private final int unpackSkipRows = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_ROWS);
+        private final int unpackSkipPixels = GL11.glGetInteger(GL11.GL_UNPACK_SKIP_PIXELS);
         private final boolean blend = GL30.glIsEnabledi(GL11.GL_BLEND, 0);
         private final boolean blendCore = GL.getCapabilities().OpenGL40;
         private final boolean blendArb = GL.getCapabilities().GL_ARB_draw_buffers_blend;
@@ -593,6 +660,11 @@ public final class AaapLightRenderer {
                 if (samplerObjects) GL33.glBindSampler(i, samplers[i]);
             }
             GL13.glActiveTexture(unit);
+            GL15.glBindBuffer(GL21.GL_PIXEL_UNPACK_BUFFER, unpackBuffer);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ALIGNMENT, unpackAlignment);
+            GL11.glPixelStorei(GL11.GL_UNPACK_ROW_LENGTH, unpackRowLength);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_ROWS, unpackSkipRows);
+            GL11.glPixelStorei(GL11.GL_UNPACK_SKIP_PIXELS, unpackSkipPixels);
             GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, draw);
             GL30.glBindFramebuffer(GL30.GL_READ_FRAMEBUFFER, read);
             GL20.glUseProgram(program);

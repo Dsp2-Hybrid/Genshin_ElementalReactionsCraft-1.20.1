@@ -16,6 +16,8 @@ import java.util.Set;
 public final class AaapTransientLights {
     public record Spec(float r, float g, float b, float intensity, float radiusPerSize, boolean isTrail) {}
 
+    private static final float REACTION_RADIUS_MAX = 2.5f;
+    private static final float REACTION_RADIUS_TO_INTENSITY = 0.5f;
     private static final Map<ResourceLocation, Spec> SPECS = new HashMap<>();
     private static final Set<ResourceLocation> TRAILS = new HashSet<>();
     private static final List<Entry> ACTIVE = new ArrayList<>();
@@ -215,7 +217,7 @@ public final class AaapTransientLights {
     private static Entry add(ResourceLocation id, Spec spec, AaapLightExtraBoost.Scale scale,
                              double x, double y, double z, float size) {
         ClientLevel level = Minecraft.getInstance().level;
-        if (level == null || !finite(x, y, z) || !Float.isFinite(size) || size <= 0f) return null;
+        if (level == null || !finite(x, y, z) || !Float.isFinite(size) || size <= 0f || scale == null) return null;
         useLevel(level);
         long tick = level.getGameTime();
         float partial = Minecraft.getInstance().getFrameTime();
@@ -228,6 +230,8 @@ public final class AaapTransientLights {
     static void collect(ClientLevel level, float partial, List<AaapLightRegistry.Light> lights) {
         useLevel(level);
         double now = level.getGameTime() + Mth.clamp(partial, 0f, 1f);
+        float radiusScale = AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(false);
+        float powerScale = AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(false);
         for (var iterator = ACTIVE.iterator(); iterator.hasNext();) {
             Entry entry = iterator.next();
             if (entry.dead || now >= entry.ends) {
@@ -242,18 +246,21 @@ public final class AaapTransientLights {
                 continue;
             }
 
+            Spec spec = entry.spec;
+            float radius = spec.radiusPerSize() * (float) Math.pow(entry.size, 0.68) * radiusScale * entry.scale.radius();
+            float intensity = spec.intensity() * (float) Math.sqrt(entry.size) * powerScale * entry.scale.intensity();
+            if (!Float.isFinite(radius) || !Float.isFinite(intensity) || radius <= 0f || intensity <= 0f) continue;
+
+            if (entry.scale.reactionFlash() && Double.isFinite(entry.ends) && radius > REACTION_RADIUS_MAX) {
+                intensity += (radius - REACTION_RADIUS_MAX) * REACTION_RADIUS_TO_INTENSITY;
+                radius = REACTION_RADIUS_MAX;
+            }
+
             double u = entry.fadeWindow > 0.0 ? Mth.clamp((entry.ends - now) / entry.fadeWindow, 0.0, 1.0) : 1.0;
             float fade = (float) (u * u * (3.0 - 2.0 * u));
-            Spec spec = entry.spec;
-            float radius = spec.radiusPerSize() * (float) Math.pow(entry.size, 0.68)
-                    * AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(false)
-                    * entry.scale.radius();
-            float intensity = spec.intensity() * (float) Math.sqrt(entry.size) * fade
-                    * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(false)
-                    * entry.scale.intensity();
             Vec3 at = entry.position;
             lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
-                    spec.r(), spec.g(), spec.b(), intensity));
+                    spec.r(), spec.g(), spec.b(), intensity * fade));
         }
         GUARDS.removeIf(entry -> entry.light().dead || now - entry.light().born > 2.0);
     }

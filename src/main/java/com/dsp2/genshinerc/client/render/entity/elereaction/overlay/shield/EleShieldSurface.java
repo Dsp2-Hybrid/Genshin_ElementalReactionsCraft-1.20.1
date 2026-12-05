@@ -3,6 +3,7 @@ package com.dsp2.genshinerc.client.render.entity.elereaction.overlay.shield;
 import com.dsp2.genshinerc.client.render.hud.HudDraw;
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
+import com.dsp2.genshinerc.client.render.hud.bar.shield.ShieldShellProfile;
 import net.minecraft.Util;
 import net.minecraft.world.entity.LivingEntity;
 
@@ -21,8 +22,9 @@ public final class EleShieldSurface {
         if (fade <= 0f) return EMPTY;
         float hit = state.hitFlash(now);
         int rgb = HudDraw.lerpRgb(state.color(BarConfig.get(), entity.getMaxHealth(), 0), 0xFFFFFF, hit * 0.9f);
-        return new Overlay(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f,
+        float alpha = ShieldShellProfile.of(state).overlayOpacity(
                 fade * (0.07f + 0.05f * state.shellStrength() + 0.26f * hit));
+        return new Overlay(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f, alpha);
     }
 
     public static float shellRadius(LivingEntity entity) {

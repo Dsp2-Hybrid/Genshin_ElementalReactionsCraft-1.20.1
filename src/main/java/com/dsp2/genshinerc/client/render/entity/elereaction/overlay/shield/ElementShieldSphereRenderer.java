@@ -3,6 +3,7 @@ package com.dsp2.genshinerc.client.render.entity.elereaction.overlay.shield;
 import com.dsp2.genshinerc.client.render.entity.elereaction.CrystallizeShardRenderTypes;
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
+import com.dsp2.genshinerc.client.render.hud.bar.shield.ShieldShellProfile;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -33,7 +34,8 @@ public final class ElementShieldSphereRenderer {
 
     private record Tile(Vector3f a, Vector3f b, Vector3f c, Vector3f ia, Vector3f ib, Vector3f ic,
                         Vector3f normal, Vector3f center, float tone) {}
-    private record Shell(Vec3 offset, float radius, int rgb, float fade, float strength, float hit) {}
+    private record Shell(Vec3 offset, float radius, int rgb, float fade, float strength, float hit,
+                         ShieldShellProfile profile) {}
     private record Color(int rgb, float alpha) {}
 
     private ElementShieldSphereRenderer() {}
@@ -70,7 +72,7 @@ public final class ElementShieldSphereRenderer {
                     Mth.lerp(partial, living.zo, living.getZ()) - camera.z);
             if (offset.lengthSqr() > (72.0 + radius) * (72.0 + radius)) continue;
             shells.add(new Shell(offset, radius, shield.color(cfg, living.getMaxHealth(), 0),
-                    fade, shield.shellStrength(), shield.hitFlash(now)));
+                    fade, shield.shellStrength(), hit, ShieldShellProfile.of(shield)));
         }
 
         if (shells.isEmpty()) return;
@@ -106,10 +108,12 @@ public final class ElementShieldSphereRenderer {
         float phase = (now % 2600L) * ((float) (2.0 * Math.PI) / 2600f);
         Vector3f normal = new Vector3f();
         Vector3f scratch = new Vector3f();
+        boolean inside = eye.lengthSquared() < 1f;
+        ShieldShellProfile profile = shell.profile();
+        int rgb = profile == ShieldShellProfile.HYDRO ? mix(shell.rgb(), 0xFFFFFF, 0.12f) : shell.rgb();
 
         for (Tile tile : TILES) {
             float signed = tile.normal().dot(scratch.set(eye).sub(tile.center()));
-            boolean inside = eye.lengthSquared() < 1f;
             if ((!inside && signed <= 0f) || (inside && signed >= 0f)) continue;
             boolean reverse = signed < 0f;
             model.transformDirection(normal.set(tile.normal()).mul(reverse ? -1f : 1f)).normalize();
@@ -119,40 +123,41 @@ public final class ElementShieldSphereRenderer {
             float flash = hit * (0.55f + 0.45f * hit);
             float fillWhite = Math.min(0.94f, 0.035f + 0.12f * tile.tone() + 0.81f * flash);
             float edgeWhite = Math.min(0.96f, 0.20f + 0.16f * glint + 0.65f * flash);
-            Color fill = new Color(mix(shell.rgb(), 0xFFFFFF, fillWhite),
+            Color fill = new Color(mix(rgb, 0xFFFFFF, fillWhite),
                     fade * (0.83f + 0.14f * strength + 0.05f * tile.tone() + 0.66f * flash));
-            Color edge = new Color(mix(shell.rgb(), 0xFFFFFF, edgeWhite),
+            Color edge = new Color(mix(rgb, 0xFFFFFF, edgeWhite),
                     fade * (0.77f + 0.13f * strength + 0.10f * glint + 0.42f * flash));
 
-            tri(out, model, normal, eye, scratch, tile.ia(), tile.ib(), tile.ic(), fill, reverse, false);
-            seam(out, model, normal, eye, scratch, tile.a(), tile.b(), tile.ia(), tile.ib(), edge, reverse);
-            seam(out, model, normal, eye, scratch, tile.b(), tile.c(), tile.ib(), tile.ic(), edge, reverse);
-            seam(out, model, normal, eye, scratch, tile.c(), tile.a(), tile.ic(), tile.ia(), edge, reverse);
+            tri(out, model, normal, eye, scratch, tile.ia(), tile.ib(), tile.ic(), fill, reverse, false, profile);
+            seam(out, model, normal, eye, scratch, tile.a(), tile.b(), tile.ia(), tile.ib(), edge, reverse, profile);
+            seam(out, model, normal, eye, scratch, tile.b(), tile.c(), tile.ib(), tile.ic(), edge, reverse, profile);
+            seam(out, model, normal, eye, scratch, tile.c(), tile.a(), tile.ic(), tile.ia(), edge, reverse, profile);
         }
     }
 
     private static void seam(VertexConsumer out, Matrix4f model, Vector3f normal, Vector3f eye, Vector3f scratch,
-                             Vector3f a, Vector3f b, Vector3f ia, Vector3f ib, Color color, boolean reverse) {
-        tri(out, model, normal, eye, scratch, a, b, ib, color, reverse, true);
-        tri(out, model, normal, eye, scratch, a, ib, ia, color, reverse, true);
+                             Vector3f a, Vector3f b, Vector3f ia, Vector3f ib, Color color, boolean reverse,
+                             ShieldShellProfile profile) {
+        tri(out, model, normal, eye, scratch, a, b, ib, color, reverse, true, profile);
+        tri(out, model, normal, eye, scratch, a, ib, ia, color, reverse, true, profile);
     }
 
     private static void tri(VertexConsumer out, Matrix4f model, Vector3f normal, Vector3f eye, Vector3f scratch,
-                            Vector3f a, Vector3f b, Vector3f c, Color color, boolean reverse, boolean seam) {
-        vertex(out, model, normal, eye, scratch, a, color, seam);
-        vertex(out, model, normal, eye, scratch, reverse ? c : b, color, seam);
-        vertex(out, model, normal, eye, scratch, reverse ? b : c, color, seam);
+                            Vector3f a, Vector3f b, Vector3f c, Color color, boolean reverse, boolean seam,
+                            ShieldShellProfile profile) {
+        vertex(out, model, normal, eye, scratch, a, color, seam, profile);
+        vertex(out, model, normal, eye, scratch, reverse ? c : b, color, seam, profile);
+        vertex(out, model, normal, eye, scratch, reverse ? b : c, color, seam, profile);
     }
 
     private static void vertex(VertexConsumer out, Matrix4f model, Vector3f normal, Vector3f eye, Vector3f scratch,
-                               Vector3f p, Color color, boolean seam) {
+                               Vector3f p, Color color, boolean seam, ShieldShellProfile profile) {
         scratch.set(eye).sub(p);
         float denominator = (float) Math.sqrt(scratch.lengthSquared() * p.lengthSquared());
         float facing = Mth.clamp(Math.abs(p.dot(scratch)) / Math.max(denominator, 0.0001f), 0f, 1f);
         float rim = 1f - facing;
-        rim = Mth.clamp(rim, 0f, 1f);
         rim = rim * rim * (3f - 2f * rim);
-        float opacity = seam ? 0.105f + 0.265f * rim : 0.066f + 0.259f * rim;
+        float opacity = profile.shellOpacity(seam, rim);
         int alpha = Math.round(255f * Mth.clamp(color.alpha() * opacity, 0f, 1f));
         CrystallizeShardRenderTypes.vertex(out, model, p, normal, color.rgb(), alpha);
     }
