@@ -38,13 +38,25 @@ public final class AaapLightRegistry {
             return false;
         }
         synchronized (LIGHTS) {
-            var previous = SWINGS.get(owner);
-            var reference = previous != null && previous.emitter().get() == emitter
+            SwingLight previous = SWINGS.get(owner);
+            WeakReference<ParticleEmitter> reference = previous != null && previous.emitter().get() == emitter
                     ? previous.emitter() : new WeakReference<>(emitter);
             LIGHTS.remove(owner);
             SWINGS.put(owner, new SwingLight(reference, light));
         }
         return true;
+    }
+
+    public static boolean containsSwing(Object owner) {
+        if (owner == null) return false;
+        synchronized (LIGHTS) {
+            SwingLight swing = SWINGS.get(owner);
+            if (swing == null) return false;
+            ParticleEmitter emitter = swing.emitter().get();
+            if (emitter != null && emitter.exists()) return true;
+            SWINGS.remove(owner);
+            return false;
+        }
     }
 
     public static void remove(Object key) {
@@ -80,7 +92,7 @@ public final class AaapLightRegistry {
             var swings = SWINGS.entrySet().iterator();
             while (swings.hasNext()) {
                 var entry = swings.next();
-                var emitter = entry.getValue().emitter().get();
+                ParticleEmitter emitter = entry.getValue().emitter().get();
                 if (entry.getKey() == null || emitter == null || !emitter.exists()) {
                     swings.remove();
                     continue;
