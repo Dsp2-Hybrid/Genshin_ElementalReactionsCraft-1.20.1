@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons;
 
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
+import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapTransientLights;
 import com.mojang.logging.LogUtils;
@@ -37,6 +38,7 @@ import java.util.WeakHashMap;
 public final class WeaponSwingFxHandler {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final double MAX_DISTANCE_SQUARED = 64.0 * 64.0;
+    private static final double SHOT_TICKS = 4.0;
     private static final float LIGHT_ANCHOR = 0.5f;
     private static final Map<LivingEntity, SwingTracker> TRACKERS = new HashMap<>();
     private static final Map<LivingEntity, Alternate> ALTERNATE = new WeakHashMap<>();
@@ -65,8 +67,8 @@ public final class WeaponSwingFxHandler {
         frame++;
 
         for (Entity entity : level.entitiesForRendering()) {
-            if (!(entity instanceof LivingEntity actor) || !actor.isAlive() || actor.isInvisible()
-                    || actor.distanceToSqr(eye) > MAX_DISTANCE_SQUARED) continue;
+            if (!(entity instanceof LivingEntity actor) || !canRender(actor, eye)) continue;
+            if (actor == minecraft.player && minecraft.options.getCameraType().isFirstPerson()) continue;
 
             LivingEntityPatch patch = EpicFightCapabilities.getEntityPatch(actor, LivingEntityPatch.class);
             if (patch == null || patch.getArmature() == null || !patch.getEntityState().attacking()) continue;
@@ -76,16 +78,23 @@ public final class WeaponSwingFxHandler {
 
             Joint joint = patch.getParentJointOfHand(hand);
             SwingFxProfile profile = SwingFxProfiles.resolve(patch, patch.getValidItemInHand(hand));
-            boolean renderPrimary = actor != minecraft.player || !minecraft.options.getCameraType().isFirstPerson();
-            if (renderPrimary && profile != null && joint != null && joint != patch.getArmature().rootJoint) {
-                SwingTracker tracker = TRACKERS.computeIfAbsent(actor, unused -> new SwingTracker());
-                tracker.use(profile, joint);
-                tracker.lastSeenFrame = frame;
-                update(level, actor, patch, tracker, partial, time);
-            } else {
-                Alternate alternate = ALTERNATE.get(actor);
-                if (alternate != null) updateAlternate(actor, patch, alternate, partial, time);
-            }
+            if (profile == null || joint == null || joint == patch.getArmature().rootJoint) continue;
+
+            SwingTracker tracker = TRACKERS.computeIfAbsent(actor, unused -> new SwingTracker());
+            tracker.use(profile, joint);
+            tracker.lastSeenFrame = frame;
+            update(level, actor, patch, tracker, partial, time);
+        }
+
+        for (var entry : ALTERNATE.entrySet()) {
+            LivingEntity actor = entry.getKey();
+            Alternate alternate = entry.getValue();
+            if (actor == null || !canRender(actor, eye) || expired(alternate.shot(), time)) continue;
+            SwingTracker tracker = TRACKERS.get(actor);
+            if (tracker != null && tracker.lastSeenFrame == frame && AaapLightRegistry.containsSwing(tracker)) continue;
+
+            LivingEntityPatch patch = EpicFightCapabilities.getEntityPatch(actor, LivingEntityPatch.class);
+            if (patch != null) updateAlternate(actor, patch, alternate, partial, time);
         }
 
         TRACKERS.entrySet().removeIf(entry -> {
@@ -95,8 +104,12 @@ public final class WeaponSwingFxHandler {
             return true;
         });
 
-        ALTERNATE.entrySet().removeIf(entry -> !entry.getKey().isAlive()
-                || time - entry.getValue().shot().createdAt() >= 4.0);
+        ALTERNATE.entrySet().removeIf(entry -> entry.getKey() == null || !entry.getKey().isAlive()
+                || expired(entry.getValue().shot(), time));
+    }
+
+    private static boolean canRender(LivingEntity actor, Vec3 eye) {
+        return actor.isAlive() && !actor.isInvisible() && actor.distanceToSqr(eye) <= MAX_DISTANCE_SQUARED;
     }
 
     private static void update(ClientLevel level, LivingEntity actor, LivingEntityPatch patch,
@@ -142,14 +155,7 @@ public final class WeaponSwingFxHandler {
         tracker.lastTick = tick;
         tracker.lastPartial = partial;
 
-        ParticleEmitter follow = tracker.follow;
-        if (follow != null && follow.exists() && follow.isVisible()) {
-            Vec3 position = current.at(profile.followAnchor());
-            AaapEmitterLights.publishSwing(tracker, follow, profile.followEffect(), position,
-                    profile.followScale(), 1f, time, false);
-            return;
-        }
-
+        if (publish(tracker, tracker.follow, profile.followEffect(), current.at(profile.followAnchor()), 1f)) return;
         SwingTracker.Shot shot = tracker.shot;
         if (shot != null && publishShot(tracker, shot, current, profile, time)) return;
 
@@ -166,25 +172,36 @@ public final class WeaponSwingFxHandler {
         SwingFxProfile profile = alternate.profile();
         tracker.use(profile, alternate.joint());
         tracker.lastSeenFrame = frame;
-        BladeSegment blade = BladeSampler.sample(patch, alternate.joint(),
-                profile.baseOffset(), profile.tipOffset(), partial);
-        if (blade == null || !publishShot(tracker, alternate.shot(), blade, profile, time)) {
-            AaapLightRegistry.remove(tracker);
-        }
+        BladeSegment blade = patch.getArmature() == null || alternate.joint() == null ? null
+                : BladeSampler.sample(patch, alternate.joint(), profile.baseOffset(), profile.tipOffset(), partial);
+        if (!publishShot(tracker, alternate.shot(), blade, profile, time)) AaapLightRegistry.remove(tracker);
+    }
+
+    private static boolean expired(SwingTracker.Shot shot, double time) {
+        return time - shot.createdAt() >= SHOT_TICKS || !shot.emitter().exists();
     }
 
     private static boolean publishShot(SwingTracker tracker, SwingTracker.Shot shot, BladeSegment blade,
                                        SwingFxProfile profile, double time) {
-        ParticleEmitter emitter = shot.emitter();
-        double remaining = 4.0 - Math.max(0.0, time - shot.createdAt());
-        if (remaining <= 0.0 || !emitter.exists() || !emitter.isVisible()) return false;
+        if (expired(shot, time)) return false;
 
-        Vec3 position = shot.frame() == frame ? shot.position()
+        Vec3 position = blade == null || shot.frame() >= frame ? shot.position()
                 : blade.at(shot.followsBlade() ? profile.followAnchor() : LIGHT_ANCHOR);
-        float fade = Mth.clamp((float) remaining / 2.0f, 0f, 1f);
-        fade = fade * fade * (3f - 2f * fade);
+        float remaining = (float) (SHOT_TICKS - Math.max(0.0, time - shot.createdAt()));
+        float life = Mth.clamp(remaining, 0f, 1f);
+        life = life * life * (3f - 2f * life);
+        return publish(tracker, shot.emitter(), shot.id(), position, life);
+    }
 
-        return AaapEmitterLights.publishSwing(tracker, emitter, shot.id(), position, shot.size(), fade, time, true);
+    private static boolean publish(SwingTracker tracker, ParticleEmitter emitter, ResourceLocation id,
+                                   Vec3 position, float life) {
+        if (emitter == null || !emitter.exists() || id == null || !finite(position) || life <= 0f) return false;
+        return AaapLightRegistry.putSwing(tracker, emitter,
+                AaapLightExtraBoost.weaponTrail(id, position.x, position.y, position.z, life));
+    }
+
+    private static boolean finite(Vec3 position) {
+        return position != null && Double.isFinite(position.x) && Double.isFinite(position.y) && Double.isFinite(position.z);
     }
 
     private static void spawnInSweep(ClientLevel level, SwingTracker tracker, EffectDefinition effect,
@@ -204,6 +221,7 @@ public final class WeaponSwingFxHandler {
         float size = profile.sweptScale();
         RandomSource random = level.random;
         float[] rotation = AaaRotation.fromForward(direction);
+        boolean picked = false;
 
         for (int i = 0; i < count; i++) {
             Vec3 point = i == 0 ? current.at(LIGHT_ANCHOR)
@@ -213,7 +231,10 @@ public final class WeaponSwingFxHandler {
 
             emitter.setRotation(rotation[0], rotation[1], random.nextFloat() * Mth.TWO_PI);
             tracker.spawnedThisFrame++;
-            if (i == 0) tracker.shot = new SwingTracker.Shot(emitter, id, point, size, frame, time, false);
+            if (!picked) {
+                tracker.shot = new SwingTracker.Shot(emitter, id, current.at(LIGHT_ANCHOR), size, frame, time, false);
+                picked = true;
+            }
         }
     }
 
@@ -280,8 +301,7 @@ public final class WeaponSwingFxHandler {
     }
 
     private static ParticleEmitter play(EffectDefinition effect, ResourceLocation id, Vec3 point, float size) {
-        if (!Double.isFinite(point.x) || !Double.isFinite(point.y) || !Double.isFinite(point.z)
-                || !Float.isFinite(size) || size <= 0f) return null;
+        if (!finite(point) || !Float.isFinite(size) || size <= 0f) return null;
 
         ParticleEmitter emitter = effect.play();
         if (emitter == null || emitter == ParticleEmitter.dummy(emitter.type)) return null;

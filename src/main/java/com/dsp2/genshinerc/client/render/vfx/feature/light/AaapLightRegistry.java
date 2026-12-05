@@ -6,6 +6,7 @@ import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.item.ItemEntity;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Map;
@@ -15,29 +16,49 @@ public final class AaapLightRegistry {
     public record Light(double x, double y, double z, float radius, float innerRadius,
                         float r, float g, float b, float intensity) {}
 
+    private record SwingLight(WeakReference<ParticleEmitter> emitter, Light light) {}
+
     private static final Map<Object, Light> LIGHTS = new WeakHashMap<>();
+    private static final Map<Object, SwingLight> SWINGS = new WeakHashMap<>();
 
     private AaapLightRegistry() {}
 
     public static void put(Object key, Light light) {
         if (key == null || light == null) return;
-        if (key instanceof ParticleEmitter emitter) {
-            if (!AaapEmitterLights.track(emitter)) return;
-        }
+        if (key instanceof ParticleEmitter emitter && !AaapEmitterLights.track(emitter)) return;
         synchronized (LIGHTS) {
             LIGHTS.put(key, light);
         }
     }
 
+    public static boolean putSwing(Object owner, ParticleEmitter emitter, Light light) {
+        if (owner == null || emitter == null || light == null || !emitter.exists()
+                || !Float.isFinite(light.intensity()) || light.intensity() <= 0f) {
+            remove(owner);
+            return false;
+        }
+        synchronized (LIGHTS) {
+            var previous = SWINGS.get(owner);
+            var reference = previous != null && previous.emitter().get() == emitter
+                    ? previous.emitter() : new WeakReference<>(emitter);
+            LIGHTS.remove(owner);
+            SWINGS.put(owner, new SwingLight(reference, light));
+        }
+        return true;
+    }
+
     public static void remove(Object key) {
+        if (key == null) return;
         synchronized (LIGHTS) {
             LIGHTS.remove(key);
+            SWINGS.remove(key);
         }
     }
 
     public static void clear() {
         synchronized (LIGHTS) {
             LIGHTS.clear();
+            SWINGS.clear();
         }
     }
 
@@ -48,12 +69,25 @@ public final class AaapLightRegistry {
     }
 
     static boolean contains(Object key) {
-        return get(key) != null;
+        synchronized (LIGHTS) {
+            return LIGHTS.containsKey(key) || SWINGS.containsKey(key);
+        }
     }
 
     public static Collection<Light> all() {
         synchronized (LIGHTS) {
-            var result = new ArrayList<Light>(LIGHTS.size());
+            var result = new ArrayList<Light>(LIGHTS.size() + SWINGS.size());
+            var swings = SWINGS.entrySet().iterator();
+            while (swings.hasNext()) {
+                var entry = swings.next();
+                var emitter = entry.getValue().emitter().get();
+                if (entry.getKey() == null || emitter == null || !emitter.exists()) {
+                    swings.remove();
+                    continue;
+                }
+                result.add(entry.getValue().light());
+            }
+
             var entries = LIGHTS.entrySet().iterator();
             while (entries.hasNext()) {
                 var entry = entries.next();

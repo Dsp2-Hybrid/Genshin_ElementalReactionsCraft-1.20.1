@@ -2,12 +2,19 @@ package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.mojang.logging.LogUtils;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.util.Mth;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 import java.io.IOException;
+import java.io.StringReader;
 import java.nio.file.Files;
+import java.nio.file.NoSuchFileException;
+import java.nio.file.Path;
+import java.nio.file.attribute.BasicFileAttributes;
+import java.nio.file.attribute.FileTime;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Properties;
 
 public final class AaapLightExtraBoost {
@@ -22,7 +29,12 @@ public final class AaapLightExtraBoost {
         }
     }
 
+    private record FileStamp(FileTime modified, long size) {}
+
     private static final Scale DEFAULT = new Scale(2.4f, 1.5f);
+    private static final float WEAPON_TRAIL_INTENSITY = 7f;
+    private static final float WEAPON_TRAIL_RADIUS = 2.25f;
+    private static final int HYDRO_DEFAULT = 0x40A0FF;
 
     public static final Map<String, Scale> TUNING = Map.ofEntries(
             Map.entry("reaction.overload", new Scale(6.05f, 1.08f)),
@@ -59,6 +71,8 @@ public final class AaapLightExtraBoost {
     );
 
     private static volatile Properties overrides;
+    private static volatile long nextPoll;
+    private static FileStamp lastStamp;
 
     private AaapLightExtraBoost() {}
 
@@ -84,8 +98,7 @@ public final class AaapLightExtraBoost {
 
     public static Scale scale(String key, Scale fallback) {
         Scale base = TUNING.getOrDefault(key, fallback);
-        if (overrides == null) reload();
-        Properties values = overrides;
+        Properties values = values();
         return new Scale(number(values, key + ".intensity", base.intensity(), 64f),
                 number(values, key + ".radius", base.radius(), 16f), isReactionFlash(key));
     }
@@ -102,46 +115,110 @@ public final class AaapLightExtraBoost {
     }
 
     public static int color(String key, int fallback) {
-        if (overrides == null) reload();
-        String value = overrides.getProperty(key + ".color");
-        if (value == null) return fallback;
-        value = value.trim();
-        if (value.startsWith("#")) value = value.substring(1);
-        else if (value.startsWith("0x") || value.startsWith("0X")) value = value.substring(2);
-        if (value.length() != 6) return fallback;
-        try {
-            return Integer.parseUnsignedInt(value, 16);
-        } catch (NumberFormatException ignored) {
-            return fallback;
+        Properties values = values();
+        int rgb = readColor(values, key);
+        if (rgb >= 0) return rgb;
+
+        if (key.equals("ambient.hydro")) return fallback < 0 ? fallback : HYDRO_DEFAULT;
+        if (key.startsWith("aaa.")) {
+            ResourceLocation id = ResourceLocation.tryParse(key.substring(4));
+            if (AaapTransientLights.isHydro(id)) {
+                rgb = readColor(values, "ambient.hydro");
+                if (rgb >= 0) return rgb;
+            }
         }
+        return fallback;
+    }
+
+    public static int hydroColor() {
+        return color("ambient.hydro", HYDRO_DEFAULT);
+    }
+
+    public static AaapLightRegistry.Light weaponTrail(ResourceLocation id, double x, double y, double z, float life) {
+        var base = AaapTransientLights.color(id, true);
+        int rgb = AaapTransientLights.rgb(base.r(), base.g(), base.b());
+        rgb = color("weapon.trail", rgb);
+        if (id != null) rgb = color("aaa." + id, rgb);
+        return new AaapLightRegistry.Light(x, y, z, WEAPON_TRAIL_RADIUS, 0.65f,
+                AaapTransientLights.channel(rgb, 16), AaapTransientLights.channel(rgb, 8),
+                AaapTransientLights.channel(rgb, 0), WEAPON_TRAIL_INTENSITY * Mth.clamp(life, 0f, 1f));
+    }
+
+    private static Properties values() {
+        long now = System.nanoTime();
+        Properties current = overrides;
+        if (current == null || now - nextPoll >= 0L) refresh(now, false);
+        return overrides;
     }
 
     public static void reload() {
-        Properties values = new Properties();
-        var file = FMLPaths.CONFIGDIR.get().resolve("genshinerc-light.properties");
-        if (Files.isRegularFile(file)) {
-            try (var reader = Files.newBufferedReader(file)) {
-                values.load(reader);
-            } catch (IOException | IllegalArgumentException ex) {
-                LogUtils.getLogger().warn("Could not read genshinerc-light.properties", ex);
-                values.clear();
+        refresh(System.nanoTime(), true);
+    }
+
+    private static synchronized void refresh(long now, boolean force) {
+        if (!force && overrides != null && now - nextPoll < 0L) return;
+        try {
+            Path path = FMLPaths.CONFIGDIR.get().resolve("genshinerc-light.properties");
+            BasicFileAttributes attributes = Files.readAttributes(path, BasicFileAttributes.class);
+            FileStamp stamp = new FileStamp(attributes.lastModifiedTime(), attributes.size());
+            if (!force && overrides != null && Objects.equals(lastStamp, stamp)) return;
+
+            String content = Files.readString(path);
+            if (!content.isEmpty() && content.charAt(0) == '\uFEFF') content = content.substring(1);
+            Properties parsed = new Properties();
+            try (var reader = new StringReader(content)) {
+                parsed.load(reader);
             }
+
+            for (String line : content.split("\\R")) {
+                String text = line.stripLeading();
+                if (!text.startsWith("aaa.")) continue;
+                int equals = text.indexOf('=');
+                int colon = text.indexOf(':');
+                if (colon < 0 || equals <= colon || text.charAt(colon - 1) == '\\') continue;
+                String key = text.substring(0, equals).stripTrailing();
+                if (!key.endsWith(".color") && !key.endsWith(".intensity") && !key.endsWith(".radius")) continue;
+                String escapedKey = key.substring(0, colon) + '\\' + key.substring(colon);
+                try (var reader = new StringReader(escapedKey + text.substring(equals))) {
+                    parsed.load(reader);
+                }
+            }
+
+            lastStamp = stamp;
+            overrides = parsed;
+        } catch (NoSuchFileException absent) {
+            lastStamp = null;
+            overrides = new Properties();
+        } catch (IOException | IllegalArgumentException ex) {
+            if (overrides == null) overrides = new Properties();
+            if (force) LogUtils.getLogger().warn("Could not read genshinerc-light.properties", ex);
+        } finally {
+            nextPoll = System.nanoTime() + 750_000_000L;
         }
-        overrides = values;
+    }
+
+    private static int readColor(Properties values, String key) {
+        String value = values.getProperty(key + ".color");
+        if (value == null) return -1;
+        value = value.strip();
+        if (value.startsWith("#")) value = value.substring(1);
+        else if (value.startsWith("0x") || value.startsWith("0X")) value = value.substring(2);
+        if (value.length() != 6) return -1;
+        try {
+            return Integer.parseUnsignedInt(value, 16);
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
     }
 
     private static float number(Properties values, String key, float fallback, float maximum) {
         String value = values.getProperty(key);
         if (value == null) return fallback;
         try {
-            float parsed = Float.parseFloat(value.trim());
+            float parsed = Float.parseFloat(value.strip());
             return Float.isFinite(parsed) ? Mth.clamp(parsed, 0f, maximum) : fallback;
         } catch (NumberFormatException ignored) {
             return fallback;
         }
-    }
-
-    public static int hydroColor() {
-        return color("ambient.hydro", 0x40A0FF);
     }
 }

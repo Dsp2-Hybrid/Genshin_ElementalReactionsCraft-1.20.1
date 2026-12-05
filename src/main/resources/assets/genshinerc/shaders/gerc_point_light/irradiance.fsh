@@ -46,7 +46,7 @@ vec3 depthTangent(ivec2 pixel, ivec2 axis, ivec2 size, vec3 point) {
     if (!validB) return a;
 
     vec3 closest = abs(a.z) <= abs(b.z) ? a : b;
-    float continuity = 1.0 - smoothstep(0.06 * limit, 0.34 * limit, abs(a.z - b.z));
+    float continuity = 1.0 - smoothstep(0.06, 0.34, abs(a.z - b.z) / limit);
     return mix(closest, (a + b) * 0.5, continuity);
 }
 
@@ -96,19 +96,18 @@ void main() {
     float distanceToLight = length(ray);
     if (distanceToLight >= source.w) discard;
 
-    float inner = InnerRadius[lightIndex];
-    float q = clamp((distanceToLight - inner) / max(0.01, source.w - inner), 0.0, 1.0);
-    float radial = (1.0 - smoothstep(0.06, 1.0, q)) / (1.0 + 2.0 * q * q);
-    vec3 normal = surfaceNormal(pixel, size, point);
-    float attenuation = radial * diffuse(normal, ray, distanceToLight);
-
     vec3 power = max(LightPower[lightIndex].rgb, vec3(0.0));
     float magnitude = peak(power);
-    if (magnitude <= 0.000001) discard;
-    float signal = magnitude * attenuation;
-    float compressed = signal / (1.0 + signal * 0.58);
+    if (magnitude <= 0.0) discard;
+
+    float inner = InnerRadius[lightIndex];
+    float q = clamp((distanceToLight - inner) / max(0.01, source.w - inner), 0.0, 1.0);
+    float radial = (1.0 - smoothstep(0.06, 1.0, q)) / (1.0 + 1.60 * q * q);
+    vec3 normal = surfaceNormal(pixel, size, point);
+    float attenuation = radial * diffuse(normal, ray, distanceToLight);
     float block = receiverBlockLight(-ray + normal * 0.48);
     float reception = mix(1.0, 0.28, smoothstep(0.15, 0.96, block));
-    vec3 energy = (power / magnitude) * (compressed * reception);
+
+    vec3 energy = (power / (2.60 + magnitude)) * (attenuation * reception);
     fragmentColor = vec4(energy, dot(energy, ENERGY_WEIGHT));
 }
