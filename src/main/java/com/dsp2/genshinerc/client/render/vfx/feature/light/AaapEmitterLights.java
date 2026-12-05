@@ -12,11 +12,11 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 import java.lang.ref.WeakReference;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.WeakHashMap;
-import java.util.concurrent.ConcurrentHashMap;
 
 public final class AaapEmitterLights {
     private static final float WEAPON_TRAIL_INTENSITY = 3.5f;
@@ -32,7 +32,8 @@ public final class AaapEmitterLights {
     private static final Map<ParticleEmitter, State> ACTIVE = new WeakHashMap<>();
     private static final Map<Object, WeakReference<ParticleEmitter>> SWING_OWNERS = new WeakHashMap<>();
     private static final Map<EffectDefinition, Definition> DEFINITIONS = new WeakHashMap<>();
-    private static final Set<ResourceLocation> SWINGS = ConcurrentHashMap.newKeySet<>();
+    private static final Set<ResourceLocation> SWINGS = new HashSet<>();
+
     private static ClientLevel world;
     private static long lastScan = Long.MIN_VALUE;
     private static boolean needsScan;
@@ -71,7 +72,7 @@ public final class AaapEmitterLights {
 
     static void endFrame() {}
 
-    public static void markSwingEffect(ResourceLocation id) {
+    public static synchronized void markSwingEffect(ResourceLocation id) {
         if (id != null) SWINGS.add(id);
     }
 
