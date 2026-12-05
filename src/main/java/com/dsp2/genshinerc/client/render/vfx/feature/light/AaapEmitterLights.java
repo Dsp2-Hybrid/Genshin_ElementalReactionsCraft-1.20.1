@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
 import com.dsp2.genshinerc.client.render.vfx.aura.manage.fadeout.ElementAaapEmitterAlpha;
+import com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons.SwingFxProfiles;
 import mod.chloeprime.aaaparticles.api.client.EffectDefinition;
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;
 import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
@@ -20,13 +21,18 @@ import java.util.concurrent.ConcurrentHashMap;
 public final class AaapEmitterLights {
     private static final float WEAPON_TRAIL_INTENSITY = 3.5f;
     private static final float WEAPON_TRAIL_RADIUS = 1.5f;
-    private static final float WEAPON_HIT_INTENSITY = 6.5f;
-    private static final float WEAPON_HIT_RADIUS = 2.5f;
+    private static final float HIT_REFERENCE_INTENSITY = 10.5f;
+    private static final float HIT_REFERENCE_RADIUS = 3.80f;
+    private static final float SHARED_SWING_ASSET_HIT_INTENSITY = 1.80f;
+    private static final float SHARED_SWING_ASSET_HIT_RADIUS = 1.30f;
+    private static final float MAX_HIT_RADIUS = 12f;
+    private static final float MAX_HIT_INTENSITY = 48f;
+    private static final AaapLightExtraBoost.Scale HIT_SCALE = new AaapLightExtraBoost.Scale(1f, 1f);
 
     private static final Map<ParticleEmitter, State> ACTIVE = new WeakHashMap<>();
     private static final Map<Object, WeakReference<ParticleEmitter>> SWING_OWNERS = new WeakHashMap<>();
     private static final Map<EffectDefinition, Definition> DEFINITIONS = new WeakHashMap<>();
-    private static final Set<ResourceLocation> SWINGS = ConcurrentHashMap.newKeySet();
+    private static final Set<ResourceLocation> SWINGS = ConcurrentHashMap.newKeySet<>();
     private static ClientLevel world;
     private static long lastScan = Long.MIN_VALUE;
     private static boolean needsScan;
@@ -390,10 +396,9 @@ public final class AaapEmitterLights {
             if (position == null && specified != null) position = new Vec3(specified.x(), specified.y(), specified.z());
             if (position == null || position.distanceToSqr(camera) > 96 * 96) continue;
 
-            if (state.hit) {
-                var color = AaapTransientLights.color(state.explicitId == null ? id : state.explicitId, false);
-                lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, WEAPON_HIT_RADIUS,
-                        0f, color.r(), color.g(), color.b(), WEAPON_HIT_INTENSITY * opacity));
+            if (state.hit || hit && specified == null) {
+                ResourceLocation hitEffect = state.explicitId == null ? id : state.explicitId;
+                collectHit(lights, hitEffect, position, state.size, opacity, worldIntensity, worldRadius);
                 continue;
             }
 
@@ -405,7 +410,7 @@ public final class AaapEmitterLights {
             }
 
             var color = AaapTransientLights.color(id, trail);
-            var tuning = AaapLightExtraBoost.scale(hit ? "aaa.instant" : trail ? "aaa.trail" : "aaa.emitter");
+            var tuning = AaapLightExtraBoost.scale(trail ? "aaa.trail" : "aaa.emitter");
             if (id != null) tuning = AaapLightExtraBoost.scale("aaa." + id, tuning);
             if (AaapTransientLights.isHydro(id)) {
                 var hydro = AaapLightExtraBoost.scale("ambient.hydro");
@@ -413,10 +418,10 @@ public final class AaapEmitterLights {
                         tuning.radius() * hydro.radius());
             }
 
-            float intensity = color.intensity() * (hit ? 2.55f : trail ? 1.25f : 0.80f)
+            float intensity = color.intensity() * (trail ? 1.25f : 0.80f)
                     * (float) Math.sqrt(state.size) * opacity * tuning.intensity()
                     * worldIntensity * AaapLightExtraBoost.getIntensityMultiplier(trail);
-            float radius = color.radiusPerSize() * (hit ? 1f : trail ? 1.09f : 0.98f)
+            float radius = color.radiusPerSize() * (trail ? 1.09f : 0.98f)
                     * (float) Math.pow(state.size, 0.68) * tuning.radius()
                     * worldRadius * AaapLightExtraBoost.getRadiusMultiplier(trail);
 
@@ -425,6 +430,55 @@ public final class AaapEmitterLights {
                         color.r(), color.g(), color.b(), intensity));
             }
         }
+    }
+
+    private static void collectHit(List<AaapLightRegistry.Light> lights, ResourceLocation id, Vec3 position,
+                                   float particleSize, float opacity, float worldIntensity, float worldRadius) {
+        if (!(worldIntensity > 0f) || !(worldRadius > 0f)) return;
+        var hitScale = AaapLightExtraBoost.scale("weapon.hit", HIT_SCALE);
+
+        float referenceRadius;
+        float referenceIntensity;
+        float innerFraction;
+        float r;
+        float g;
+        float b;
+
+        if (SwingFxProfiles.HIT_FIRE_C01.equals(id)) {
+            var swing = AaapLightExtraBoost.weaponTrail(id, position.x, position.y, position.z, 1f);
+            referenceRadius = swing.radius() * SHARED_SWING_ASSET_HIT_RADIUS;
+            referenceIntensity = swing.intensity() * SHARED_SWING_ASSET_HIT_INTENSITY;
+            innerFraction = 0.17f;
+            r = swing.r();
+            g = swing.g();
+            b = swing.b();
+        } else {
+            var color = AaapTransientLights.color(id, false);
+            var effectScale = id == null ? HIT_SCALE : AaapLightExtraBoost.scale("aaa." + id, HIT_SCALE);
+            referenceRadius = HIT_REFERENCE_RADIUS * worldRadius * effectScale.radius();
+            referenceIntensity = HIT_REFERENCE_INTENSITY * Math.min(worldIntensity, 1f) * effectScale.intensity();
+            if (AaapTransientLights.spec(id) != null) {
+                referenceRadius *= color.radiusPerSize() / 2.85f;
+                referenceIntensity *= color.intensity() / 1.19f;
+            }
+            if (AaapTransientLights.isHydro(id)) {
+                var hydro = AaapLightExtraBoost.scale("ambient.hydro");
+                referenceRadius *= hydro.radius();
+                referenceIntensity *= hydro.intensity();
+            }
+            innerFraction = 0.12f;
+            r = color.r();
+            g = color.g();
+            b = color.b();
+        }
+
+        float radius = Math.min(MAX_HIT_RADIUS, referenceRadius * particleSize * hitScale.radius());
+        float intensity = Math.min(MAX_HIT_INTENSITY, referenceIntensity * (float) Math.sqrt(particleSize)
+                * hitScale.intensity()) * Mth.clamp(opacity, 0f, 1f);
+
+        if (!Float.isFinite(radius) || !Float.isFinite(intensity) || radius <= 0.05f || intensity <= 0.0001f) return;
+        lights.add(new AaapLightRegistry.Light(position.x, position.y, position.z, radius, radius * innerFraction,
+                r, g, b, intensity));
     }
 
     private static float alpha(ParticleEmitter emitter, State state) {
