@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
+import com.dsp2.genshinerc.common.core.reaction.ReactionVFX;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.resources.ResourceLocation;
@@ -16,6 +17,8 @@ import java.util.Set;
 public final class AaapTransientLights {
     public record Spec(float r, float g, float b, float intensity, float radiusPerSize, boolean isTrail) {}
 
+    static final int WARM_DEFAULT = 0xFFD077;
+    private static final int WARM_TRAIL = 0xFFC468;
     private static final float REACTION_RADIUS_MAX = 2.5f;
     private static final float REACTION_RADIUS_TO_INTENSITY = 0.5f;
     private static final Map<ResourceLocation, Spec> SPECS = new HashMap<>();
@@ -93,32 +96,43 @@ public final class AaapTransientLights {
     static Spec color(ResourceLocation id, boolean trail) {
         trail |= isTrailEffect(id);
         Spec registered = spec(id);
-        int configured = id == null ? -1 : AaapLightExtraBoost.color("aaa." + id, -1);
-        if (configured < 0 && registered != null) {
-            return new Spec(registered.r(), registered.g(), registered.b(), registered.intensity(),
-                    registered.radiusPerSize(), trail);
+        int fallback = defaultColor(id, trail);
+        if (registered != null) {
+            fallback = nonNeutral(rgb(registered.r(), registered.g(), registered.b()), fallback);
         }
-        int rgb = configured >= 0 ? configured : defaultColor(id, trail);
+        int configured = id == null ? -1 : AaapLightExtraBoost.color("aaa." + id, -1);
+        int rgb = nonNeutral(configured, fallback);
         float strength = registered == null ? trail ? 1.03f : 1.19f : registered.intensity();
         float radius = registered == null ? trail ? 2.40f : 2.85f : registered.radiusPerSize();
         return new Spec(channel(rgb, 16), channel(rgb, 8), channel(rgb, 0), strength, radius, trail);
     }
 
     private static int defaultColor(ResourceLocation id, boolean trail) {
-        if (isHydro(id)) return AaapLightExtraBoost.color("ambient.hydro", 0x359FFF);
-        if (id == null) return trail ? 0xF5C78B : 0xF4D6AE;
+        if (id == null) return trail ? WARM_TRAIL : WARM_DEFAULT;
         String path = id.getPath();
+        if (path.contains("parry") || path.contains("clash") || path.contains("zhenmie")
+                || path.contains("zhen_mie") || path.contains("zhendao") || path.contains("zhen_dao")) {
+            return ReactionVFX.guardLightColor(true);
+        }
+        if (path.equals("block") || path.startsWith("block_") || path.endsWith("_block")
+                || path.contains("/block") || path.equals("guard") || path.startsWith("guard_")
+                || path.endsWith("_guard") || path.contains("/guard")) {
+            return ReactionVFX.guardLightColor(false);
+        }
+        if (isHydro(id)) return nonNeutral(AaapLightExtraBoost.hydroColor(), 0x40A0FF);
         if (path.contains("hyperbloom")) return 0xBCF64C;
         if (path.contains("burgeon") || path.contains("overload")) return 0xFF7045;
         if (path.contains("superconduct")) return 0x82B5FF;
-        if (path.contains("cryo") || path.contains("ice")) return 0x8EDFFF;
+        if (path.contains("cryo") || path.equals("ice") || path.startsWith("ice_")
+                || path.endsWith("_ice") || path.contains("_ice_") || path.contains("/ice")) return 0x8EDFFF;
         if (path.contains("electro") || path.contains("lightning")) return 0xB078FF;
         if (path.contains("dendro") || path.contains("bloom")) return 0x8DF04A;
         if (path.contains("anemo") || path.contains("wind")) return 0x73E1CF;
         if (path.contains("geo") || path.contains("crystal")) return 0xE8B944;
+        if (trail && id.getNamespace().equals("genshinerc") && path.equals("hit_fire_c01")) return WARM_TRAIL;
         if (path.contains("pyro") || path.contains("fire") || path.contains("flame")) return 0xFF813A;
         if (path.contains("murasama") || path.contains("muramasa")) return 0xFF673C;
-        return trail ? 0xF5C78B : 0xF4D6AE;
+        return trail ? WARM_TRAIL : WARM_DEFAULT;
     }
 
     static boolean isHydro(ResourceLocation id) {
@@ -145,6 +159,24 @@ public final class AaapTransientLights {
         return (rgb >>> shift & 255) / 255f;
     }
 
+    static boolean isNeutral(int rgb) {
+        int r = rgb >>> 16 & 255;
+        int g = rgb >>> 8 & 255;
+        int b = rgb & 255;
+        int high = Math.max(r, Math.max(g, b));
+        int low = Math.min(r, Math.min(g, b));
+        return high > 0 && (high - low) * 100 <= high * 9;
+    }
+
+    static int nonNeutral(int rgb, int fallback) {
+        return rgb < 0 || isNeutral(rgb) ? fallback : rgb;
+    }
+
+    private static Spec tint(Spec spec, int rgb) {
+        return new Spec(channel(rgb, 16), channel(rgb, 8), channel(rgb, 0),
+                spec.intensity(), spec.radiusPerSize(), spec.isTrail());
+    }
+
     public static void spawnCustom(ResourceLocation id, double x, double y, double z, float size,
                                    float duration, float fade) {
         if (id != null) spawnCustom(id, color(id, isTrailEffect(id)), x, y, z, size, duration, fade);
@@ -169,6 +201,7 @@ public final class AaapTransientLights {
 
     public static void guard(int entityId, boolean parry, Spec spec, AaapLightExtraBoost.Scale scale,
                              Vec3 position, float duration, float fade) {
+        if (spec == null || position == null || !finite(position.x, position.y, position.z)) return;
         useLevel(Minecraft.getInstance().level);
         double now = currentTime();
         GUARDS.removeIf(entry -> entry.light().dead || now - entry.light().born > 2.0);
@@ -183,7 +216,11 @@ public final class AaapTransientLights {
             previous.light().dead = true;
             iterator.remove();
         }
-        Entry entry = flash(null, spec, scale, position.x, position.y, position.z, 1f, duration, fade);
+
+        int fallback = ReactionVFX.guardLightColor(parry);
+        String key = parry ? "reaction.parry" : "reaction.block";
+        int rgb = nonNeutral(AaapLightExtraBoost.color(key, -1), fallback);
+        Entry entry = flash(null, tint(spec, rgb), scale, position.x, position.y, position.z, 1f, duration, fade);
         if (entry != null) GUARDS.add(new GuardFlash(entityId, parry, entry));
     }
 
@@ -221,7 +258,7 @@ public final class AaapTransientLights {
         useLevel(level);
         long tick = level.getGameTime();
         float partial = Minecraft.getInstance().getFrameTime();
-        Entry entry = new Entry(id, spec, scale, tick + Mth.clamp(partial, 0f, 1f),
+        Entry entry = new Entry(id, spec, scale, tick + (double) Mth.clamp(partial, 0f, 1f),
                 new Vec3(x, y, z), Math.min(8f, size));
         if (!spec.isTrail()) ACTIVE.add(entry);
         return entry;
@@ -229,7 +266,7 @@ public final class AaapTransientLights {
 
     static void collect(ClientLevel level, float partial, List<AaapLightRegistry.Light> lights) {
         useLevel(level);
-        double now = level.getGameTime() + Mth.clamp(partial, 0f, 1f);
+        double now = level.getGameTime() + (double) Mth.clamp(partial, 0f, 1f);
         float radiusScale = AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(false);
         float powerScale = AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(false);
         for (var iterator = ACTIVE.iterator(); iterator.hasNext();) {
@@ -247,6 +284,9 @@ public final class AaapTransientLights {
             }
 
             Spec spec = entry.spec;
+            if (!entry.scale.reactionFlash() && isNeutral(rgb(spec.r(), spec.g(), spec.b()))) {
+                spec = tint(spec, defaultColor(entry.id, false));
+            }
             float radius = spec.radiusPerSize() * (float) Math.pow(entry.size, 0.68) * radiusScale * entry.scale.radius();
             float intensity = spec.intensity() * (float) Math.sqrt(entry.size) * powerScale * entry.scale.intensity();
             if (!Float.isFinite(radius) || !Float.isFinite(intensity) || radius <= 0f || intensity <= 0f) continue;
@@ -267,7 +307,7 @@ public final class AaapTransientLights {
 
     private static double currentTime() {
         Minecraft mc = Minecraft.getInstance();
-        return mc.level == null ? 0.0 : mc.level.getGameTime() + Mth.clamp(mc.getFrameTime(), 0f, 1f);
+        return mc.level == null ? 0.0 : mc.level.getGameTime() + (double) Mth.clamp(mc.getFrameTime(), 0f, 1f);
     }
 
     private static boolean finite(double x, double y, double z) {

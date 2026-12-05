@@ -26,8 +26,10 @@ public final class AaapLightRegistry {
     public static void put(Object key, Light light) {
         if (key == null || light == null) return;
         if (key instanceof ParticleEmitter emitter && !AaapEmitterLights.track(emitter)) return;
+        Light colored = warmNeutral(light);
         synchronized (LIGHTS) {
-            LIGHTS.put(key, light);
+            SWINGS.remove(key);
+            LIGHTS.put(key, colored);
         }
     }
 
@@ -37,14 +39,27 @@ public final class AaapLightRegistry {
             remove(owner);
             return false;
         }
+        Light colored = warmNeutral(light);
         synchronized (LIGHTS) {
             SwingLight previous = SWINGS.get(owner);
             WeakReference<ParticleEmitter> reference = previous != null && previous.emitter().get() == emitter
                     ? previous.emitter() : new WeakReference<>(emitter);
             LIGHTS.remove(owner);
-            SWINGS.put(owner, new SwingLight(reference, light));
+            SWINGS.put(owner, new SwingLight(reference, colored));
         }
         return true;
+    }
+
+    private static Light warmNeutral(Light light) {
+        if (!Float.isFinite(light.r()) || !Float.isFinite(light.g()) || !Float.isFinite(light.b())) return light;
+        int rgb = AaapTransientLights.rgb(light.r(), light.g(), light.b());
+        if (!AaapTransientLights.isNeutral(rgb)) return light;
+        int warm = AaapTransientLights.WARM_DEFAULT;
+        float peak = Math.min(1f, Math.max(light.r(), Math.max(light.g(), light.b())));
+        return new Light(light.x(), light.y(), light.z(), light.radius(), light.innerRadius(),
+                peak * AaapTransientLights.channel(warm, 16),
+                peak * AaapTransientLights.channel(warm, 8),
+                peak * AaapTransientLights.channel(warm, 0), light.intensity());
     }
 
     public static boolean containsSwing(Object owner) {

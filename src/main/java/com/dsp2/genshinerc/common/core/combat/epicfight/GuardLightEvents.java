@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.common.core.combat.epicfight;
 
+import com.dsp2.genshinerc.common.core.reaction.ReactionVFX;
 import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
@@ -35,6 +36,6 @@ public final class GuardLightEvents {
 
         Vec3 at = defender.getEyePosition().add(defender.getLookAngle().scale(2.0));
         ReactionVisualPacket.Kind kind = parry ? ReactionVisualPacket.Kind.PARRY : ReactionVisualPacket.Kind.BLOCK;
-        ReactionVisualPacket.flashFromCore(level, kind, at, parry ? 0xFFDB88 : 0xFFB864, defender.getId());
+        ReactionVisualPacket.flashFromCore(level, kind, at, ReactionVFX.guardLightColor(parry), defender.getId());
     }
 }

@@ -32,8 +32,9 @@ public final class AaapLightExtraBoost {
     private record FileStamp(FileTime modified, long size) {}
 
     private static final Scale DEFAULT = new Scale(2.4f, 1.5f);
-    private static final float WEAPON_TRAIL_INTENSITY = 7f;
-    private static final float WEAPON_TRAIL_RADIUS = 2.25f;
+    private static final Scale WEAPON_TRAIL_DEFAULT = new Scale(1f, 1f);
+    private static final float WEAPON_TRAIL_INTENSITY = 11f;
+    private static final float WEAPON_TRAIL_RADIUS = 4.85f;
     private static final int HYDRO_DEFAULT = 0x40A0FF;
 
     public static final Map<String, Scale> TUNING = Map.ofEntries(
@@ -67,7 +68,8 @@ public final class AaapLightExtraBoost {
             Map.entry("ambient.hydro", DEFAULT),
             Map.entry("aaa.instant", DEFAULT),
             Map.entry("aaa.trail", DEFAULT),
-            Map.entry("aaa.emitter", DEFAULT)
+            Map.entry("aaa.emitter", DEFAULT),
+            Map.entry("weapon.trail", WEAPON_TRAIL_DEFAULT)
     );
 
     private static volatile Properties overrides;
@@ -135,13 +137,27 @@ public final class AaapLightExtraBoost {
     }
 
     public static AaapLightRegistry.Light weaponTrail(ResourceLocation id, double x, double y, double z, float life) {
+        return weaponTrail(id, x, y, z, life, 0.05f);
+    }
+
+    public static AaapLightRegistry.Light weaponTrail(ResourceLocation id, double x, double y, double z,
+                                                       float life, float particleScale) {
         var base = AaapTransientLights.color(id, true);
-        int rgb = AaapTransientLights.rgb(base.r(), base.g(), base.b());
-        rgb = color("weapon.trail", rgb);
-        if (id != null) rgb = color("aaa." + id, rgb);
-        return new AaapLightRegistry.Light(x, y, z, WEAPON_TRAIL_RADIUS, 0.65f,
+        int fallback = AaapTransientLights.rgb(base.r(), base.g(), base.b());
+        int group = AaapTransientLights.nonNeutral(color("weapon.trail", -1), fallback);
+        int rgb = id == null ? group : AaapTransientLights.nonNeutral(color("aaa." + id, -1), group);
+
+        Scale tuning = scale("weapon.trail", WEAPON_TRAIL_DEFAULT);
+        if (id != null) tuning = scale("aaa." + id, tuning);
+        float size = Mth.clamp((float) Math.sqrt(particleScale / 0.05f), 0.85f, 1.35f);
+        float radius = Math.min(9.0f, WEAPON_TRAIL_RADIUS * size * worldRadius() * tuning.radius());
+        float intensity = Math.min(24f, WEAPON_TRAIL_INTENSITY
+                * Mth.clamp(worldIntensity(), 0f, 1f) * tuning.intensity())
+                * Mth.clamp(life, 0f, 1f);
+
+        return new AaapLightRegistry.Light(x, y, z, radius, radius * 0.17f,
                 AaapTransientLights.channel(rgb, 16), AaapTransientLights.channel(rgb, 8),
-                AaapTransientLights.channel(rgb, 0), WEAPON_TRAIL_INTENSITY * Mth.clamp(life, 0f, 1f));
+                AaapTransientLights.channel(rgb, 0), intensity);
     }
 
     private static Properties values() {

@@ -2,13 +2,10 @@ package com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons;
 
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
 import mod.chloeprime.aaaparticles.api.client.effekseer.ParticleEmitter;
-import net.minecraft.resources.ResourceLocation;
-import net.minecraft.world.phys.Vec3;
 import yesman.epicfight.api.animation.Joint;
 
 final class SwingTracker {
-    record Shot(ParticleEmitter emitter, ResourceLocation id, Vec3 position, float size,
-                long frame, double createdAt, boolean followsBlade) {}
+    private static final double RELEASE_TICKS = 5.0;
 
     SwingFxProfile profile;
     Joint joint;
@@ -19,29 +16,48 @@ final class SwingTracker {
     int spawnedThisFrame;
     long lastSeenFrame;
     ParticleEmitter follow;
-    Shot shot;
+    boolean primary;
+    boolean lit;
+    private double releasedAt = Double.POSITIVE_INFINITY;
 
-    void use(SwingFxProfile profile, Joint joint) {
-        if (this.profile == profile && this.joint == joint) return;
-        endSwing();
-        this.profile = profile;
-        this.joint = joint;
+    void use(SwingFxProfile profile, Joint joint, boolean primary) {
+        if (this.profile != profile || this.joint != joint || this.primary != primary) {
+            endSwing();
+            this.profile = profile;
+            this.joint = joint;
+            this.primary = primary;
+        }
+        releasedAt = Double.POSITIVE_INFINITY;
     }
 
-    void endSwing() {
-        AaapLightRegistry.remove(this);
-
+    void resetParticles() {
         ParticleEmitter previousFollow = follow;
         follow = null;
         if (previousFollow != null && previousFollow.exists()) previousFollow.stop();
-
-        profile = null;
-        joint = null;
         lastSegment = null;
         lastTick = Integer.MIN_VALUE;
         lastPartial = 0f;
         spawnBudget = 0f;
         spawnedThisFrame = 0;
-        shot = null;
+    }
+
+    float release(double time) {
+        if (!Double.isFinite(releasedAt)) {
+            releasedAt = time;
+            resetParticles();
+        }
+        double remaining = 1.0 - Math.max(0.0, time - releasedAt) / RELEASE_TICKS;
+        if (remaining <= 0.0) return 0f;
+        return (float) (remaining * remaining * (3.0 - 2.0 * remaining));
+    }
+
+    void endSwing() {
+        AaapLightRegistry.remove(this);
+        resetParticles();
+        profile = null;
+        joint = null;
+        primary = false;
+        lit = false;
+        releasedAt = Double.POSITIVE_INFINITY;
     }
 }
