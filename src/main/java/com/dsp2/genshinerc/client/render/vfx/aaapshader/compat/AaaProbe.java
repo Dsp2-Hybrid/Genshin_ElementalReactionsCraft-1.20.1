@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.vfx.aaapshader;
+package com.dsp2.genshinerc.client.render.vfx.aaapshader.compat;
 
 import mod.chloeprime.aaaparticles.api.client.EffectRegistry;
 import net.minecraftforge.api.distmarker.Dist;

@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.vfx.weaponshaders.test;
+package com.dsp2.genshinerc.client.render.vfx.trail.shaders.weapons.test;
 
 import com.guhao.vix.client.pipeline.PostEffectPipelines;
 import com.guhao.vix.client.targets.TargetManager;

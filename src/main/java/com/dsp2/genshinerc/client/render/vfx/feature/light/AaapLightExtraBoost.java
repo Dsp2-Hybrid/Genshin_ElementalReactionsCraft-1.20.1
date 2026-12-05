@@ -13,8 +13,8 @@ import java.util.Properties;
 public final class AaapLightExtraBoost {
     public static float instantIntensity = 1.06f;
     public static float instantRadius = 1.12f;
-    public static float trailExtraIntensity = 0.77f;
-    public static float trailRadius = 0.95f;
+    public static float trailExtraIntensity = 4.50f;
+    public static float trailRadius = 1.95f;
 
     public record Scale(float intensity, float radius) {}
 

@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.shaders.guhao;
 
-import com.dsp2.genshinerc.client.render.vfx.aaapshader.ShaderPackAaaPostProcess;
+import com.dsp2.genshinerc.client.render.vfx.aaapshader.compat.ShaderPackAaaPostProcess;
 import com.dsp2.genshinerc.client.render.vfx.manager.AaaEntityOcclusion;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessDispatcher;
 import com.mojang.logging.LogUtils;

@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.vfx.aaapshader;
+package com.dsp2.genshinerc.client.render.vfx.aaapshader.compat;
 
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessContext;
 import com.mojang.blaze3d.pipeline.RenderTarget;

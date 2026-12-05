@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.aaapshader;
 
+import com.dsp2.genshinerc.client.render.vfx.aaapshader.compat.ShaderPackAaaPostProcess;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessContext;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessRegistry;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessor;

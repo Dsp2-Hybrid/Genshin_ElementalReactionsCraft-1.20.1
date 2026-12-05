@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.render.vfx.weaponshaders.test;
+package com.dsp2.genshinerc.client.render.vfx.trail.shaders.weapons.test;
 
 import java.util.HashMap;
 import java.util.Map;

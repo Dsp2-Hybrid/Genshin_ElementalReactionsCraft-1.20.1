@@ -2,8 +2,8 @@ package com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout;
 
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRenderer;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessContext;
-import com.dsp2.genshinerc.client.render.vfx.aaapshader.PerEmitterAaaPostProcessor;
-import com.dsp2.genshinerc.client.render.vfx.aaapshader.ShaderPackAaaPostProcess;
+import com.dsp2.genshinerc.client.render.vfx.aaapshader.compat.PerEmitterAaaPostProcessor;
+import com.dsp2.genshinerc.client.render.vfx.aaapshader.compat.ShaderPackAaaPostProcess;
 import com.mojang.blaze3d.pipeline.RenderTarget;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;

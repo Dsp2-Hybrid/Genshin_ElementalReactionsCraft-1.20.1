@@ -1,7 +1,7 @@
 package com.dsp2.genshinerc.mixin.mods.shaders.efn;
 
-import com.dsp2.genshinerc.client.render.vfx.weaponshaders.test.WeaponEffectRenderType;
-import com.dsp2.genshinerc.client.render.vfx.weaponshaders.test.WeaponShaderMode;
+import com.dsp2.genshinerc.client.render.vfx.trail.shaders.weapons.test.WeaponEffectRenderType;
+import com.dsp2.genshinerc.client.render.vfx.trail.shaders.weapons.test.WeaponShaderMode;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.particle.ParticleRenderType;
 import net.minecraft.resources.ResourceLocation;

@@ -378,7 +378,7 @@ public final class AaapEmitterLights {
                         tuning.radius() * hydro.radius());
             }
 
-            float intensity = color.intensity() * (hit ? 1.13f : trail ? 0.84f : 0.80f)
+            float intensity = color.intensity() * (hit ? 2.55f : trail ? 1.25f : 0.80f)
                     * (float) Math.sqrt(state.size) * opacity * tuning.intensity()
                     * AaapLightExtraBoost.worldIntensity() * AaapLightExtraBoost.getIntensityMultiplier(trail);
             float radius = color.radiusPerSize() * (hit ? 1f : trail ? 1.09f : 0.98f)

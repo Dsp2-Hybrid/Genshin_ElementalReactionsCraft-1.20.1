@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.aura.elevfx.fadeout;
 
-import com.dsp2.genshinerc.client.render.vfx.aaapshader.ShaderPackAaaPostProcess;
+import com.dsp2.genshinerc.client.render.vfx.aaapshader.compat.ShaderPackAaaPostProcess;
 import com.guhao.vix.client.aaaeffect.AAAEffectPostProcessRegistry;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
