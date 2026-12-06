@@ -3,7 +3,8 @@ package com.dsp2.genshinerc.common.core.combat.shield;
 import com.dsp2.genshinerc.common.core.damage.DamageKind;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.combat.SyncShieldPacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncShieldPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;
@@ -123,7 +124,7 @@ public final class ShieldManager {
             case GEO -> 0xEBC766;
         };
         float radius = net.minecraft.util.Mth.clamp(Math.max(entity.getBbWidth(), entity.getBbHeight() * 0.53f), 0.58f, 2.1f);
-        com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.shieldBreak(level, center, color, radius);
+        ReactionVisualPacket.shieldBreak(level, center, color, radius);
         if (!sound) return;
         level.playSound(null, center.x, center.y, center.z, net.minecraft.sounds.SoundEvents.GLASS_BREAK,
                 net.minecraft.sounds.SoundSource.PLAYERS, 1.23f, 1.12f + level.random.nextFloat() * 0.20f);

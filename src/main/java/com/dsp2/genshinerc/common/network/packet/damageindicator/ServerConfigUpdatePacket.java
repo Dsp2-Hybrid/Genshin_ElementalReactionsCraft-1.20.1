@@ -1,6 +1,7 @@
-package com.dsp2.genshinerc.common.network.base.damageindicator;
+package com.dsp2.genshinerc.common.network.packet.damageindicator;
 
 import com.dsp2.genshinerc.common.config.ServerConfig;
+import com.dsp2.genshinerc.common.network.handler.damageindicator.DamageIndicatorNetworkHandler;
 import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;

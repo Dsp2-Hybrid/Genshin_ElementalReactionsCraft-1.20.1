@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.client.audio;
 
-import com.dsp2.genshinerc.common.network.base.element.ReactionSoundPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionSoundPacket;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.sounds.AbstractTickableSoundInstance;
 import net.minecraft.client.resources.sounds.SoundInstance;

@@ -2,7 +2,7 @@ package com.dsp2.genshinerc.client.events.reaction;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenSurface;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.element.FrozenEscapePacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.FrozenEscapePacket;
 import net.minecraft.client.Minecraft;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;

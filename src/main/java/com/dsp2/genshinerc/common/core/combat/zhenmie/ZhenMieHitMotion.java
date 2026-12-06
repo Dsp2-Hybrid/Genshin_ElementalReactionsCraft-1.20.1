@@ -4,7 +4,7 @@ import com.dsp2.genshinerc.common.core.combat.shield.ShieldManager;
 import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.combat.SyncZhenMiePacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncZhenMiePacket;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.tags.DamageTypeTags;
 import net.minecraft.util.Mth;

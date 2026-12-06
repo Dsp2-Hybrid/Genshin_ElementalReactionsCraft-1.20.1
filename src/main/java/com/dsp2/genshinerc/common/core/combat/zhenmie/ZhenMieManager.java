@@ -7,7 +7,7 @@ import com.dsp2.genshinerc.common.core.element.FrozenControl;
 import com.dsp2.genshinerc.common.core.reaction.OverloadImpulse;
 import com.dsp2.genshinerc.common.level.EntityLevelManager;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.combat.SyncZhenMiePacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncZhenMiePacket;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerLevel;

@@ -2,7 +2,7 @@ package com.dsp2.genshinerc.common.core.element;
 
 import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.element.SyncAuraPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.SyncAuraPacket;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.ListTag;
 import net.minecraft.nbt.Tag;

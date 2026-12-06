@@ -1,12 +1,12 @@
 package com.dsp2.genshinerc.common.network;
 
-import com.dsp2.genshinerc.common.network.base.combat.SyncShieldPacket;
-import com.dsp2.genshinerc.common.network.base.combat.SyncZhenMiePacket;
-import com.dsp2.genshinerc.common.network.base.element.FrozenEscapePacket;
-import com.dsp2.genshinerc.common.network.base.element.ReactionSoundPacket;
-import com.dsp2.genshinerc.common.network.base.element.ReactionTextPacket;
-import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket;
-import com.dsp2.genshinerc.common.network.base.element.SyncAuraPacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncShieldPacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncZhenMiePacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.FrozenEscapePacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionSoundPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionTextPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.SyncAuraPacket;
 import com.dsp2.genshinerc.common.network.packet.vfx.aaap.S2CHitEffectPacket;
 import com.dsp2.genshinerc.common.network.sync.packet.SyncPlayerHudPacket;
 import net.minecraft.resources.ResourceLocation;

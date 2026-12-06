@@ -23,13 +23,13 @@ public final class ImbueCommand {
                     ctx.getSource().sendSuccess(() -> Component.literal("imbue cleared"), false);
                     return 1;
                 }))
-                .then(Commands.argument("element", StringArgumentType.word()).executes(ctx -> apply(ctx, ElementImbue.DEFAULT_UNITS))
+                .then(Commands.argument("reaction", StringArgumentType.word()).executes(ctx -> apply(ctx, ElementImbue.DEFAULT_UNITS))
                         .then(Commands.argument("units", FloatArgumentType.floatArg(0.1f, 8f))
                                 .executes(ctx -> apply(ctx, FloatArgumentType.getFloat(ctx, "units"))))));
     }
 
     private static int apply(com.mojang.brigadier.context.CommandContext<net.minecraft.commands.CommandSourceStack> ctx, float units) throws com.mojang.brigadier.exceptions.CommandSyntaxException {
-        ElementType element = ElementType.valueOf(StringArgumentType.getString(ctx, "element").toUpperCase());
+        ElementType element = ElementType.valueOf(StringArgumentType.getString(ctx, "reaction").toUpperCase());
         ElementImbue.set(ctx.getSource().getPlayerOrException(), element, units);
         ctx.getSource().sendSuccess(() -> Component.literal(element.name() + " " + units), false);
         return 1;

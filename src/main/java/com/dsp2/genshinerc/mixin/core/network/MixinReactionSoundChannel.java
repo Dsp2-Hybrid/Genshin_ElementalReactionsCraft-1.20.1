@@ -1,7 +1,7 @@
 package com.dsp2.genshinerc.mixin.core.network;
 
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.element.ReactionSoundPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionSoundPacket;
 import com.mojang.logging.LogUtils;
 import net.minecraft.network.protocol.Packet;
 import net.minecraftforge.network.NetworkDirection;

@@ -3,7 +3,7 @@ package com.dsp2.genshinerc.common.core.damage;
 import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.combat.epicfight.EfElementalHit;
 import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
-import com.dsp2.genshinerc.common.network.base.damageindicator.DamageIndicatorNetworkHandler;
+import com.dsp2.genshinerc.common.network.handler.damageindicator.DamageIndicatorNetworkHandler;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;

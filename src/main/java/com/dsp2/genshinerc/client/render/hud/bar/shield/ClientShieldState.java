@@ -6,7 +6,7 @@ import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
 import com.dsp2.genshinerc.client.render.hud.bar.element.ElementHudRenderer;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldKind;
 import com.dsp2.genshinerc.common.core.element.ElementType;
-import com.dsp2.genshinerc.common.network.base.combat.SyncShieldPacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncShieldPacket;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 

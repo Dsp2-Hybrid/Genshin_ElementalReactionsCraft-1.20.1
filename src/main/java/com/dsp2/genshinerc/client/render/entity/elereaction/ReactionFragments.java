@@ -4,7 +4,7 @@ import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import com.dsp2.genshinerc.common.core.reaction.CrystallizeShardDrop;
-import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket.Kind;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.core.particles.ParticleTypes;

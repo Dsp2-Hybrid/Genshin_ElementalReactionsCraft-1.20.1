@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.common.network.base.element;
+package com.dsp2.genshinerc.common.network.packet.reaction;
 
 import com.dsp2.genshinerc.client.events.reaction.ClientFrozenEscape;
 import com.dsp2.genshinerc.common.core.element.FrozenEscape;

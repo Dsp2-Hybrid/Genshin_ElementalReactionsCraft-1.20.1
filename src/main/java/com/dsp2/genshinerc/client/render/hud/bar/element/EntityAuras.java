@@ -2,7 +2,7 @@ package com.dsp2.genshinerc.client.render.hud.bar.element;
 
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
 import com.dsp2.genshinerc.common.core.element.ElementType;
-import com.dsp2.genshinerc.common.network.base.element.SyncAuraPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.SyncAuraPacket;
 
 import java.util.*;
 

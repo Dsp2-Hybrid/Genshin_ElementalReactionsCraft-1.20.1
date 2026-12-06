@@ -3,7 +3,7 @@ package com.dsp2.genshinerc.client.render.hud.bar.zhenmie;
 import com.dsp2.genshinerc.client.render.hud.bar.anim.AnimatedBarValue;
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
 import com.dsp2.genshinerc.common.core.combat.zhenmie.ClashResult;
-import com.dsp2.genshinerc.common.network.base.combat.SyncZhenMiePacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncZhenMiePacket;
 import net.minecraft.util.Mth;
 import org.jetbrains.annotations.Nullable;
 

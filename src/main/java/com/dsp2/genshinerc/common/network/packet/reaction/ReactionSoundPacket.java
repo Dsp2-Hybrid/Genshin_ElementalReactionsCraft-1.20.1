@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.common.network.base.element;
+package com.dsp2.genshinerc.common.network.packet.reaction;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;

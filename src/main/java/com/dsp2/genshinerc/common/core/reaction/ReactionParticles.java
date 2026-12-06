@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.common.core.reaction;
 
-import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket.Kind;
 import com.dsp2.genshinerc.common.core.element.ElementType;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.DustParticleOptions;

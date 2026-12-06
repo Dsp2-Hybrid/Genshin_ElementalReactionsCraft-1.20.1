@@ -1,7 +1,7 @@
 package com.dsp2.genshinerc.common.core.combat.epicfight;
 
 import com.dsp2.genshinerc.common.core.reaction.ReactionVFX;
-import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;

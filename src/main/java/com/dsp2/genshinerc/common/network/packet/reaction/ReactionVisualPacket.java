@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.common.network.base.element;
+package com.dsp2.genshinerc.common.network.packet.reaction;
 
 import com.dsp2.genshinerc.client.render.vfx.feature.light.apply.ReactionClientAaapLightVisuals;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;

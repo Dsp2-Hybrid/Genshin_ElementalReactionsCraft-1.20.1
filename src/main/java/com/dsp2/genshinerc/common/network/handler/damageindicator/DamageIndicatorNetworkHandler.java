@@ -1,5 +1,8 @@
-package com.dsp2.genshinerc.common.network.base.damageindicator;
+package com.dsp2.genshinerc.common.network.handler.damageindicator;
 
+import com.dsp2.genshinerc.common.network.packet.damageindicator.DamageIndicatorConfigSyncPacket;
+import com.dsp2.genshinerc.common.network.packet.damageindicator.DamagePacket;
+import com.dsp2.genshinerc.common.network.packet.damageindicator.ServerConfigUpdatePacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.LivingEntity;

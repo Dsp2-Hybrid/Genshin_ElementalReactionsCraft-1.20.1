@@ -9,7 +9,7 @@ import com.dsp2.genshinerc.client.render.hud.bar.zhenmie.ZhenMieBarRenderer;
 import com.dsp2.genshinerc.client.render.hud.DeferredHudRenderer;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldKind;
 import com.dsp2.genshinerc.common.core.element.ElementType;
-import com.dsp2.genshinerc.common.network.base.combat.SyncShieldPacket;
+import com.dsp2.genshinerc.common.network.packet.combat.SyncShieldPacket;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;

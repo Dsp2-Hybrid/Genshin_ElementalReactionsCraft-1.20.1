@@ -8,7 +8,7 @@ import net.minecraft.world.phys.Vec3;
 
 import com.dsp2.genshinerc.common.config.ServerConfig;
 import com.dsp2.genshinerc.common.core.damage.DamageKind;
-import com.dsp2.genshinerc.common.network.base.element.ReactionVisualPacket.Kind;
+import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket.Kind;
 import net.minecraft.world.entity.player.Player;
 import com.dsp2.genshinerc.common.core.damage.ElementalMath;
 import com.dsp2.genshinerc.common.core.damage.ElementalStats;

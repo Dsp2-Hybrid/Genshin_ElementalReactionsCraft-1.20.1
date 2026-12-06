@@ -7,7 +7,7 @@ import com.dsp2.genshinerc.common.core.reaction.ReactionDamage;
 import com.dsp2.genshinerc.common.core.reaction.ReactionParticles;
 import com.dsp2.genshinerc.common.core.reaction.ReactionSoundEvents;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
-import com.dsp2.genshinerc.common.network.base.element.FrozenEscapePacket;
+import com.dsp2.genshinerc.common.network.packet.reaction.FrozenEscapePacket;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.util.Mth;

@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.common.network.base.combat;
+package com.dsp2.genshinerc.common.network.packet.combat;
 
 import com.dsp2.genshinerc.client.render.hud.bar.ClientCombatBars;
 import com.dsp2.genshinerc.common.core.combat.shield.ShieldKind;
