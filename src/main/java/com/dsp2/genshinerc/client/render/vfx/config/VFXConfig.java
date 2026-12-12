@@ -31,7 +31,7 @@ public class VFXConfig {
     @SerialEntry public double statusTextScale = 0.9;
     @SerialEntry public boolean elementShellEnabled = true;
     @SerialEntry public boolean aaaLightEnabled = true;
-    @SerialEntry public float aaaLightIntensity = 10.0f;
+    @SerialEntry public float aaaLightIntensity = 15.0f;
     @SerialEntry public int aaaLightMaxCount = 30;
     @SerialEntry public float aaaLightRadiusScale = 6.0f;
     @SerialEntry public float shellScale = 1.0f;

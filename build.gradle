@@ -97,6 +97,7 @@ dependencies {
     implementation fg.deobf("curse.maven:epic-fight-avalon-1268823:7619938")
     implementation fg.deobf("curse.maven:handler-nightfall-1307848:8693642")
     implementation fg.deobf("maven.modrinth:FxmeaUaC:MbRMbYsr")
+    implementation fg.deobf('com.kltyton.lumenfx:lumenfx-forge-1.20.1:0.4.1+hotfix2')
 
     //Guhao
     implementation fg.deobf("curse.maven:guhaos-vix-1531111:9043675")
