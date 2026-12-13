@@ -65,6 +65,8 @@
                    "client.render.vfx.MixinAaaLightEffectDefinition",
                    "client.render.vfx.VanillaLightTextureAccess",
                    "client.render.MixinFrozenYsmWorld",
-                   "client.render.MixinFrozenYsmMouse"
+                   "client.render.MixinFrozenYsmMouse",
+                   "mods.client.lumenfx.MixinNiagaraGpuPrograms",
+                   "mods.client.lumenfx.MixinMaterialVertexShaders"
                ]
 }
