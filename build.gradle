@@ -81,6 +81,16 @@ repositories {
             includeGroup "curse.maven"
         }
     }
+
+    maven {
+        name = "LumenFX"
+        url = uri("https://maven.sighs.cc/repository/maven-public/")
+        content {
+            includeGroup "com.kltyton.lumenfx"
+        }
+    }
+
+
 }
 
 dependencies {

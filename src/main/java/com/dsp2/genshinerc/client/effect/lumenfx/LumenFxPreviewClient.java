@@ -19,6 +19,7 @@ import com.mojang.logging.LogUtils;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 
+@SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(
         modid = "genshinerc",
         value = Dist.CLIENT,
