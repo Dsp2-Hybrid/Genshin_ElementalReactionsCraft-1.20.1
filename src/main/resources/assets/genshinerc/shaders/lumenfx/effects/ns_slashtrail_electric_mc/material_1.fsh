@@ -77,30 +77,23 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
-    vec2 lfx_value_0 = lfx_material_coordinate(0);
-    vec2 lfx_value_1 = vec2(0.100000001490116, 1.0);
-    vec2 lfx_value_2 = (lfx_material_coordinate(0) * 2.0);
-    vec2 lfx_value_3 = (vec2((EffectClock.w * (lfx_value_1).r), (EffectClock.w * (lfx_value_1).g)) + lfx_value_2);
-    vec4 lfx_value_4 = texture(Sampler1, lfx_value_3, EffectClock.y);
-    float lfx_value_5 = (lfx_value_4).r;
-    float lfx_value_6 = (lfx_value_5 * 0.100000001490116);
-    vec2 lfx_value_7 = (lfx_value_0 + vec2(lfx_value_6));
-    vec4 lfx_value_8 = texture(Sampler0, lfx_value_7, EffectClock.y);
-    float lfx_value_9 = (lfx_value_8).r;
-    vec3 lfx_value_10 = effectColor.rgb;
-    vec3 lfx_value_11 = (vec3(lfx_value_9) * (lfx_value_10).rgb);
-    float lfx_value_12 = effectColor.a;
-    float lfx_value_13 = (lfx_value_9 * lfx_value_12);
-    float lfx_value_14 = (mix(vec4(1.0, 1.0, 1.0, 1.0), effectCustom, bvec4((int(effectDynamicValid) & 1) != 0, (int(effectDynamicValid) & 2) != 0, (int(effectDynamicValid) & 4) != 0, (int(effectDynamicValid) & 8) != 0))).r;
-    float lfx_value_15 = (lfx_value_5 + lfx_value_14);
-    float lfx_value_16 = (lfx_value_13 * lfx_value_15);
-    vec3 emission = lfx_value_11;
-    float rawOpacity = lfx_value_16;
+    vec2 uv = lfx_material_coordinate(0);
+    float n = texture(Sampler1, uv * 2.0 + EffectClock.w * vec2(0.1, 1.0), EffectClock.y).r;
+    float m = texture(Sampler0, uv + vec2(n * 0.1), EffectClock.y).r;
+    float d = (int(effectDynamicValid) & 1) != 0 ? effectCustom.r : 1.0;
+    float rawOpacity = m * effectColor.a * (n + d);
     float opacity = clamp(rawOpacity, 0.0, 1.0);
+    vec3 c = max(effectColor.rgb, vec3(0.0));
+    float peak = max(max(c.r, c.g), c.b);
+    c *= 1.0 / (1.0 + peak * 0.12);
+    vec3 emission = c * m * vec3(1.12, 0.72, 0.38);
 #if LFX_PARTICLE_POINT_SHADOW || LFX_PARTICLE_CUSTOM_DEPTH
     if (rawOpacity < 0.3333) discard;
 #else
-    if (opacity < 0.3333) discard;
+    float edge = max(fwidth(rawOpacity), 0.025);
+    float coverage = smoothstep(0.3333 - edge, 0.3333 + edge, rawOpacity);
+    if (coverage < 0.01) discard;
+    emission *= coverage;
 #endif
     opacity = 1.0;
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));

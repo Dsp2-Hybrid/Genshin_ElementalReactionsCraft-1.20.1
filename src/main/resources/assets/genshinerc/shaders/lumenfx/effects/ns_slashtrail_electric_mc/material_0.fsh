@@ -75,14 +75,9 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
-    vec3 lfx_value_0 = effectColor.rgb;
-    vec4 lfx_value_1 = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y);
-    float lfx_value_2 = (lfx_value_1).r;
-    vec3 lfx_value_3 = ((lfx_value_0).rgb * vec3(lfx_value_2));
-    float lfx_value_4 = effectColor.a;
-    float lfx_value_5 = (lfx_value_4 * lfx_value_2);
-    vec3 emission = lfx_value_3;
-    float rawOpacity = lfx_value_5;
+    float m = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y).r;
+    vec3 emission = max(effectColor.rgb, vec3(0.0)) * m * 1.25;
+    float rawOpacity = effectColor.a * m;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
 #if LFX_PARTICLE_MOTION
 #if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY

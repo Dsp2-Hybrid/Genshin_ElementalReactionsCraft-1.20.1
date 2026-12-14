@@ -74,22 +74,15 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
-    vec3 lfx_value_0 = (vec4(1555.0, 5.36331987380981, 62.9756469726562, 1.0)).rgb;
-    vec4 lfx_value_1 = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y);
-    float lfx_value_2 = (lfx_value_1).r;
-    float lfx_value_3 = lfx_positive_pow(lfx_value_2, 2.0);
-    vec3 lfx_value_4 = ((lfx_value_0).rgb * vec3(lfx_value_3));
-    vec3 lfx_value_5 = effectColor.rgb;
-    vec4 lfx_value_6 = texture(Sampler1, lfx_material_coordinate(0), EffectClock.y);
-    float lfx_value_7 = (lfx_value_6).r;
-    vec3 lfx_value_8 = ((lfx_value_5).rgb * vec3(lfx_value_7));
-    vec3 lfx_value_9 = (lfx_value_4 + lfx_value_8);
-    float lfx_value_10 = effectColor.a;
-    float lfx_value_11 = lfx_positive_pow(lfx_value_7, 0.5);
-    float lfx_value_12 = (lfx_value_11 * 4.0);
-    float lfx_value_13 = (lfx_value_10 * lfx_value_12);
-    vec3 emission = lfx_value_9;
-    float rawOpacity = lfx_value_13;
+    vec2 uv = lfx_material_coordinate(0);
+    float a = texture(Sampler0, uv, EffectClock.y).r;
+    float b = texture(Sampler1, uv, EffectClock.y).r;
+    vec3 core = vec3(5.5, 1.85, 0.30) * a * a;
+    vec3 particle = max(effectColor.rgb, vec3(0.0)) * b;
+    vec3 emission = core + particle;
+    float peak = max(max(emission.r, emission.g), emission.b);
+    emission /= 1.0 + peak * 0.09;
+    float rawOpacity = effectColor.a * sqrt(max(b, 0.0)) * 3.2;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
 #if LFX_PARTICLE_MOTION
 #if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY
