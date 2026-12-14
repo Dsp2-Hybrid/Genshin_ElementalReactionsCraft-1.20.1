@@ -256,6 +256,33 @@ public final class ZhenMieManager {
         float oldMie = Mth.clamp(state.mie, 0f, capacity);
         float newZhen = Mth.clamp(oldZhen + dZhen, 0f, capacity);
         float newMie = Mth.clamp(oldMie + dMie, 0f, capacity);
+        if (now < state.paralysisRecoveryUntil
+                && (dZhen > 0f || dMie > 0f)) {
+            float maximum = capacity
+                    * ZhenMieParalysisMemory.recoveryCap(entity, now);
+
+            float combined = newZhen + newMie;
+
+            if (combined > maximum) {
+                float previous = oldZhen + oldMie;
+
+                float allowed = Math.max(
+                        maximum,
+                        previous
+                );
+
+                float factor = Math.min(
+                        1f,
+                        allowed / Math.max(combined, EPSILON)
+                );
+
+                state.zhen = newZhen * factor;
+                state.mie = newMie * factor;
+
+                DIRTY.add(entity);
+                return false;
+            }
+        }
         if ((double) newZhen + newMie >= capacity - EPSILON && (dZhen > 0f || dMie > 0f)) {
             float point = ZhenMieRules.meetingPoint(oldZhen, oldMie, dZhen, dMie, capacity);
             ClashResult result = ZhenMieRules.classify(point);
@@ -270,7 +297,11 @@ public final class ZhenMieManager {
 
             float overflow = Mth.clamp((oldZhen + oldMie + dZhen + dMie - capacity) / capacity, 0f, 1f);
             state.zhen = 0f;
-            state.mie = newMie * ZhenMieRules.MIE_KEPT_AFTER_CLASH;
+            state.mie = newMie * (
+                    stagger
+                            ? ZhenMieRules.MIE_KEPT_AFTER_CLASH
+                            : ZhenMieParalysisMemory.inheritance(entity, now)
+            );
             int sourceLevel = levelOf(attacker, levelOf(entity, 0));
             if (stagger) {
                 beginClashStagger(entity, attacker, state, point, overflow, sourceLevel, profile, damageRatio);
@@ -328,7 +359,13 @@ public final class ZhenMieManager {
         float naturalPoint = Mth.clamp(state.zhen / capacity, 0f, 1f);
         float point = Mth.clamp(0.65f * naturalPoint + 0.55f * (1f - falloff), 0f, 0.89f);
         state.zhen = 0f;
-        state.mie = Math.min(capacity * 0.50f, state.mie * 0.50f + capacity * (0.18f + 0.20f * falloff));
+        state.mie = ZhenMieParalysisMemory.overloadMie(
+                defender,
+                state.mie,
+                capacity,
+                falloff,
+                now
+        );
         if (attacker != null) markCombat(attacker);
         beginParalysis(defender, attacker, state, ZhenMieRules.paralysisResult(point), point, 0f, falloff,
                 ZhenMieRules.positive(intensity), sourceLevel, ZhenMieAttackAPI.defaults(AttackIntensity.HEAVY),
@@ -351,6 +388,15 @@ public final class ZhenMieManager {
         if (exposure >= 0f && entity instanceof net.minecraft.world.entity.animal.IronGolem) {
             ticks = Math.min(ZhenMieRules.MAX_PARALYSIS_TICKS, Math.max(122, ticks + 22));
         }
+        ZhenMieParalysisMemory.record(
+                entity,
+                now,
+                now + ticks + (
+                        airborne
+                                ? ZhenMieRules.MAX_PARALYSIS_FLIGHT_TICKS
+                                : 0
+                )
+        );
         state.lastCombatTick = now;
         state.decaying = false;
         state.hitStaggerUntil = 0L;
@@ -391,6 +437,10 @@ public final class ZhenMieManager {
         ticks = Math.max(ticks, ZhenMieClip.minimumParalysisTicks(entity));
         state.paralysisStart = now;
         state.paralysisUntil = now + ticks;
+        ZhenMieParalysisMemory.updateDeadline(
+                entity,
+                state.paralysisUntil
+        );
         state.paralysisRecoveryUntil = state.paralysisUntil + ZhenMieRules.PARALYSIS_RECOVERY_TICKS;
         state.hitStaggerRecoveryUntil = state.paralysisRecoveryUntil;
         state.resistanceUntil = state.paralysisUntil + ZhenMieRules.STAGGER_MEMORY_STEP;

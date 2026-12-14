@@ -202,6 +202,13 @@ public final class GercNiagaraBloom {
                             | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
             );
 
+            GercNiagaraStyle.process(
+                    beforeTexture,
+                    scene,
+                    width,
+                    height
+            );
+
             GL20.glUseProgram(extractProgram);
 
             bindTexture(0, beforeTexture);
@@ -680,6 +687,8 @@ public final class GercNiagaraBloom {
 
             return;
         }
+
+        GercNiagaraStyle.release();
 
         releaseTextures();
 

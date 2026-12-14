@@ -308,8 +308,44 @@ public final class ReactionClientAaapLightVisuals {
     private static void coreParticles(ClientLevel level, DendroCoreEntity core, long now) {
         boolean missile = core.isHoming();
         if (!missile && ((now + core.getId()) & 1L) != 0L) return;
-        float fade = DendroCoreRenderer.ambientFraction(core, 0f);
-        int count = count(level, (missile ? 8f : 6f) * fade);
+        float fade;
+
+        if (missile) {
+            fade = DendroCoreRenderer.ambientFraction(core, 0f);
+        } else {
+            float remaining = core.remainingVisualTicks(0f);
+            float lifetime = Math.max(1f, core.initialVisualTicks());
+
+            float quiet = Math.min(
+                    8f,
+                    Math.max(1f, lifetime * 0.075f)
+            );
+
+            if (remaining <= quiet) return;
+
+            float window = Math.max(
+                    1f,
+                    lifetime * 0.50f - quiet
+            );
+
+            float progress = Mth.clamp(
+                    (remaining - quiet) / window,
+                    0f,
+                    1f
+            );
+
+            fade = progress * progress
+                    * (3f - 2f * progress);
+        }
+
+        if (fade <= 0.001f) return;
+
+        int count = count(
+                level,
+                (missile ? 8f : 6f) * fade
+        );
+
+        if (count <= 0) return;
         Vec3 at = core.position().add(0, core.visualHeight(0f), 0);
         Vec3 previous = core.getPosition(0f).add(0, core.visualHeight(0f), 0);
         if (previous.distanceToSqr(at) > 4.0) previous = at;

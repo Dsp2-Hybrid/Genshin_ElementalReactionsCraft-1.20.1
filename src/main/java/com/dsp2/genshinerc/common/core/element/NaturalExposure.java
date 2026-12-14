@@ -55,12 +55,24 @@ public final class NaturalExposure {
         boolean inLava = entity.isInLava();
 
         if (inWater) {
-            boolean aquatic = entity instanceof WaterAnimal || entity instanceof Drowned || entity instanceof Guardian;
-            if (!aquatic && isSwamp(level, feet)) {
-                supply(entity, NaturalSource.SWAMP_WATER, ElementType.DENDRO, 1f,
-                        ServerConfig.SWAMP_WATER_SECONDS.get(), 1);
-            } else {
-                supply(entity, NaturalSource.WATER, ElementType.HYDRO, WATER_CAP, ServerConfig.WATER_SECONDS.get(), 1);
+            supply(
+                    entity,
+                    NaturalSource.WATER,
+                    ElementType.HYDRO,
+                    WATER_CAP,
+                    ServerConfig.WATER_SECONDS.get(),
+                    1
+            );
+
+            if (isSwamp(level, feet)) {
+                supply(
+                        entity,
+                        NaturalSource.SWAMP_WATER,
+                        ElementType.DENDRO,
+                        1f,
+                        ServerConfig.SWAMP_WATER_SECONDS.get(),
+                        1
+                );
             }
         } else if (level.isRainingAt(eye)) {
             supply(entity, NaturalSource.RAIN, ElementType.HYDRO, 1f, ServerConfig.RAIN_SECONDS.get(), 1);
@@ -106,10 +118,22 @@ public final class NaturalExposure {
         hold(entity, source, type, cap, units, interval);
     }
 
-    private static void hold(LivingEntity entity, NaturalSource source, ElementType type, float cap,
-                             float units, int interval) {
-        float rest = ElementReactions.naturalSupply(entity, source, type, units, interval);
-        if (rest > 1.0e-4f) ElementAuraManager.hold(entity, type, rest, cap, interval);
+    private static void hold(
+            LivingEntity entity,
+            NaturalSource source,
+            ElementType type,
+            float cap,
+            float units,
+            int interval
+    ) {
+        NaturalExposureScheduler.submit(
+                entity,
+                source,
+                type,
+                cap,
+                units,
+                interval
+        );
     }
 
     private static int ticksFor(double seconds) {
