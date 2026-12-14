@@ -72,7 +72,6 @@
                    "mods.client.lumenfx.MixinEpicFightSweptMesh",
                    "mods.client.lumenfx.MixinLumenEffectResourceFilter",
                    "mods.client.lumenfx.MixinGercNativeTrailLayer",
-                   "mods.client.lumenfx.MixinGercAirTrailLayer",
-                   "mods.client.lumenfx.MixinGercAaaSwingLayer"
+                   "mods.client.lumenfx.MixinGercAirTrailLayer"
                ]
 }

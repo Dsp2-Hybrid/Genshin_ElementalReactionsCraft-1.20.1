@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.client.lumenfx;
 
+import com.kltyton.lumenfx.client.resource.EffectResources;
 import com.mojang.logging.LogUtils;
 import net.minecraft.resources.FileToIdConverter;
 import net.minecraft.resources.ResourceLocation;
@@ -15,10 +16,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.Set;
 
-@Mixin(
-        targets = "com.kltyton.lumenfx.client.resource.EffectResources",
-        remap = false
-)
+@Mixin(value = EffectResources.class, remap = false)
 public abstract class MixinLumenEffectResourceFilter {
 
     @Unique

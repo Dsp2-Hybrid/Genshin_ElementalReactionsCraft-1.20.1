@@ -1,4 +1,10 @@
-package com.dsp2.genshinerc.client.render.vfx.lumenfx;
+package com.dsp2.genshinerc.client.render.vfx.manager.layer;
+
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraLights;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraRegistry;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraRuntime;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraTrails;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercSweptMesh;
 
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;

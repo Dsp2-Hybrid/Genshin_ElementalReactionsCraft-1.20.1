@@ -1,5 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.trail.aaap.weapons;
 
+import com.dsp2.genshinerc.client.render.vfx.manager.layer.GercVfxLayers;
+
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapEmitterLights;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightExtraBoost;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.AaapLightRegistry;
@@ -35,7 +37,7 @@ import java.util.Set;
 import java.util.WeakHashMap;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", bus = Mod.EventBusSubscriber.Bus.FORGE, value = Dist.CLIENT)
-public final class WeaponSwingFxHandler {
+public final class AaaWeaponTrailRenderer {
     private static final Logger LOGGER = LogUtils.getLogger();
     private static final double MAX_DISTANCE_SQUARED = 64.0 * 64.0;
     private static final float LIGHT_ANCHOR = 0.5f;
@@ -49,11 +51,22 @@ public final class WeaponSwingFxHandler {
 
     private record Alternate(SwingFxProfile profile, Joint joint) {}
 
-    private WeaponSwingFxHandler() {}
+    private AaaWeaponTrailRenderer() {}
 
     @SubscribeEvent
     public static void onRenderLevel(RenderLevelStageEvent event) {
         if (event.getStage() != RenderLevelStageEvent.Stage.AFTER_PARTICLES) return;
+
+        if (!GercVfxLayers.aaaEnabled()) {
+            if (!TRACKERS.isEmpty() || !ALTERNATE.isEmpty()) {
+                TRACKERS.values().forEach(SwingTracker::endSwing);
+                TRACKERS.clear();
+                ALTERNATE.clear();
+            }
+
+            GercVfxLayers.recordAaaSuppressed();
+            return;
+        }
 
         Minecraft minecraft = Minecraft.getInstance();
         ClientLevel level = minecraft.level;
@@ -289,6 +302,11 @@ public final class WeaponSwingFxHandler {
 
     public static void playAlternate(LivingEntity actor, SwingFxProfile profile, Joint joint, ResourceLocation id,
                                      Vec3 point, boolean followsBlade) {
+        if (!GercVfxLayers.aaaEnabled()) {
+            GercVfxLayers.recordAlternateSuppressed();
+            return;
+        }
+
         ClientLevel level = Minecraft.getInstance().level;
         if (level == null || actor.level() != level || !actor.isAlive() || actor.isInvisible()
                 || profile == null || joint == null || id == null
@@ -346,6 +364,5 @@ public final class WeaponSwingFxHandler {
         useLevel(null);
         AaapEmitterLights.clear();
         AaapTransientLights.clear();
-        com.dsp2.genshinerc.client.render.vfx.manager.handler.WeaponSwingFxHandler.clear();
     }
 }
