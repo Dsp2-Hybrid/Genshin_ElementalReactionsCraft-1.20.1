@@ -1,5 +1,10 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterial;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterialRegistry;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptRenderType;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -264,9 +269,6 @@ public final class GercSweptMesh {
             return;
         }
 
-        RenderType type =
-                RenderType.entityTranslucentEmissive(texture);
-
         PoseStack poseStack = event.getPoseStack();
 
         Vec3 camera = event.getCamera().getPosition();
@@ -277,18 +279,133 @@ public final class GercSweptMesh {
                 1.0F
         );
 
+        boolean ribbon =
+                mode == Mode.RIBBON
+                        || mode == Mode.RIBBON_ALT;
+
+        boolean custom =
+                ribbon && GercSweptMaterial.active();
+
         poseStack.pushPose();
 
         try {
-            VertexConsumer consumer = BUFFERS.getBuffer(type);
-
             PoseStack.Pose pose = poseStack.last();
 
-            for (Track track : TRACKS.values()) {
-                if (track.owner.isRemoved()
-                        || track.owner.distanceToSqr(
-                                minecraft.player
-                        ) > MAX_DISTANCE_SQR) {
+            if (!custom) {
+                drawBatch(
+                        TRACKS.values(),
+                        pose,
+                        camera,
+                        partial,
+                        RenderType.entityTranslucentEmissive(
+                                texture
+                        )
+                );
+            } else {
+                Map<GercSweptMaterial.Profile, List<Track>> groups =
+                        new LinkedHashMap<>();
+
+                for (Track track : TRACKS.values()) {
+                    if (!visible(track, minecraft)) {
+                        continue;
+                    }
+
+                    InteractionHand hand =
+                            track.info.hand() == null
+                                    ? InteractionHand.MAIN_HAND
+                                    : track.info.hand();
+
+                    var stack = track.owner.getItemInHand(hand);
+
+                    GercSweptMaterial.Profile profile =
+                            GercSweptMaterialRegistry.resolve(
+                                    stack
+                            );
+
+                    if (profile == null) {
+                        continue;
+                    }
+
+                    groups.computeIfAbsent(
+                            profile,
+                            ignored -> new ArrayList<>()
+                    ).add(track);
+                }
+
+                ResourceLocation secondary =
+                        mode == Mode.RIBBON
+                                ? RIBBON_ALT
+                                : RIBBON;
+
+                RenderType materialType =
+                        GercSweptRenderType.resolve(
+                                texture,
+                                secondary
+                        );
+
+                for (var entry : groups.entrySet()) {
+                    boolean prepared =
+                            GercSweptMaterial.prepare(
+                                    entry.getKey()
+                            );
+
+                    RenderType selectedType =
+                            prepared
+                                    ? materialType
+                                    : RenderType.entityTranslucentEmissive(
+                                            texture
+                                    );
+
+                    drawBatch(
+                            entry.getValue(),
+                            pose,
+                            camera,
+                            partial,
+                            selectedType
+                    );
+                }
+            }
+
+            renderedQuads += lastQuads;
+
+        } catch (RuntimeException | LinkageError error) {
+            LOGGER.error(
+                    "[GERC-SweptMesh] Render failed",
+                    error
+            );
+
+            mode = Mode.OFF;
+        } finally {
+            poseStack.popPose();
+        }
+    }
+
+    private static boolean visible(
+            Track track,
+            Minecraft minecraft
+    ) {
+        return minecraft.player != null
+                && !track.owner.isRemoved()
+                && track.owner.level() == minecraft.level
+                && track.owner.distanceToSqr(
+                        minecraft.player
+                ) <= MAX_DISTANCE_SQR;
+    }
+
+    private static void drawBatch(
+            Iterable<Track> tracks,
+            PoseStack.Pose pose,
+            Vec3 camera,
+            float partial,
+            RenderType type
+    ) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        VertexConsumer consumer = BUFFERS.getBuffer(type);
+
+        try {
+            for (Track track : tracks) {
+                if (!visible(track, minecraft)) {
                     continue;
                 }
 
@@ -305,21 +422,8 @@ public final class GercSweptMesh {
                     lastQuads += count;
                 }
             }
-
-            renderedQuads += lastQuads;
-        } catch (RuntimeException | LinkageError error) {
-            LOGGER.error(
-                    "[GERC-SweptMesh] Render failed",
-                    error
-            );
-
-            mode = Mode.OFF;
         } finally {
-            try {
-                BUFFERS.endBatch(type);
-            } finally {
-                poseStack.popPose();
-            }
+            BUFFERS.endBatch(type);
         }
     }
 

@@ -29,7 +29,8 @@ public final class AaapTransientLights {
 
     private static final class Entry {
         final ResourceLocation id;
-        final Spec spec;
+        Spec spec;
+        boolean explicitColor;
         final AaapLightExtraBoost.Scale scale;
         final double born;
         Vec3 position;
@@ -55,6 +56,22 @@ public final class AaapTransientLights {
 
         private Handle(Entry entry) {
             this.entry = entry;
+        }
+
+        public void setExplicitColor(int value) {
+            if (entry.dead || Double.isFinite(entry.ends)) return;
+
+            int color = value & 0xFFFFFF;
+
+            Spec previous = entry.spec;
+
+            if (entry.explicitColor
+                    && rgb(previous.r(), previous.g(), previous.b()) == color) {
+                return;
+            }
+
+            entry.spec = tint(previous, color);
+            entry.explicitColor = true;
         }
 
         public void moveTo(double x, double y, double z) {
@@ -284,7 +301,7 @@ public final class AaapTransientLights {
             }
 
             Spec spec = entry.spec;
-            if (!entry.scale.reactionFlash() && isNeutral(rgb(spec.r(), spec.g(), spec.b()))) {
+            if (!entry.explicitColor && !entry.scale.reactionFlash() && isNeutral(rgb(spec.r(), spec.g(), spec.b()))) {
                 spec = tint(spec, defaultColor(entry.id, false));
             }
             float radius = spec.radiusPerSize() * (float) Math.pow(entry.size, 0.68) * radiusScale * entry.scale.radius();

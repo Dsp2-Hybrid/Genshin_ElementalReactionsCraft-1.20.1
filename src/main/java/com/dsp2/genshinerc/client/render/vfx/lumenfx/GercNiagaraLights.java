@@ -5,27 +5,48 @@ import com.mojang.logging.LogUtils;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 
+import java.util.Objects;
+
 public final class GercNiagaraLights {
 
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    private static boolean enabled = true;
-
     private static final int MAX_ACTIVE_LIGHTS = 24;
+
+    private static boolean enabled = true;
 
     private static int activeLights;
 
     private final GercNiagaraRegistry.LightProfile profile;
 
+    private final GercNiagaraRegistry.Effect definition;
+
     private AaapTransientLights.Handle light;
 
     private boolean faulted;
+
     private boolean closed;
+
+    private float tintRed = 1f;
+
+    private float tintGreen = 1f;
+
+    private float tintBlue = 1f;
+
+    private int lastColor = -1;
+
+    public GercNiagaraLights(
+            GercNiagaraRegistry.Effect definition
+    ) {
+        this.definition = Objects.requireNonNull(definition);
+        this.profile = definition.light();
+    }
 
     public GercNiagaraLights(
             GercNiagaraRegistry.LightProfile profile
     ) {
-        this.profile = profile;
+        this.definition = null;
+        this.profile = Objects.requireNonNull(profile);
     }
 
     public static void setEnabled(boolean value) {
@@ -38,6 +59,35 @@ public final class GercNiagaraLights {
 
     public static int activeCount() {
         return activeLights;
+    }
+
+    public void setTint(
+            float red,
+            float green,
+            float blue
+    ) {
+        if (!Float.isFinite(red)
+                || !Float.isFinite(green)
+                || !Float.isFinite(blue)) {
+            return;
+        }
+
+        tintRed = Math.max(0f, red);
+        tintGreen = Math.max(0f, green);
+        tintBlue = Math.max(0f, blue);
+    }
+
+    private int resolveColor() {
+        if (definition == null) {
+            return profile.rgb() & 0xFFFFFF;
+        }
+
+        return GercNiagaraLightColors.resolve(
+                definition,
+                tintRed,
+                tintGreen,
+                tintBlue
+        );
     }
 
     public void update(Vec3 position) {
@@ -57,20 +107,21 @@ public final class GercNiagaraLights {
         try {
             if (light != null && !light.alive()) {
                 light = null;
+                lastColor = -1;
                 activeLights = Math.max(0, activeLights - 1);
             }
 
+            if (light == null && activeLights >= MAX_ACTIVE_LIGHTS) {
+                return;
+            }
+
+            int rgb = resolveColor();
+
             if (light == null) {
-                if (activeLights >= MAX_ACTIVE_LIGHTS) {
-                    return;
-                }
-
-                int rgb = profile.rgb();
-
                 AaapTransientLights.Spec spec =
                         new AaapTransientLights.Spec(
-                                ((rgb >> 16) & 255) / 255.0F,
-                                ((rgb >> 8) & 255) / 255.0F,
+                                ((rgb >>> 16) & 255) / 255.0F,
+                                ((rgb >>> 8) & 255) / 255.0F,
                                 (rgb & 255) / 255.0F,
                                 profile.intensity(),
                                 profile.radius(),
@@ -87,10 +138,16 @@ public final class GercNiagaraLights {
 
                 if (light != null) {
                     activeLights++;
+                    lastColor = -1;
                 }
             }
 
             if (light != null) {
+                if (lastColor != rgb) {
+                    light.setExplicitColor(rgb);
+                    lastColor = rgb;
+                }
+
                 light.moveTo(
                         position.x,
                         position.y,
@@ -99,6 +156,7 @@ public final class GercNiagaraLights {
 
                 light.setSize(profile.size());
             }
+
         } catch (RuntimeException | LinkageError error) {
             faulted = true;
 
@@ -125,6 +183,8 @@ public final class GercNiagaraLights {
         AaapTransientLights.Handle previous = light;
 
         light = null;
+
+        lastColor = -1;
 
         if (previous == null) {
             return;

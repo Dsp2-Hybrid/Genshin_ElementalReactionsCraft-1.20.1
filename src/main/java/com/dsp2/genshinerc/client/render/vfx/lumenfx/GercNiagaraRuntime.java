@@ -88,7 +88,7 @@ public final class GercNiagaraRuntime {
             this.handle = handle;
             this.channel = channel;
             this.position = position;
-            this.lights = new GercNiagaraLights(definition.light());
+            this.lights = new GercNiagaraLights(definition);
         }
 
         public long id() {
@@ -194,6 +194,7 @@ public final class GercNiagaraRuntime {
                     && Float.isFinite(blue)
                     && Float.isFinite(alpha)) {
                 handle.setColor(red, green, blue, alpha);
+                lights.setTint(red, green, blue);
             }
         }
 

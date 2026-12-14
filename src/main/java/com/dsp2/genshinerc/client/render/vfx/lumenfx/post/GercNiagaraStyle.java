@@ -278,6 +278,34 @@ public final class GercNiagaraStyle {
 
     private static long frames;
 
+    private static Profile lastAppliedLightStyle = NEUTRAL;
+
+    private static long lastAppliedLightStyleTime;
+
+    public static Profile appliedLightStyle() {
+        if (!enabled || failed) {
+            return NEUTRAL;
+        }
+
+        if (lastAppliedLightStyleTime == 0L) {
+            return NEUTRAL;
+        }
+
+        long elapsed = System.nanoTime() - lastAppliedLightStyleTime;
+
+        if (elapsed < 0L || elapsed > 300_000_000L) {
+            return NEUTRAL;
+        }
+
+        Profile selected = current();
+
+        if (selected.neutral() || !selected.equals(lastAppliedLightStyle)) {
+            return NEUTRAL;
+        }
+
+        return lastAppliedLightStyle;
+    }
+
     private static String mode = "NEUTRAL";
 
     private GercNiagaraStyle() {
@@ -605,6 +633,9 @@ public final class GercNiagaraStyle {
             );
 
             frames++;
+
+            lastAppliedLightStyle = profile;
+            lastAppliedLightStyleTime = System.nanoTime();
         } catch (Exception | LinkageError error) {
             failed = true;
 

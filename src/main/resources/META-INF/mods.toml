@@ -67,3 +67,10 @@ mandatory=true
 versionRange="[1.0.0,)"
 ordering="AFTER"
 side="CLIENT"
+
+[[dependencies.genshinerc]]
+modId="lumenfx"
+mandatory=true
+versionRange="[0.4.1+hotfix2]"
+ordering="AFTER"
+side="CLIENT"

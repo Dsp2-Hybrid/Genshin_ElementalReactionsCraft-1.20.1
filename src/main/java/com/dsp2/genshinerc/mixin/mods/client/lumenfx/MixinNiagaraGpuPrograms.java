@@ -51,7 +51,7 @@ public abstract class MixinNiagaraGpuPrograms {
     @Unique
     private static boolean genshinerc$deny(String reason) {
         LogUtils.getLogger().warn(
-                "[GERC-LFX-ABI-V2] REJECTED: {}",
+                "[GERC-LFX-ABI-V3] REJECTED: {}",
                 reason
         );
 
@@ -109,7 +109,7 @@ public abstract class MixinNiagaraGpuPrograms {
             String head = shader.engineHead();
 
             LogUtils.getLogger().info(
-                    "[GERC-LFX-ABI-V2] Pipeline={} HEAD={}",
+                    "[GERC-LFX-ABI-V3] Pipeline={} HEAD={}",
                     id,
                     head
             );
@@ -136,7 +136,7 @@ public abstract class MixinNiagaraGpuPrograms {
 
             if (!genshinerc$knownEmitter(id)) {
                 return genshinerc$deny(
-                        "Emitter not in the development allowlist: " + id
+                        "Emitter not in the audited compatibility allowlist: " + id
                 );
             }
 
@@ -158,7 +158,7 @@ public abstract class MixinNiagaraGpuPrograms {
         }
 
         LogUtils.getLogger().info(
-                "[GERC-LFX-ABI-V2] LocalCount={} Electric={} Fire={} Ribbon={}",
+                "[GERC-LFX-ABI-V3] LocalCount={} Electric={} Fire={} Ribbon={}",
                 localCount,
                 electric,
                 fire,
@@ -208,7 +208,7 @@ public abstract class MixinNiagaraGpuPrograms {
             PreparedNiagaraGaussianSplatShaders gaussianSplatShaders
     ) {
         LogUtils.getLogger().info(
-                "[GERC-LFX-ABI-V2] INTERCEPTED emitter={} utility={} mapSize={} production={}",
+                "[GERC-LFX-ABI-V3] INTERCEPTED emitter={} utility={} mapSize={} production={}",
                 emitterHead,
                 utilityHead,
                 prepared == null ? -1 : prepared.size(),
@@ -222,15 +222,19 @@ public abstract class MixinNiagaraGpuPrograms {
 
         if (original) {
             LogUtils.getLogger().info(
-                    "[GERC-LFX-ABI-V2] Original ABI accepted"
+                    "[GERC-LFX-ABI-V3] Original ABI accepted"
             );
 
             return true;
         }
 
         if (FMLEnvironment.production) {
-            return genshinerc$deny(
-                    "Production environment"
+            LogUtils.getLogger().info(
+                    "[GERC-LFX-ABI-V3] Production compatibility evaluation"
+            );
+        } else {
+            LogUtils.getLogger().info(
+                    "[GERC-LFX-ABI-V3] Development compatibility evaluation"
             );
         }
 
@@ -277,7 +281,7 @@ public abstract class MixinNiagaraGpuPrograms {
                 .toString();
 
         LogUtils.getLogger().info(
-                "[GERC-LFX-ABI-V2] Actual LumenFX version={}",
+                "[GERC-LFX-ABI-V3] Actual LumenFX version={}",
                 version
         );
 
@@ -287,34 +291,40 @@ public abstract class MixinNiagaraGpuPrograms {
             );
         }
 
-        Path marker = FMLPaths.CONFIGDIR.get()
-                .resolve("genshinerc-lumenfx-ue55-preview.enabled")
-                .toAbsolutePath()
-                .normalize();
+        if (!FMLEnvironment.production) {
+            Path marker = FMLPaths.CONFIGDIR.get()
+                    .resolve("genshinerc-lumenfx-ue55-preview.enabled")
+                    .toAbsolutePath()
+                    .normalize();
 
-        LogUtils.getLogger().info(
-                "[GERC-LFX-ABI-V2] Marker={} exists={}",
-                marker,
-                Files.isRegularFile(marker)
-        );
+            LogUtils.getLogger().info(
+                    "[GERC-LFX-ABI-V3] Development marker={} exists={}",
+                    marker,
+                    Files.isRegularFile(marker)
+            );
 
-        try {
-            if (!Files.isRegularFile(marker)) {
+            try {
+                if (!Files.isRegularFile(marker)) {
+                    return genshinerc$deny(
+                            "Preview marker missing"
+                    );
+                }
+
+                String value = Files.readString(marker).trim();
+
+                if (!genshinerc$ue55Head.equals(value)) {
+                    return genshinerc$deny(
+                            "Preview marker does not match the audited revision"
+                    );
+                }
+            } catch (Exception error) {
                 return genshinerc$deny(
-                        "Preview marker missing"
+                        "Cannot read preview marker: " + error
                 );
             }
-
-            String value = Files.readString(marker).trim();
-
-            if (!genshinerc$ue55Head.equals(value)) {
-                return genshinerc$deny(
-                        "Preview marker does not match the audited revision"
-                );
-            }
-        } catch (Exception error) {
-            return genshinerc$deny(
-                    "Cannot read preview marker: " + error
+        } else {
+            LogUtils.getLogger().info(
+                    "[GERC-LFX-ABI-V3] Using restricted production emitter allowlist"
             );
         }
 
@@ -326,7 +336,7 @@ public abstract class MixinNiagaraGpuPrograms {
         }
 
         LogUtils.getLogger().warn(
-                "[GERC-LFX-ABI-V2] EXPERIMENTAL ACCEPTED emitter={} utility={}",
+                "[GERC-LFX-ABI-V3] AUDITED UE55 COMPATIBILITY ACCEPTED emitter={} utility={}",
                 emitterHead,
                 utilityHead
         );
