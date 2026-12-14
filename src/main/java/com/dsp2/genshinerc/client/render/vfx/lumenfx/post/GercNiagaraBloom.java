@@ -1,0 +1,948 @@
+package com.dsp2.genshinerc.client.render.vfx.lumenfx.post;
+
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraRuntime;
+import com.kltyton.lumenfx.gpu.gl.DirectGlTextureView;
+import com.kltyton.lumenfx.gpu.texture.LumenRenderTarget;
+import com.mojang.blaze3d.systems.RenderSystem;
+import com.mojang.logging.LogUtils;
+import net.minecraft.client.Minecraft;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengl.GL12;
+import org.lwjgl.opengl.GL13;
+import org.lwjgl.opengl.GL20;
+import org.lwjgl.opengl.GL30;
+import org.lwjgl.opengl.GL33;
+import org.lwjgl.opengl.GL42;
+import org.lwjgl.opengl.GL43;
+import org.slf4j.Logger;
+
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
+
+@SuppressWarnings({"deprecation", "removal"})
+public final class GercNiagaraBloom {
+
+    private static final Logger LOGGER = LogUtils.getLogger();
+
+    private static final int LEVELS = 4;
+
+    private static final int[] BLOOM = new int[LEVELS];
+    private static final int[] TEMP = new int[LEVELS];
+
+    private static final int[] WIDTHS = new int[LEVELS];
+    private static final int[] HEIGHTS = new int[LEVELS];
+
+    private static int width;
+    private static int height;
+
+    private static int beforeTexture;
+
+    private static int extractProgram;
+    private static int downsampleProgram;
+    private static int blurProgram;
+    private static int compositeProgram;
+    private static int sampler;
+
+    private static boolean enabled;
+    private static boolean failed;
+    private static boolean captured;
+
+    private static long lastActiveTime;
+
+    private static long beginCalls;
+    private static long captures;
+    private static long composites;
+    private static long dispatches;
+    private static long unsupported;
+    private static long rebuilds;
+    private static long failures;
+
+    private static String lastState = "IDLE";
+
+    private static int debugMode;
+
+    private static float intensity = 1.20F;
+    private static float threshold = 0.48F;
+    private static float knee = 0.55F;
+    private static float radius = 1.15F;
+    private static float scatter = 0.85F;
+    private static float saturation = 1.10F;
+    private static float highlightLimit = 6.0F;
+    private static float anamorphic;
+
+    private static float red = 1.0F;
+    private static float green = 1.0F;
+    private static float blue = 1.0F;
+
+    private GercNiagaraBloom() {
+    }
+
+    public static void begin(LumenRenderTarget target) {
+        captured = false;
+
+        beginCalls++;
+
+        if (!enabled || failed) {
+            return;
+        }
+
+        if (!RenderSystem.isOnRenderThread()) {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.level == null) {
+            return;
+        }
+
+        long now = System.nanoTime();
+
+        if (GercNiagaraRuntime.count() > 0) {
+            lastActiveTime = now;
+        }
+
+        if (lastActiveTime == 0L
+                || now - lastActiveTime > 1_000_000_000L) {
+            lastState = "NO_ACTIVE_EFFECT";
+            return;
+        }
+
+        if (!GL.getCapabilities().OpenGL43) {
+            lastState = "OPENGL_43_UNAVAILABLE";
+            return;
+        }
+
+        try (State ignored = new State()) {
+            DirectGlTextureView view = resolve(target);
+
+            if (view == null) {
+                return;
+            }
+
+            int w = view.getWidth(0);
+            int h = view.getHeight(0);
+
+            int input = view.glHandle();
+
+            if (!validScene(input, w, h)) {
+                return;
+            }
+
+            ensurePrograms();
+            ensureTextures(w, h);
+
+            GL43.glCopyImageSubData(
+                    input,
+                    GL11.GL_TEXTURE_2D,
+                    0,
+                    0, 0, 0,
+                    beforeTexture,
+                    GL11.GL_TEXTURE_2D,
+                    0,
+                    0, 0, 0,
+                    w, h, 1
+            );
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                            | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+            );
+
+            captured = true;
+            captures++;
+
+            lastState = "CAPTURED";
+        } catch (IOException | RuntimeException | LinkageError error) {
+            fail("capture", error);
+        }
+    }
+
+    public static void composite(LumenRenderTarget target) {
+        if (!enabled || !captured || failed) {
+            return;
+        }
+
+        captured = false;
+
+        if (!RenderSystem.isOnRenderThread()) {
+            return;
+        }
+
+        try (State ignored = new State()) {
+            DirectGlTextureView view = resolve(target);
+
+            if (view == null) {
+                return;
+            }
+
+            int scene = view.glHandle();
+
+            if (view.getWidth(0) != width
+                    || view.getHeight(0) != height) {
+                lastState = "SIZE_CHANGED";
+                return;
+            }
+
+            if (!validScene(scene, width, height)) {
+                return;
+            }
+
+            if (scene == beforeTexture) {
+                lastState = "INVALID_ALIAS";
+                return;
+            }
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                            | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+            );
+
+            GL20.glUseProgram(extractProgram);
+
+            bindTexture(0, beforeTexture);
+            bindTexture(1, scene);
+
+            uniform(extractProgram, "Threshold", threshold);
+            uniform(extractProgram, "SoftKnee", knee);
+            uniform(extractProgram, "HighlightLimit", highlightLimit);
+            uniform(extractProgram, "Saturation", saturation);
+
+            bindOutput(BLOOM[0]);
+
+            dispatch(WIDTHS[0], HEIGHTS[0]);
+
+            for (int i = 1; i < LEVELS; i++) {
+                GL20.glUseProgram(downsampleProgram);
+
+                bindTexture(0, BLOOM[i - 1]);
+
+                bindOutput(BLOOM[i]);
+
+                dispatch(WIDTHS[i], HEIGHTS[i]);
+            }
+
+            GL20.glUseProgram(blurProgram);
+
+            int direction = GL20.glGetUniformLocation(
+                    blurProgram,
+                    "Direction"
+            );
+
+            for (int i = 0; i < LEVELS; i++) {
+                uniform(
+                        blurProgram,
+                        "Radius",
+                        radius * (1.0F + i * 0.08F)
+                );
+
+                GL20.glUniform2f(direction, 1.0F, 0.0F);
+
+                bindTexture(0, BLOOM[i]);
+                bindOutput(TEMP[i]);
+
+                dispatch(WIDTHS[i], HEIGHTS[i]);
+
+                GL20.glUniform2f(direction, 0.0F, 1.0F);
+
+                bindTexture(0, TEMP[i]);
+                bindOutput(BLOOM[i]);
+
+                dispatch(WIDTHS[i], HEIGHTS[i]);
+            }
+
+            GL20.glUseProgram(compositeProgram);
+
+            for (int i = 0; i < LEVELS; i++) {
+                bindTexture(i, BLOOM[i]);
+            }
+
+            uniform(compositeProgram, "Intensity", intensity);
+            uniform(compositeProgram, "Scatter", scatter);
+            uniform(compositeProgram, "Anamorphic", anamorphic);
+
+            GL20.glUniform3f(
+                    GL20.glGetUniformLocation(
+                            compositeProgram,
+                            "Tint"
+                    ),
+                    red,
+                    green,
+                    blue
+            );
+
+            GL20.glUniform1i(
+                    GL20.glGetUniformLocation(
+                            compositeProgram,
+                            "DebugMode"
+                    ),
+                    debugMode
+            );
+
+            GL42.glBindImageTexture(
+                    0,
+                    scene,
+                    0,
+                    false,
+                    0,
+                    org.lwjgl.opengl.GL15.GL_READ_WRITE,
+                    GL30.GL_RGBA16F
+            );
+
+            dispatch(width, height);
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                            | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                            | GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                            | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+            );
+
+            composites++;
+            lastState = "COMPOSITED";
+        } catch (RuntimeException | LinkageError error) {
+            fail("composite", error);
+        }
+    }
+
+    private static DirectGlTextureView resolve(
+            LumenRenderTarget target
+    ) {
+        if (target == null) {
+            lastState = "NULL_TARGET";
+            return null;
+        }
+
+        Object color = target.getColorTextureView();
+
+        if (!(color instanceof DirectGlTextureView view)) {
+            lastState = "NOT_DIRECT_GL";
+            return null;
+        }
+
+        if (view.isClosed()
+                || view.glHandle() <= 0
+                || view.glFboMipLevel() != 0
+                || view.glTexture().glTarget()
+                != GL11.GL_TEXTURE_2D) {
+            lastState = "UNSUPPORTED_VIEW";
+            return null;
+        }
+
+        return view;
+    }
+
+    private static boolean validScene(
+            int texture,
+            int w,
+            int h
+    ) {
+        if (texture <= 0 || w < 2 || h < 2) {
+            lastState = "INVALID_SIZE";
+            return false;
+        }
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+
+        GL11.glBindTexture(
+                GL11.GL_TEXTURE_2D,
+                texture
+        );
+
+        int format = GL11.glGetTexLevelParameteri(
+                GL11.GL_TEXTURE_2D,
+                0,
+                GL11.GL_TEXTURE_INTERNAL_FORMAT
+        );
+
+        int actualWidth = GL11.glGetTexLevelParameteri(
+                GL11.GL_TEXTURE_2D,
+                0,
+                GL11.GL_TEXTURE_WIDTH
+        );
+
+        int actualHeight = GL11.glGetTexLevelParameteri(
+                GL11.GL_TEXTURE_2D,
+                0,
+                GL11.GL_TEXTURE_HEIGHT
+        );
+
+        if (actualWidth != w || actualHeight != h) {
+            lastState = "TEXTURE_SIZE_MISMATCH";
+            return false;
+        }
+
+        if (format != GL30.GL_RGBA16F) {
+            unsupported++;
+
+            lastState = "FORMAT_0x"
+                    + Integer.toHexString(format);
+
+            return false;
+        }
+
+        return true;
+    }
+
+    private static void ensurePrograms() throws IOException {
+        if (extractProgram == 0) {
+            extractProgram = program("extract.comp");
+        }
+
+        if (downsampleProgram == 0) {
+            downsampleProgram = program("downsample.comp");
+        }
+
+        if (blurProgram == 0) {
+            blurProgram = program("blur.comp");
+        }
+
+        if (compositeProgram == 0) {
+            compositeProgram = program("composite.comp");
+        }
+
+        if (sampler == 0) {
+            sampler = GL33.glGenSamplers();
+
+            GL33.glSamplerParameteri(
+                    sampler,
+                    GL11.GL_TEXTURE_MIN_FILTER,
+                    GL11.GL_LINEAR
+            );
+
+            GL33.glSamplerParameteri(
+                    sampler,
+                    GL11.GL_TEXTURE_MAG_FILTER,
+                    GL11.GL_LINEAR
+            );
+
+            GL33.glSamplerParameteri(
+                    sampler,
+                    GL11.GL_TEXTURE_WRAP_S,
+                    GL12.GL_CLAMP_TO_EDGE
+            );
+
+            GL33.glSamplerParameteri(
+                    sampler,
+                    GL11.GL_TEXTURE_WRAP_T,
+                    GL12.GL_CLAMP_TO_EDGE
+            );
+        }
+    }
+
+    private static int program(String filename)
+            throws IOException {
+        ResourceLocation id = new ResourceLocation(
+                "genshinerc",
+                "shaders/gerc_niagara_bloom/" + filename
+        );
+
+        String source;
+
+        try (InputStream stream =
+                     Minecraft.getInstance()
+                             .getResourceManager()
+                             .getResourceOrThrow(id)
+                             .open()) {
+            source = new String(
+                    stream.readAllBytes(),
+                    StandardCharsets.UTF_8
+            );
+        }
+
+        int shader = GL20.glCreateShader(
+                GL43.GL_COMPUTE_SHADER
+        );
+
+        int program = 0;
+
+        try {
+            GL20.glShaderSource(shader, source);
+            GL20.glCompileShader(shader);
+
+            if (GL20.glGetShaderi(
+                    shader,
+                    GL20.GL_COMPILE_STATUS
+            ) == GL11.GL_FALSE) {
+                throw new IllegalStateException(
+                        filename + ": "
+                                + GL20.glGetShaderInfoLog(shader)
+                );
+            }
+
+            program = GL20.glCreateProgram();
+
+            GL20.glAttachShader(program, shader);
+
+            GL20.glLinkProgram(program);
+
+            if (GL20.glGetProgrami(
+                    program,
+                    GL20.GL_LINK_STATUS
+            ) == GL11.GL_FALSE) {
+                throw new IllegalStateException(
+                        filename + ": "
+                                + GL20.glGetProgramInfoLog(program)
+                );
+            }
+
+            return program;
+        } catch (RuntimeException error) {
+            if (program != 0) {
+                GL20.glDeleteProgram(program);
+            }
+
+            throw error;
+        } finally {
+            GL20.glDeleteShader(shader);
+        }
+    }
+
+    private static void ensureTextures(int w, int h) {
+        if (width == w
+                && height == h
+                && beforeTexture != 0) {
+            return;
+        }
+
+        releaseTextures();
+
+        beforeTexture = createTexture(w, h);
+
+        int currentWidth = w;
+        int currentHeight = h;
+
+        for (int i = 0; i < LEVELS; i++) {
+            currentWidth = Math.max(
+                    1,
+                    (currentWidth + 1) / 2
+            );
+
+            currentHeight = Math.max(
+                    1,
+                    (currentHeight + 1) / 2
+            );
+
+            WIDTHS[i] = currentWidth;
+            HEIGHTS[i] = currentHeight;
+
+            BLOOM[i] = createTexture(
+                    currentWidth,
+                    currentHeight
+            );
+
+            TEMP[i] = createTexture(
+                    currentWidth,
+                    currentHeight
+            );
+        }
+
+        width = w;
+        height = h;
+
+        rebuilds++;
+
+        LOGGER.info(
+                "[GERC-Bloom] Allocated {}x{} HDR targets, levels={}",
+                width,
+                height,
+                LEVELS
+        );
+    }
+
+    private static int createTexture(int w, int h) {
+        int texture = GL11.glGenTextures();
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE0);
+
+        GL11.glBindTexture(
+                GL11.GL_TEXTURE_2D,
+                texture
+        );
+
+        GL42.glTexStorage2D(
+                GL11.GL_TEXTURE_2D,
+                1,
+                GL30.GL_RGBA16F,
+                w,
+                h
+        );
+
+        GL11.glTexParameteri(
+                GL11.GL_TEXTURE_2D,
+                GL11.GL_TEXTURE_MIN_FILTER,
+                GL11.GL_LINEAR
+        );
+
+        GL11.glTexParameteri(
+                GL11.GL_TEXTURE_2D,
+                GL11.GL_TEXTURE_MAG_FILTER,
+                GL11.GL_LINEAR
+        );
+
+        GL11.glTexParameteri(
+                GL11.GL_TEXTURE_2D,
+                GL11.GL_TEXTURE_WRAP_S,
+                GL12.GL_CLAMP_TO_EDGE
+        );
+
+        GL11.glTexParameteri(
+                GL11.GL_TEXTURE_2D,
+                GL11.GL_TEXTURE_WRAP_T,
+                GL12.GL_CLAMP_TO_EDGE
+        );
+
+        return texture;
+    }
+
+    private static void bindTexture(int unit, int texture) {
+        GL13.glActiveTexture(
+                GL13.GL_TEXTURE0 + unit
+        );
+
+        GL11.glBindTexture(
+                GL11.GL_TEXTURE_2D,
+                texture
+        );
+
+        GL33.glBindSampler(unit, sampler);
+    }
+
+    private static void bindOutput(int texture) {
+        GL42.glBindImageTexture(
+                0,
+                texture,
+                0,
+                false,
+                0,
+                org.lwjgl.opengl.GL15.GL_WRITE_ONLY,
+                GL30.GL_RGBA16F
+        );
+    }
+
+    private static void uniform(
+            int program,
+            String name,
+            float value
+    ) {
+        GL20.glUniform1f(
+                GL20.glGetUniformLocation(program, name),
+                value
+        );
+    }
+
+    private static void dispatch(int w, int h) {
+        GL43.glDispatchCompute(
+                (w + 7) / 8,
+                (h + 7) / 8,
+                1
+        );
+
+        GL42.glMemoryBarrier(
+                GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                        | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+        );
+
+        dispatches++;
+    }
+
+    private static void releaseTextures() {
+        if (beforeTexture != 0) {
+            GL11.glDeleteTextures(beforeTexture);
+            beforeTexture = 0;
+        }
+
+        for (int i = 0; i < LEVELS; i++) {
+            if (BLOOM[i] != 0) {
+                GL11.glDeleteTextures(BLOOM[i]);
+                BLOOM[i] = 0;
+            }
+
+            if (TEMP[i] != 0) {
+                GL11.glDeleteTextures(TEMP[i]);
+                TEMP[i] = 0;
+            }
+        }
+
+        width = 0;
+        height = 0;
+    }
+
+    public static void release() {
+        if (!RenderSystem.isOnRenderThread()) {
+            RenderSystem.recordRenderCall(
+                    GercNiagaraBloom::release
+            );
+
+            return;
+        }
+
+        releaseTextures();
+
+        if (extractProgram != 0) {
+            GL20.glDeleteProgram(extractProgram);
+            extractProgram = 0;
+        }
+
+        if (downsampleProgram != 0) {
+            GL20.glDeleteProgram(downsampleProgram);
+            downsampleProgram = 0;
+        }
+
+        if (blurProgram != 0) {
+            GL20.glDeleteProgram(blurProgram);
+            blurProgram = 0;
+        }
+
+        if (compositeProgram != 0) {
+            GL20.glDeleteProgram(compositeProgram);
+            compositeProgram = 0;
+        }
+
+        if (sampler != 0) {
+            GL33.glDeleteSamplers(sampler);
+            sampler = 0;
+        }
+
+        captured = false;
+        failed = false;
+        lastActiveTime = 0L;
+        lastState = "RELEASED";
+    }
+
+    private static void fail(
+            String operation,
+            Throwable error
+    ) {
+        failed = true;
+        captured = false;
+        failures++;
+
+        lastState = "FAILED_" + operation;
+
+        LOGGER.error(
+                "[GERC-Bloom] {} failed",
+                operation,
+                error
+        );
+    }
+
+    public static void setEnabled(boolean value) {
+        enabled = value;
+        captured = false;
+        failed = false;
+
+        if (!value) {
+            debugMode = 0;
+            lastState = "DISABLED";
+        } else {
+            lastState = "ENABLED";
+        }
+    }
+
+    public static boolean enabled() {
+        return enabled;
+    }
+
+    public static void debug(int mode) {
+        debugMode = Mth.clamp(mode, 0, 3);
+    }
+
+    public static void set(String key, float value) {
+        if (!Float.isFinite(value)) {
+            return;
+        }
+
+        switch (key) {
+            case "intensity" ->
+                    intensity = Mth.clamp(value, 0.0F, 8.0F);
+
+            case "threshold" ->
+                    threshold = Mth.clamp(value, 0.0F, 5.0F);
+
+            case "knee" ->
+                    knee = Mth.clamp(value, 0.01F, 1.0F);
+
+            case "radius" ->
+                    radius = Mth.clamp(value, 0.2F, 4.0F);
+
+            case "scatter" ->
+                    scatter = Mth.clamp(value, 0.0F, 4.0F);
+
+            case "saturation" ->
+                    saturation = Mth.clamp(value, 0.0F, 3.0F);
+
+            case "limit" ->
+                    highlightLimit = Mth.clamp(value, 0.1F, 64.0F);
+
+            case "anamorphic" ->
+                    anamorphic = Mth.clamp(value, 0.0F, 4.0F);
+
+            case "red" ->
+                    red = Mth.clamp(value, 0.0F, 4.0F);
+
+            case "green" ->
+                    green = Mth.clamp(value, 0.0F, 4.0F);
+
+            case "blue" ->
+                    blue = Mth.clamp(value, 0.0F, 4.0F);
+        }
+    }
+
+    public static void reset() {
+        intensity = 1.20F;
+        threshold = 0.48F;
+        knee = 0.55F;
+        radius = 1.15F;
+        scatter = 0.85F;
+        saturation = 1.10F;
+        highlightLimit = 6.0F;
+        anamorphic = 0.0F;
+
+        red = 1.0F;
+        green = 1.0F;
+        blue = 1.0F;
+
+        debugMode = 0;
+    }
+
+    public static String status() {
+        return "enabled=" + enabled
+                + " state=" + lastState
+                + " size=" + width + "x" + height
+                + " begins=" + beginCalls
+                + " captures=" + captures
+                + " composites=" + composites
+                + " dispatches=" + dispatches
+                + " rebuilds=" + rebuilds
+                + " unsupported=" + unsupported
+                + " failures=" + failures;
+    }
+
+    public static String parameters() {
+        return "intensity=" + intensity
+                + " threshold=" + threshold
+                + " knee=" + knee
+                + " radius=" + radius
+                + " scatter=" + scatter
+                + " saturation=" + saturation
+                + " limit=" + highlightLimit
+                + " anamorphic=" + anamorphic
+                + " tint=" + red + "," + green + "," + blue
+                + " debug=" + debugMode;
+    }
+
+    private static final class State implements AutoCloseable {
+
+        private final int program;
+        private final int activeTexture;
+
+        private final int[] textures = new int[4];
+        private final int[] samplers = new int[4];
+
+        private final int image;
+        private final int level;
+        private final boolean layered;
+        private final int layer;
+        private final int access;
+        private final int format;
+
+        private State() {
+            program = GL11.glGetInteger(
+                    GL20.GL_CURRENT_PROGRAM
+            );
+
+            activeTexture = GL11.glGetInteger(
+                    GL13.GL_ACTIVE_TEXTURE
+            );
+
+            for (int i = 0; i < 4; i++) {
+                GL13.glActiveTexture(
+                        GL13.GL_TEXTURE0 + i
+                );
+
+                textures[i] = GL11.glGetInteger(
+                        GL11.GL_TEXTURE_BINDING_2D
+                );
+
+                samplers[i] = GL30.glGetIntegeri(
+                        GL33.GL_SAMPLER_BINDING,
+                        i
+                );
+            }
+
+            image = GL30.glGetIntegeri(
+                    GL42.GL_IMAGE_BINDING_NAME,
+                    0
+            );
+
+            level = GL30.glGetIntegeri(
+                    GL42.GL_IMAGE_BINDING_LEVEL,
+                    0
+            );
+
+            layered = GL30.glGetIntegeri(
+                    GL42.GL_IMAGE_BINDING_LAYERED,
+                    0
+            ) != 0;
+
+            layer = GL30.glGetIntegeri(
+                    GL42.GL_IMAGE_BINDING_LAYER,
+                    0
+            );
+
+            access = GL30.glGetIntegeri(
+                    GL42.GL_IMAGE_BINDING_ACCESS,
+                    0
+            );
+
+            format = GL30.glGetIntegeri(
+                    GL42.GL_IMAGE_BINDING_FORMAT,
+                    0
+            );
+
+            GL13.glActiveTexture(activeTexture);
+        }
+
+        @Override
+        public void close() {
+            GL42.glBindImageTexture(
+                    0,
+                    image,
+                    image == 0 ? 0 : level,
+                    image != 0 && layered,
+                    image == 0 ? 0 : layer,
+                    image == 0
+                            ? org.lwjgl.opengl.GL15.GL_READ_ONLY
+                            : access,
+                    image == 0
+                            ? GL30.GL_RGBA16F
+                            : format
+            );
+
+            for (int i = 0; i < 4; i++) {
+                GL13.glActiveTexture(
+                        GL13.GL_TEXTURE0 + i
+                );
+
+                GL11.glBindTexture(
+                        GL11.GL_TEXTURE_2D,
+                        textures[i]
+                );
+
+                GL33.glBindSampler(
+                        i,
+                        samplers[i]
+                );
+            }
+
+            GL13.glActiveTexture(activeTexture);
+
+            GL20.glUseProgram(program);
+        }
+    }
+}

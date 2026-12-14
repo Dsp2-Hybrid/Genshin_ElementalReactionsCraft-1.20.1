@@ -1,0 +1,118 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0)
+uniform sampler2D InputScene;
+
+layout(rgba16f, binding = 0)
+writeonly uniform image2D OutputImage;
+
+uniform vec2 Direction;
+
+uniform float Radius;
+
+float gaussian(float position, float inverseVariance) {
+    return exp(
+        -position
+        * position
+        * inverseVariance
+    );
+}
+
+void main() {
+    ivec2 p = ivec2(
+        gl_GlobalInvocationID.xy
+    );
+
+    ivec2 size = imageSize(
+        OutputImage
+    );
+
+    if (any(greaterThanEqual(p, size))) {
+        return;
+    }
+
+    vec2 texel = 1.0 / vec2(size);
+
+    vec2 uv = (
+        vec2(p) + vec2(0.5)
+    ) * texel;
+
+    vec2 axis = Direction * texel;
+
+    float sigma = clamp(
+        0.52 + Radius * 0.94,
+        0.65,
+        3.0
+    );
+
+    float inverseVariance =
+        0.5 / (sigma * sigma);
+
+    vec3 color = textureLod(
+        InputScene,
+        uv,
+        0.0
+    ).rgb;
+
+    float total = 1.0;
+
+    for (int i = 1; i <= 7; i += 2) {
+        float first = float(i);
+
+        float second = first + 1.0;
+
+        float w0 = gaussian(
+            first,
+            inverseVariance
+        );
+
+        float w1 = gaussian(
+            second,
+            inverseVariance
+        );
+
+        float weight = w0 + w1;
+
+        if (weight < 0.000001) {
+            break;
+        }
+
+        float offset = (
+            first * w0
+            + second * w1
+        ) / weight;
+
+        vec2 delta = axis * offset;
+
+        vec3 positive = textureLod(
+            InputScene,
+            uv + delta,
+            0.0
+        ).rgb;
+
+        vec3 negative = textureLod(
+            InputScene,
+            uv - delta,
+            0.0
+        ).rgb;
+
+        color += (
+            positive + negative
+        ) * weight;
+
+        total += weight * 2.0;
+    }
+
+    color /= max(
+        total,
+        0.000001
+    );
+
+    imageStore(
+        OutputImage,
+        p,
+        vec4(color, 1.0)
+    );
+}

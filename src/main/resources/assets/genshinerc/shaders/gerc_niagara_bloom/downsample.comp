@@ -1,0 +1,114 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0)
+uniform sampler2D InputScene;
+
+layout(rgba16f, binding = 0)
+writeonly uniform image2D OutputImage;
+
+vec3 readColor(vec2 uv) {
+    return max(
+        textureLod(
+            InputScene,
+            uv,
+            0.0
+        ).rgb,
+        vec3(0.0)
+    );
+}
+
+void main() {
+    ivec2 p = ivec2(
+        gl_GlobalInvocationID.xy
+    );
+
+    ivec2 outputSize = imageSize(
+        OutputImage
+    );
+
+    if (any(greaterThanEqual(p, outputSize))) {
+        return;
+    }
+
+    vec2 inputSize = vec2(
+        textureSize(InputScene, 0)
+    );
+
+    vec2 texel = 1.0 / inputSize;
+
+    vec2 uv = (
+        vec2(p) + vec2(0.5)
+    ) / vec2(outputSize);
+
+    vec3 a = readColor(
+        uv + texel * vec2(-2.0, 2.0)
+    );
+
+    vec3 b = readColor(
+        uv + texel * vec2(0.0, 2.0)
+    );
+
+    vec3 c = readColor(
+        uv + texel * vec2(2.0, 2.0)
+    );
+
+    vec3 d = readColor(
+        uv + texel * vec2(-2.0, 0.0)
+    );
+
+    vec3 e = readColor(uv);
+
+    vec3 f = readColor(
+        uv + texel * vec2(2.0, 0.0)
+    );
+
+    vec3 g = readColor(
+        uv + texel * vec2(-2.0, -2.0)
+    );
+
+    vec3 h = readColor(
+        uv + texel * vec2(0.0, -2.0)
+    );
+
+    vec3 i = readColor(
+        uv + texel * vec2(2.0, -2.0)
+    );
+
+    vec3 j = readColor(
+        uv + texel * vec2(-1.0, 1.0)
+    );
+
+    vec3 k = readColor(
+        uv + texel * vec2(1.0, 1.0)
+    );
+
+    vec3 l = readColor(
+        uv + texel * vec2(-1.0, -1.0)
+    );
+
+    vec3 m = readColor(
+        uv + texel * vec2(1.0, -1.0)
+    );
+
+    vec3 result = e * 0.125;
+
+    result += (
+        a + c + g + i
+    ) * 0.03125;
+
+    result += (
+        b + d + f + h
+    ) * 0.0625;
+
+    result += (
+        j + k + l + m
+    ) * 0.125;
+
+    imageStore(
+        OutputImage,
+        p,
+        vec4(result, 1.0)
+    );
+}

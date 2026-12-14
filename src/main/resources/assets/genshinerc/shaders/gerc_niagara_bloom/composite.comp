@@ -1,0 +1,309 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D Bloom0;
+layout(binding = 1) uniform sampler2D Bloom1;
+layout(binding = 2) uniform sampler2D Bloom2;
+layout(binding = 3) uniform sampler2D Bloom3;
+
+layout(rgba16f, binding = 0)
+uniform image2D SceneImage;
+
+uniform float Intensity;
+uniform float Scatter;
+uniform float Anamorphic;
+uniform vec3 Tint;
+uniform int DebugMode;
+
+const vec3 LUMA = vec3(
+    0.2126,
+    0.7152,
+    0.0722
+);
+
+vec4 cubicWeights(float x) {
+    float x2 = x * x;
+    float x3 = x2 * x;
+
+    return vec4(
+        (1.0 - 3.0 * x + 3.0 * x2 - x3) / 6.0,
+        (4.0 - 6.0 * x2 + 3.0 * x3) / 6.0,
+        (1.0 + 3.0 * x + 3.0 * x2 - 3.0 * x3) / 6.0,
+        x3 / 6.0
+    );
+}
+
+vec3 sampleCubic(
+    sampler2D source,
+    vec2 uv
+) {
+    vec2 size = vec2(
+        textureSize(source, 0)
+    );
+
+    vec2 position = uv * size - 0.5;
+
+    vec2 base = floor(position);
+
+    vec2 fraction = fract(position);
+
+    vec4 wx = cubicWeights(fraction.x);
+    vec4 wy = cubicWeights(fraction.y);
+
+    vec2 gx = vec2(
+        wx.x + wx.y,
+        wx.z + wx.w
+    );
+
+    vec2 gy = vec2(
+        wy.x + wy.y,
+        wy.z + wy.w
+    );
+
+    vec2 x = vec2(
+        base.x - 1.0 + wx.y / max(gx.x, 0.000001),
+        base.x + 1.0 + wx.w / max(gx.y, 0.000001)
+    );
+
+    vec2 y = vec2(
+        base.y - 1.0 + wy.y / max(gy.x, 0.000001),
+        base.y + 1.0 + wy.w / max(gy.y, 0.000001)
+    );
+
+    x = (x + 0.5) / size.x;
+    y = (y + 0.5) / size.y;
+
+    vec3 a = textureLod(
+        source,
+        vec2(x.x, y.x),
+        0.0
+    ).rgb;
+
+    vec3 b = textureLod(
+        source,
+        vec2(x.y, y.x),
+        0.0
+    ).rgb;
+
+    vec3 c = textureLod(
+        source,
+        vec2(x.x, y.y),
+        0.0
+    ).rgb;
+
+    vec3 d = textureLod(
+        source,
+        vec2(x.y, y.y),
+        0.0
+    ).rgb;
+
+    return
+        a * gx.x * gy.x
+        + b * gx.y * gy.x
+        + c * gx.x * gy.y
+        + d * gx.y * gy.y;
+}
+
+vec3 sampleAnamorphic(
+    vec2 uv,
+    vec2 sceneSize
+) {
+    vec2 axis = vec2(
+        1.0 / sceneSize.x,
+        0.0
+    );
+
+    float spread = clamp(
+        Anamorphic,
+        0.0,
+        4.0
+    );
+
+    float width = 3.0 + spread * 2.5;
+
+    vec3 color = textureLod(
+        Bloom2,
+        uv,
+        0.0
+    ).rgb;
+
+    float total = 1.0;
+
+    for (int i = 1; i <= 6; i++) {
+        float x = float(i);
+
+        float weight = exp(
+            -0.095 * x * x
+        );
+
+        vec2 offset = axis * x * width;
+
+        vec3 a = textureLod(
+            Bloom2,
+            uv + offset,
+            0.0
+        ).rgb;
+
+        vec3 b = textureLod(
+            Bloom2,
+            uv - offset,
+            0.0
+        ).rgb;
+
+        color += (a + b) * weight;
+
+        total += weight * 2.0;
+    }
+
+    return color / total;
+}
+
+vec3 softenHighlights(vec3 color) {
+    float peak = max(
+        color.r,
+        max(color.g, color.b)
+    );
+
+    if (peak <= 0.000001) {
+        return vec3(0.0);
+    }
+
+    float mapped = peak / (
+        1.0 + peak * 0.38
+    );
+
+    color *= mapped / peak;
+
+    float luminance = dot(
+        color,
+        LUMA
+    );
+
+    float whitening = smoothstep(
+        0.65,
+        2.2,
+        peak
+    ) * 0.14;
+
+    return mix(
+        color,
+        vec3(luminance),
+        whitening
+    );
+}
+
+void main() {
+    ivec2 p = ivec2(
+        gl_GlobalInvocationID.xy
+    );
+
+    ivec2 size = imageSize(
+        SceneImage
+    );
+
+    if (any(greaterThanEqual(p, size))) {
+        return;
+    }
+
+    vec2 uv = (
+        vec2(p) + vec2(0.5)
+    ) / vec2(size);
+
+    vec3 a = textureLod(
+        Bloom0,
+        uv,
+        0.0
+    ).rgb;
+
+    vec3 b = sampleCubic(
+        Bloom1,
+        uv
+    );
+
+    vec3 c = sampleCubic(
+        Bloom2,
+        uv
+    );
+
+    vec3 d = sampleCubic(
+        Bloom3,
+        uv
+    );
+
+    float scatter = clamp(
+        Scatter,
+        0.0,
+        4.0
+    );
+
+    vec4 weights = vec4(
+        0.48,
+        0.28,
+        0.16 * scatter,
+        0.08 * scatter
+    );
+
+    weights /= max(
+        dot(weights, vec4(1.0)),
+        0.000001
+    );
+
+    vec3 glow =
+        a * weights.x
+        + b * weights.y
+        + c * weights.z
+        + d * weights.w;
+
+    if (Anamorphic > 0.001) {
+        vec3 horizontal = sampleAnamorphic(
+            uv,
+            vec2(size)
+        );
+
+        glow += horizontal
+            * min(Anamorphic, 4.0)
+            * 0.13;
+    }
+
+    glow *= max(
+        Tint,
+        vec3(0.0)
+    );
+
+    glow *= Intensity * 0.90;
+
+    glow = softenHighlights(glow);
+
+    vec4 scene = imageLoad(
+        SceneImage,
+        p
+    );
+
+    vec3 result = scene.rgb + glow;
+
+    if (DebugMode == 1) {
+        result = glow;
+    }
+
+    if (DebugMode == 2) {
+        result = a;
+    }
+
+    if (DebugMode == 3) {
+        result = d;
+    }
+
+    if (any(isnan(result)) || any(isinf(result))) {
+        result = scene.rgb;
+    }
+
+    imageStore(
+        SceneImage,
+        p,
+        vec4(
+            min(result, vec3(65000.0)),
+            scene.a
+        )
+    );
+}
