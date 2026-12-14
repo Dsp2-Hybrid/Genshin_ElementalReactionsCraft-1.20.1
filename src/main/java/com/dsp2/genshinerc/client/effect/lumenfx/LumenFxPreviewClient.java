@@ -1,11 +1,12 @@
 package com.dsp2.genshinerc.client.effect.lumenfx;
 
+import com.mojang.brigadier.arguments.LongArgumentType;
+import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
@@ -14,47 +15,35 @@ import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import org.slf4j.Logger;
-import com.mojang.logging.LogUtils;
 
-import java.lang.reflect.InvocationTargetException;
-import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 
-@SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(
         modid = "genshinerc",
         value = Dist.CLIENT,
         bus = Mod.EventBusSubscriber.Bus.FORGE
 )
 public final class LumenFxPreviewClient {
+
     private static final Logger LOGGER = LogUtils.getLogger();
 
-    private static final ResourceLocation EFFECT =
-            new ResourceLocation(
-                    "genshinerc",
-                    "effects/ns_slashtrail_electric_mc"
-            );
-
-    private static final ResourceLocation JSON =
-            new ResourceLocation(
-                    "genshinerc",
-                    "lumenfx/effects/effects/ns_slashtrail_electric_mc.json"
-            );
-
-    private static final String API_CLASS =
-            "com.kltyton.lumenfx.api.client.VfxEffects";
-
-    private static final String HANDLE_CLASS =
-            "com.kltyton.lumenfx.api.client.EffectHandle";
-
-    private static final String POSE_CLASS =
-            "com.kltyton.lumenfx.api.client.EffectHandle$Pose";
-
-    private static final int PLAY_TICKS = 60;
-    private static final int FOLLOW_TICKS = 400;
     private static final int SWING_TICKS = 24;
 
-    private static Api api;
-    private static Session active;
+    private static final List<Preview> PREVIEWS =
+            new ArrayList<>();
+
+    private static ClientLevel currentLevel;
+
+    private static boolean followRequested;
+    private static int followRetry;
+    private static int followRestarts;
+    private static int followFailureStreak;
+
+    private static boolean lastWet;
+    private static boolean wetInitialized;
+
+    private static String lastPreviewEnd = "NONE";
 
     private LumenFxPreviewClient() {
     }
@@ -62,203 +51,32 @@ public final class LumenFxPreviewClient {
     private enum Mode {
         PLAY,
         FOLLOW,
-        SWING
+        SWING,
+        PERSISTENT,
+        ATTACH
     }
 
-    private static final class Session {
-        private final ClientLevel level;
-        private final Object handle;
+    private static final class Preview {
+
         private final Mode mode;
+        private final GercNiagaraRuntime.Instance instance;
         private final Vec3 origin;
         private final Vec3 forward;
         private final Vec3 right;
-        private int age;
 
-        private Session(
-                ClientLevel level,
-                Object handle,
+        private Preview(
                 Mode mode,
+                GercNiagaraRuntime.Instance instance,
                 Vec3 origin,
                 Vec3 forward,
                 Vec3 right
         ) {
-            this.level = level;
-            this.handle = handle;
             this.mode = mode;
+            this.instance = instance;
             this.origin = origin;
             this.forward = forward;
             this.right = right;
         }
-    }
-
-    private static final class Api {
-        private final Method hasEffect;
-        private final Method spawn;
-        private final Method close;
-        private final Method isAlive;
-        private final Method setBladeSegment;
-        private final Method setPose;
-        private final Method poseAt;
-
-        private Api() throws ReflectiveOperationException {
-            Class<?> effectsType = Class.forName(API_CLASS);
-            Class<?> handleType = Class.forName(HANDLE_CLASS);
-
-            hasEffect = effectsType.getMethod(
-                    "hasEffect",
-                    ResourceLocation.class
-            );
-
-            spawn = effectsType.getMethod(
-                    "spawn",
-                    ClientLevel.class,
-                    ResourceLocation.class,
-                    Vec3.class,
-                    long.class
-            );
-
-            close = handleType.getMethod("close");
-
-            isAlive = optionalMethod(
-                    handleType,
-                    "isAlive"
-            );
-
-            setBladeSegment = optionalMethod(
-                    handleType,
-                    "setBladeSegment",
-                    Vec3.class,
-                    Vec3.class
-            );
-
-            Class<?> poseType = optionalClass(POSE_CLASS);
-
-            setPose = poseType == null
-                    ? null
-                    : optionalMethod(
-                            handleType,
-                            "setPose",
-                            poseType
-                    );
-
-            poseAt = poseType == null
-                    ? null
-                    : optionalMethod(
-                            poseType,
-                            "at",
-                            Vec3.class
-                    );
-        }
-
-        private boolean supportsPose() {
-            return setPose != null && poseAt != null;
-        }
-
-        private boolean contains(
-                ResourceLocation id
-        ) throws ReflectiveOperationException {
-            return Boolean.TRUE.equals(
-                    hasEffect.invoke(null, id)
-            );
-        }
-
-        private Object create(
-                ClientLevel level,
-                Vec3 position
-        ) throws ReflectiveOperationException {
-            return spawn.invoke(
-                    null,
-                    level,
-                    EFFECT,
-                    position,
-                    System.nanoTime()
-            );
-        }
-
-        private boolean alive(
-                Object handle
-        ) throws ReflectiveOperationException {
-            return isAlive == null ||
-                    Boolean.TRUE.equals(
-                            isAlive.invoke(handle)
-                    );
-        }
-
-        private void position(
-                Object handle,
-                Vec3 position
-        ) throws ReflectiveOperationException {
-            if (!supportsPose()) {
-                throw new NoSuchMethodException(
-                        "EffectHandle.setPose / Pose.at"
-                );
-            }
-
-            Object pose = poseAt.invoke(
-                    null,
-                    position
-            );
-
-            setPose.invoke(
-                    handle,
-                    pose
-            );
-        }
-
-        private void segment(
-                Object handle,
-                Vec3 start,
-                Vec3 end
-        ) throws ReflectiveOperationException {
-            if (setBladeSegment != null) {
-                setBladeSegment.invoke(
-                        handle,
-                        start,
-                        end
-                );
-
-                return;
-            }
-
-            position(
-                    handle,
-                    start.add(end).scale(0.5)
-            );
-        }
-
-        private void release(
-                Object handle
-        ) throws ReflectiveOperationException {
-            close.invoke(handle);
-        }
-    }
-
-    private static Method optionalMethod(
-            Class<?> type,
-            String name,
-            Class<?>... arguments
-    ) {
-        try {
-            return type.getMethod(name, arguments);
-        } catch (NoSuchMethodException ignored) {
-            return null;
-        }
-    }
-
-    private static Class<?> optionalClass(String name) {
-        try {
-            return Class.forName(name);
-        } catch (ClassNotFoundException ignored) {
-            return null;
-        }
-    }
-
-    private static Api api() throws ReflectiveOperationException {
-        if (api == null) {
-            api = new Api();
-        }
-
-        return api;
     }
 
     @SubscribeEvent
@@ -273,6 +91,10 @@ public final class LumenFxPreviewClient {
                                         .executes(context -> check())
                         )
                         .then(
+                                Commands.literal("list")
+                                        .executes(context -> list())
+                        )
+                        .then(
                                 Commands.literal("play")
                                         .executes(context -> start(Mode.PLAY))
                         )
@@ -285,8 +107,90 @@ public final class LumenFxPreviewClient {
                                         .executes(context -> start(Mode.SWING))
                         )
                         .then(
+                                Commands.literal("persistent")
+                                        .executes(context -> start(Mode.PERSISTENT))
+                        )
+                        .then(
+                                Commands.literal("attach")
+                                        .executes(context -> start(Mode.ATTACH))
+                        )
+                        .then(
                                 Commands.literal("stop")
-                                        .executes(context -> stopCommand())
+                                        .executes(context -> stopPreviews())
+                                        .then(
+                                                Commands.argument(
+                                                                "id",
+                                                                LongArgumentType.longArg(1L)
+                                                        )
+                                                        .executes(context ->
+                                                                stopOne(
+                                                                        LongArgumentType.getLong(
+                                                                                context,
+                                                                                "id"
+                                                                        )
+                                                                )
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("stopall")
+                                        .executes(context -> stopAll())
+                        )
+                        .then(
+                                Commands.literal("trail")
+                                        .executes(context -> trailStatus())
+                                        .then(
+                                                Commands.literal("status")
+                                                        .executes(context -> trailStatus())
+                                        )
+                                        .then(
+                                                Commands.literal("on")
+                                                        .executes(context ->
+                                                                trailMode(
+                                                                        GercNiagaraRegistry.TrailMode.DEBUG
+                                                                )
+                                                        )
+                                        )
+                                        .then(
+                                                Commands.literal("debug")
+                                                        .executes(context ->
+                                                                trailMode(
+                                                                        GercNiagaraRegistry.TrailMode.DEBUG
+                                                                )
+                                                        )
+                                        )
+                                        .then(
+                                                Commands.literal("normal")
+                                                        .executes(context ->
+                                                                trailMode(
+                                                                        GercNiagaraRegistry.TrailMode.REGISTERED
+                                                                )
+                                                        )
+                                        )
+                                        .then(
+                                                Commands.literal("off")
+                                                        .executes(context ->
+                                                                trailMode(
+                                                                        GercNiagaraRegistry.TrailMode.OFF
+                                                                )
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("light")
+                                        .executes(context -> lightStatus())
+                                        .then(
+                                                Commands.literal("on")
+                                                        .executes(context -> light(true))
+                                        )
+                                        .then(
+                                                Commands.literal("off")
+                                                        .executes(context -> light(false))
+                                        )
+                                        .then(
+                                                Commands.literal("status")
+                                                        .executes(context -> lightStatus())
+                                        )
                         )
         );
     }
@@ -294,56 +198,115 @@ public final class LumenFxPreviewClient {
     private static int check() {
         Minecraft minecraft = Minecraft.getInstance();
 
-        boolean resourcePresent = minecraft.getResourceManager()
-                .getResource(JSON)
-                .isPresent();
-
-        message("Effect ID: " + EFFECT);
-
-        message(
-                "Effect JSON: " +
-                        (resourcePresent ? "FOUND" : "MISSING")
-        );
+        GercNiagaraRegistry.Effect effect =
+                GercNiagaraRegistry.ELECTRIC_TRAIL;
 
         try {
-            Api runtime = api();
+            var resource = minecraft.getResourceManager()
+                    .getResource(effect.resource());
 
-            boolean registered = runtime.contains(EFFECT);
-
-            message("LumenFX API: AVAILABLE");
+            message("Source: " + effect.source());
 
             message(
-                    "Registered effect: " +
-                            (registered ? "YES" : "NO")
+                    "Effect JSON: "
+                            + (resource.isPresent() ? "FOUND" : "MISSING")
+            );
+
+            resource.ifPresent(value ->
+                    message("Resource pack: " + value.sourcePackId())
+            );
+
+            boolean registered =
+                    GercNiagaraRuntime.registered(effect);
+
+            message(
+                    "Registered effect: "
+                            + (registered ? "YES" : "NO")
+            );
+
+            message(GercNiagaraRuntime.statistics());
+
+            message(
+                    "Preview=" + GercNiagaraRuntime.count(
+                            GercNiagaraRuntime.Channel.PREVIEW
+                    )
+                            + " combat=" + GercNiagaraRuntime.count(
+                            GercNiagaraRuntime.Channel.COMBAT
+                    )
+                            + " gameplay=" + GercNiagaraRuntime.count(
+                            GercNiagaraRuntime.Channel.GAMEPLAY
+                    )
             );
 
             message(
-                    "Pose support: " +
-                            runtime.supportsPose()
+                    "Follow requested=" + followRequested
+                            + " running=" + hasFollow()
+                            + " restarts=" + followRestarts
+                            + " retry=" + followRetry
             );
 
-            message(
-                    "BladeSegment support: " +
-                            (runtime.setBladeSegment != null)
-            );
+            message("Last preview end: " + lastPreviewEnd);
 
             message(
-                    "Preview session: " +
-                            (active == null ? "NONE" : active.mode.name())
+                    "Last runtime end: "
+                            + GercNiagaraRuntime.lastStopReason()
             );
+
+            LocalPlayer player = minecraft.player;
+
+            if (player != null) {
+                message(
+                        "Water=" + player.isInWater()
+                                + " wet=" + player.isInWaterOrRain()
+                );
+            }
+
+            for (Preview preview : PREVIEWS) {
+                GercNiagaraRuntime.Instance instance =
+                        preview.instance;
+
+                message(
+                        "#" + instance.id()
+                                + " " + preview.mode
+                                + " age=" + instance.age()
+                                + " alive=" + instance.alive()
+                                + " stopping=" + instance.stopping()
+                );
+            }
+
+            trailStatus();
+            lightStatus();
 
             return registered ? 1 : 0;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
-            report("Cannot inspect LumenFX", error);
+        } catch (RuntimeException | LinkageError error) {
+            report("Status check failed", error);
             return 0;
         }
+    }
+
+    private static int list() {
+        List<GercNiagaraRuntime.Instance> list =
+                GercNiagaraRuntime.instances();
+
+        message("Active instances: " + list.size());
+
+        for (GercNiagaraRuntime.Instance instance : list) {
+            message(
+                    "#" + instance.id()
+                            + " " + instance.channel()
+                            + " " + instance.definition().id()
+                            + " age=" + instance.age()
+                            + " alive=" + instance.alive()
+            );
+        }
+
+        return 1;
     }
 
     private static int start(Mode mode) {
         Minecraft minecraft = Minecraft.getInstance();
 
         ClientLevel level = minecraft.level;
-
         LocalPlayer player = minecraft.player;
 
         if (level == null || player == null) {
@@ -351,101 +314,142 @@ public final class LumenFxPreviewClient {
             return 0;
         }
 
+        ensureLevel(level);
+
+        if (mode == Mode.FOLLOW) {
+            followRequested = true;
+            followRetry = 0;
+            followFailureStreak = 0;
+
+            if (hasFollow()) {
+                message("FOLLOW is already running.");
+                return 1;
+            }
+        }
+
         try {
-            Api runtime = api();
-
-            if (!runtime.contains(EFFECT)) {
-                message("LumenFX has not registered " + EFFECT);
-                message("Use /gercfx check and inspect latest.log.");
-                return 0;
-            }
-
-            if (mode == Mode.FOLLOW && !runtime.supportsPose()) {
-                message("This runtime does not expose the expected pose API.");
-                return 0;
-            }
-
-            if (mode == Mode.SWING &&
-                    runtime.setBladeSegment == null &&
-                    !runtime.supportsPose()) {
-                message("No supported motion API was found.");
-                return 0;
-            }
-
-            stop();
-
-            Vec3 forward = horizontalForward(player);
-
-            Vec3 right = new Vec3(
-                    -forward.z,
-                    0.0,
-                    forward.x
-            );
-
-            Vec3 origin = player.position()
-                    .add(0.0, 1.15, 0.0);
-
-            Vec3 initialPosition;
-
-            if (mode == Mode.SWING) {
-                Vec3 direction = swingDirection(
-                        forward,
-                        right,
-                        0.0
-                );
-
-                initialPosition = origin.add(
-                        direction.scale(1.5)
-                );
-            } else {
-                initialPosition = origin.add(
-                        forward.scale(2.5)
-                );
-            }
-
-            Object handle = runtime.create(
-                    level,
-                    initialPosition
-            );
-
-            if (handle == null) {
-                message("LumenFX returned a null handle.");
-                return 0;
-            }
-
-            Session session = new Session(
-                    level,
-                    handle,
+            Preview preview = createPreview(
                     mode,
-                    origin,
-                    forward,
-                    right
+                    level,
+                    player
             );
 
-            active = session;
+            if (preview == null) {
+                message("Unable to create effect. Check registration and limits.");
 
-            if (mode == Mode.SWING) {
-                updateSwing(runtime, session, 0.0);
+                if (mode == Mode.FOLLOW) {
+                    followRetry = 40;
+                }
+
+                return 0;
             }
 
-            message("Started " + mode.name() + ": " + EFFECT);
+            message(
+                    "Started #" + preview.instance.id()
+                            + " " + mode
+                            + " " + preview.instance.definition().source()
+            );
 
             return 1;
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
-            stop();
-            report("Cannot start preview", error);
+        } catch (RuntimeException | LinkageError error) {
+            if (mode == Mode.FOLLOW) {
+                followRetry = 40;
+            }
+
+            report("Start failed", error);
             return 0;
         }
     }
 
-    private static Vec3 horizontalForward(LocalPlayer player) {
-        double yaw = Math.toRadians(
-                player.getYRot()
+    private static Preview createPreview(
+            Mode mode,
+            ClientLevel level,
+            LocalPlayer player
+    ) {
+        Vec3 forward = forward(player);
+
+        Vec3 right = new Vec3(
+                -forward.z,
+                0.0D,
+                forward.x
         );
+
+        Vec3 origin = player.position().add(
+                0.0D,
+                1.15D,
+                0.0D
+        );
+
+        Vec3 position = switch (mode) {
+            case PLAY, PERSISTENT -> origin.add(
+                    forward.scale(2.5D)
+            );
+            case FOLLOW -> origin.add(
+                    forward.scale(2.0D)
+            );
+            case ATTACH -> origin;
+            case SWING -> origin.add(
+                    swingDirection(forward, right, 0.0D).scale(1.5D)
+            );
+        };
+
+        GercNiagaraRegistry.Effect definition = switch (mode) {
+            case PLAY -> GercNiagaraRegistry.ELECTRIC_INSTANT;
+            case FOLLOW, PERSISTENT -> GercNiagaraRegistry.ELECTRIC_PERSISTENT;
+            case ATTACH -> GercNiagaraRegistry.ELECTRIC_ATTACHED;
+            case SWING -> GercNiagaraRegistry.ELECTRIC_TRAIL;
+        };
+
+        GercNiagaraRuntime.Instance instance =
+                GercNiagaraRuntime.spawn(
+                        definition,
+                        level,
+                        position,
+                        GercNiagaraRuntime.Channel.PREVIEW
+                );
+
+        if (instance == null) {
+            return null;
+        }
+
+        Preview preview = new Preview(
+                mode,
+                instance,
+                origin,
+                forward,
+                right
+        );
+
+        try {
+            if (mode == Mode.ATTACH) {
+                instance.attach(
+                        player,
+                        new Vec3(0.0D, 1.15D, 0.0D)
+                );
+            }
+
+            if (mode == Mode.SWING) {
+                updateSwing(preview, 0.0D);
+            }
+
+            PREVIEWS.add(preview);
+
+            return preview;
+        } catch (RuntimeException | LinkageError error) {
+            instance.stop(
+                    GercNiagaraRuntime.EndReason.UPDATE_FAILED
+            );
+
+            throw error;
+        }
+    }
+
+    private static Vec3 forward(LocalPlayer player) {
+        double yaw = Math.toRadians(player.getYRot());
 
         return new Vec3(
                 -Math.sin(yaw),
-                0.0,
+                0.0D,
                 Math.cos(yaw)
         );
     }
@@ -456,7 +460,7 @@ public final class LumenFxPreviewClient {
             double progress
     ) {
         double angle = Math.toRadians(
-                -75.0 + 150.0 * progress
+                -75.0D + 150.0D * progress
         );
 
         return forward.scale(Math.cos(angle))
@@ -464,42 +468,36 @@ public final class LumenFxPreviewClient {
     }
 
     private static void updateSwing(
-            Api runtime,
-            Session session,
+            Preview preview,
             double progress
-    ) throws ReflectiveOperationException {
+    ) {
         double clamped = Math.max(
-                0.0,
-                Math.min(1.0, progress)
+                0.0D,
+                Math.min(1.0D, progress)
         );
 
-        double smooth = clamped * clamped * (
-                3.0 - 2.0 * clamped
-        );
+        double smooth = clamped * clamped
+                * (3.0D - 2.0D * clamped);
 
         Vec3 direction = swingDirection(
-                session.forward,
-                session.right,
+                preview.forward,
+                preview.right,
                 smooth
         );
 
-        double height = 0.28 * Math.sin(
+        double height = 0.28D * Math.sin(
                 Math.PI * smooth
         );
 
-        Vec3 start = session.origin
-                .add(direction.scale(0.65))
-                .add(0.0, height, 0.0);
+        Vec3 start = preview.origin
+                .add(direction.scale(0.65D))
+                .add(0.0D, height, 0.0D);
 
-        Vec3 end = session.origin
-                .add(direction.scale(2.35))
-                .add(0.0, height, 0.0);
+        Vec3 end = preview.origin
+                .add(direction.scale(2.35D))
+                .add(0.0D, height, 0.0D);
 
-        runtime.segment(
-                session.handle,
-                start,
-                end
-        );
+        preview.instance.setBladeSegment(start, end);
     }
 
     @SubscribeEvent
@@ -510,131 +508,382 @@ public final class LumenFxPreviewClient {
             return;
         }
 
-        Session session = active;
-
-        if (session == null) {
-            return;
-        }
-
         Minecraft minecraft = Minecraft.getInstance();
 
+        ClientLevel level = minecraft.level;
         LocalPlayer player = minecraft.player;
 
-        if (minecraft.level != session.level ||
-                player == null) {
-            stop();
+        if (level == null || player == null) {
+            if (currentLevel != null
+                    || !PREVIEWS.isEmpty()
+                    || GercNiagaraRuntime.count() > 0) {
+                clear(
+                        GercNiagaraRuntime.EndReason.WORLD_CHANGE
+                );
+            }
+
             return;
         }
+
+        ensureLevel(level);
 
         if (minecraft.isPaused()) {
             return;
         }
 
-        try {
-            Api runtime = api();
+        GercNiagaraRuntime.tick();
+        GercNiagaraTrails.tick();
 
-            if (!runtime.alive(session.handle)) {
-                active = null;
-                return;
+        boolean wet = player.isInWaterOrRain();
+
+        if (!wetInitialized || wet != lastWet) {
+            wetInitialized = true;
+            lastWet = wet;
+
+            if (followRequested) {
+                LOGGER.info(
+                        "[GERC-Niagara] WATER wet={} inWater={} follow={} runtime={}",
+                        wet,
+                        player.isInWater(),
+                        hasFollow(),
+                        GercNiagaraRuntime.statistics()
+                );
             }
-
-            session.age++;
-
-            switch (session.mode) {
-                case PLAY -> {
-                    if (session.age >= PLAY_TICKS) {
-                        stop();
-                    }
-                }
-
-                case FOLLOW -> {
-                    if (session.age >= FOLLOW_TICKS) {
-                        stop();
-                        return;
-                    }
-
-                    Vec3 position = player.position()
-                            .add(0.0, 1.15, 0.0)
-                            .add(horizontalForward(player).scale(2.0));
-
-                    runtime.position(
-                            session.handle,
-                            position
-                    );
-                }
-
-                case SWING -> {
-                    if (session.age > SWING_TICKS) {
-                        stop();
-                        return;
-                    }
-
-                    updateSwing(
-                            runtime,
-                            session,
-                            session.age / (double) SWING_TICKS
-                    );
-                }
-            }
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
-            stop();
-            report("Preview update failed", error);
         }
+
+        for (Preview preview : new ArrayList<>(PREVIEWS)) {
+            GercNiagaraRuntime.Instance instance =
+                    preview.instance;
+
+            if (!instance.alive()) {
+                removePreview(preview);
+                continue;
+            }
+
+            try {
+                switch (preview.mode) {
+                    case FOLLOW -> {
+                        Vec3 position = player.position()
+                                .add(0.0D, 1.15D, 0.0D)
+                                .add(forward(player).scale(2.0D));
+
+                        instance.setPosition(position);
+
+                        if (instance.age() >= 100) {
+                            followFailureStreak = 0;
+                        }
+                    }
+
+                    case SWING -> {
+                        if (instance.age() > SWING_TICKS) {
+                            instance.stop(
+                                    GercNiagaraRuntime.EndReason.TIMEOUT
+                            );
+
+                            removePreview(preview);
+                        } else {
+                            updateSwing(
+                                    preview,
+                                    instance.age() / (double) SWING_TICKS
+                            );
+                        }
+                    }
+
+                    case ATTACH, PLAY, PERSISTENT -> {
+                    }
+                }
+            } catch (RuntimeException | LinkageError error) {
+                instance.stop(
+                        GercNiagaraRuntime.EndReason.UPDATE_FAILED
+                );
+
+                removePreview(preview);
+
+                report("Preview update failed", error);
+            }
+        }
+
+        retryFollow(level, player);
+    }
+
+    @SubscribeEvent
+    public static void renderTick(
+            TickEvent.RenderTickEvent event
+    ) {
+        if (event.phase != TickEvent.Phase.START) {
+            return;
+        }
+
+        Minecraft minecraft = Minecraft.getInstance();
+
+        if (minecraft.level == null || minecraft.isPaused()) {
+            return;
+        }
+
+        GercNiagaraTrails.render(event.renderTickTime);
+
+        for (Preview preview : PREVIEWS) {
+            if (preview.mode != Mode.SWING
+                    || !preview.instance.alive()) {
+                continue;
+            }
+
+            try {
+                double progress = (
+                        preview.instance.age()
+                                + event.renderTickTime
+                ) / SWING_TICKS;
+
+                updateSwing(preview, progress);
+            } catch (RuntimeException | LinkageError error) {
+                preview.instance.stop(
+                        GercNiagaraRuntime.EndReason.UPDATE_FAILED
+                );
+
+                LOGGER.error(
+                        "[GERC-Niagara] Render update failed",
+                        error
+                );
+            }
+        }
+    }
+
+    private static void retryFollow(
+            ClientLevel level,
+            LocalPlayer player
+    ) {
+        if (!followRequested || hasFollow()) {
+            return;
+        }
+
+        if (followRetry > 0) {
+            followRetry--;
+            return;
+        }
+
+        if (followFailureStreak >= 5) {
+            followRequested = false;
+
+            message(
+                    "FOLLOW recovery paused after repeated failures. "
+                            + "Use /gercfx check."
+            );
+
+            return;
+        }
+
+        try {
+            Preview preview = createPreview(
+                    Mode.FOLLOW,
+                    level,
+                    player
+            );
+
+            followFailureStreak++;
+
+            if (preview != null) {
+                followRestarts++;
+
+                LOGGER.info(
+                        "[GERC-Niagara] FOLLOW recovered id={} restarts={}",
+                        preview.instance.id(),
+                        followRestarts
+                );
+            } else {
+                followRetry = 40;
+            }
+        } catch (RuntimeException | LinkageError error) {
+            followFailureStreak++;
+            followRetry = 60;
+
+            LOGGER.error(
+                    "[GERC-Niagara] FOLLOW recovery failed",
+                    error
+            );
+        }
+    }
+
+    private static void removePreview(Preview preview) {
+        PREVIEWS.remove(preview);
+
+        lastPreviewEnd =
+                "#" + preview.instance.id()
+                        + " " + preview.mode
+                        + " reason=" + preview.instance.endReason()
+                        + " age=" + preview.instance.age();
+
+        LOGGER.info(
+                "[GERC-Niagara] Preview removed {}",
+                lastPreviewEnd
+        );
+
+        if (preview.mode == Mode.FOLLOW && followRequested) {
+            followRetry = 10;
+        }
+    }
+
+    private static boolean hasFollow() {
+        for (Preview preview : PREVIEWS) {
+            if (preview.mode == Mode.FOLLOW
+                    && preview.instance.alive()) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void ensureLevel(ClientLevel level) {
+        if (currentLevel != null && currentLevel != level) {
+            clear(
+                    GercNiagaraRuntime.EndReason.WORLD_CHANGE
+            );
+        }
+
+        currentLevel = level;
+    }
+
+    private static int stopOne(long id) {
+        GercNiagaraRuntime.Instance instance =
+                GercNiagaraRuntime.get(id);
+
+        if (instance == null) {
+            message("Unknown instance #" + id);
+            return 0;
+        }
+
+        for (Preview preview : new ArrayList<>(PREVIEWS)) {
+            if (preview.instance.id() == id) {
+                if (preview.mode == Mode.FOLLOW) {
+                    followRequested = false;
+                    followRetry = 0;
+                }
+
+                PREVIEWS.remove(preview);
+            }
+        }
+
+        instance.stop(GercNiagaraRuntime.EndReason.USER);
+
+        message("Stopped #" + id);
+
+        return 1;
+    }
+
+    private static int stopPreviews() {
+        followRequested = false;
+        followRetry = 0;
+        followFailureStreak = 0;
+
+        GercNiagaraRuntime.stopChannel(
+                GercNiagaraRuntime.Channel.PREVIEW,
+                GercNiagaraRuntime.EndReason.USER
+        );
+
+        PREVIEWS.clear();
+
+        message("Preview effects stopped.");
+
+        return 1;
+    }
+
+    private static int stopAll() {
+        GercNiagaraRegistry.setTrailMode(
+                GercNiagaraRegistry.TrailMode.OFF
+        );
+
+        clear(GercNiagaraRuntime.EndReason.USER);
+
+        message("All managed Niagara effects stopped. Combat trails disabled.");
+
+        return 1;
+    }
+
+    private static int trailMode(
+            GercNiagaraRegistry.TrailMode mode
+    ) {
+        GercNiagaraTrails.clear();
+
+        GercNiagaraRegistry.setTrailMode(mode);
+
+        return trailStatus();
+    }
+
+    private static int trailStatus() {
+        message(
+                "Trail mode="
+                        + GercNiagaraRegistry.trailMode()
+                        + " registeredWeapons="
+                        + GercNiagaraRegistry.registeredWeaponCount()
+        );
+
+        message(GercNiagaraTrails.statistics());
+
+        message(
+                "Last trail particle: "
+                        + GercNiagaraTrails.lastParticle()
+        );
+
+        return 1;
+    }
+
+    private static int light(boolean enabled) {
+        GercNiagaraLights.setEnabled(enabled);
+
+        return lightStatus();
+    }
+
+    private static int lightStatus() {
+        message(
+                "Niagara lights="
+                        + GercNiagaraLights.enabled()
+                        + " active="
+                        + GercNiagaraLights.activeCount()
+        );
+
+        return 1;
     }
 
     @SubscribeEvent
     public static void logout(
             ClientPlayerNetworkEvent.LoggingOut event
     ) {
-        stop();
+        clear(GercNiagaraRuntime.EndReason.LOGOUT);
     }
 
-    private static int stopCommand() {
-        stop();
-        message("Preview stopped.");
-        return 1;
-    }
+    private static void clear(
+            GercNiagaraRuntime.EndReason reason
+    ) {
+        followRequested = false;
+        followRetry = 0;
+        followFailureStreak = 0;
 
-    private static void stop() {
-        Session previous = active;
+        wetInitialized = false;
 
-        active = null;
+        GercNiagaraTrails.clear();
 
-        if (previous == null || api == null) {
-            return;
-        }
+        GercNiagaraRuntime.stopAll(reason);
 
-        try {
-            api.release(previous.handle);
-        } catch (ReflectiveOperationException | LinkageError | RuntimeException error) {
-            LOGGER.warn(
-                    "[GERC-LumenFX] Failed to release preview effect",
-                    error
-            );
-        }
+        PREVIEWS.clear();
+
+        currentLevel = null;
     }
 
     private static void report(
             String operation,
             Throwable error
     ) {
-        Throwable cause = error;
-
-        if (error instanceof InvocationTargetException invocation &&
-                invocation.getCause() != null) {
-            cause = invocation.getCause();
-        }
-
         LOGGER.error(
-                "[GERC-LumenFX] " + operation,
-                cause
+                "[GERC-Niagara] " + operation,
+                error
         );
 
         message(
-                operation + ": " +
-                        cause.getClass().getSimpleName() +
-                        " - " +
-                        String.valueOf(cause.getMessage())
+                operation
+                        + ": "
+                        + error.getClass().getSimpleName()
+                        + " - "
+                        + String.valueOf(error.getMessage())
         );
     }
 
@@ -648,9 +897,6 @@ public final class LumenFxPreviewClient {
             );
         }
 
-        LOGGER.info(
-                "[GERC-LumenFX] {}",
-                text
-        );
+        LOGGER.info("[GERC-Niagara] {}", text);
     }
 }

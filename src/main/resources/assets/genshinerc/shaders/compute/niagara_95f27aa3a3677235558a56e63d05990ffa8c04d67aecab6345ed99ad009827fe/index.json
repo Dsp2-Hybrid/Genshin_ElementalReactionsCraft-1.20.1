@@ -1,0 +1,30 @@
+{
+  "schema": "lumenfx.shaders.index.v1",
+  "pipeline": "niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe",
+  "engineHead": "1cb68541789532f7681c7a2497f3df40206d2992",
+  "programs": [
+    {
+      "pass": "stage_0",
+      "variant": "default",
+      "selectionKeys": [],
+      "path": "niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/program.json",
+      "artifacts": {
+        "compute": {
+          "vulkan": {
+            "path": "vulkan.compute.spv",
+            "size": 32976,
+            "sha256": "28956ccb74f898efe7fabeabde16b7b4efd653def5e52ad657e303c11ae92274"
+          },
+          "opengl": {
+            "path": "opengl.compute.spv",
+            "size": 52584,
+            "sha256": "dbb773ec5c5c726d0868fb172c7d6a11f035cde89516f4bc2facdf2416fbbb8d"
+          }
+        }
+      },
+      "stages": [
+        "compute"
+      ]
+    }
+  ]
+}

@@ -67,6 +67,8 @@
                    "client.render.MixinFrozenYsmWorld",
                    "client.render.MixinFrozenYsmMouse",
                    "mods.client.lumenfx.MixinNiagaraGpuPrograms",
-                   "mods.client.lumenfx.MixinMaterialVertexShaders"
+                   "mods.client.lumenfx.MixinMaterialVertexShaders",
+                   "mods.client.lumenfx.MixinEpicFightNiagaraTrail",
+                   "mods.client.lumenfx.MixinEpicFightSweptMesh"
                ]
 }
