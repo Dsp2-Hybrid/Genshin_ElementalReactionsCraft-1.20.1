@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.effect.lumenfx;
+package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import com.kltyton.lumenfx.gpu.gl.DirectGlShaderPreprocessor;
 import com.kltyton.lumenfx.gpu.pipeline.LumenShaderDefines;

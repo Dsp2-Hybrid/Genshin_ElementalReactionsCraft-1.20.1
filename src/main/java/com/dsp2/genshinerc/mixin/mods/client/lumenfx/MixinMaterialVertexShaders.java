@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.client.lumenfx;
 
-import com.dsp2.genshinerc.client.effect.lumenfx.LumenFxShaderImports;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.LumenFxShaderImports;
 import com.kltyton.lumenfx.gpu.pipeline.LumenShaderType;
 import net.minecraft.resources.ResourceLocation;
 import org.spongepowered.asm.mixin.Mixin;

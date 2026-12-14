@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.effect.lumenfx;
+package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
@@ -29,7 +29,6 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;

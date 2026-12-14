@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.effect.lumenfx;
+package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.PoseStack;

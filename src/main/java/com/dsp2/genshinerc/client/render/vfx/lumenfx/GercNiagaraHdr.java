@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.effect.lumenfx;
+package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import com.kltyton.lumenfx.client.render.hdr.HdrPostProcessCoordinator;
 import com.mojang.brigadier.arguments.FloatArgumentType;

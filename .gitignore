@@ -48,3 +48,6 @@ desktop.ini
 *~
 
 /libs/
+
+# --- Other ---
+/src/main/resources/genshinerc-frozen-mixin-delegate.txt

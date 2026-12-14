@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.client.effect.lumenfx;
+package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.Item;

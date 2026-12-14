@@ -1,6 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.client.lumenfx;
 
-import com.dsp2.genshinerc.client.effect.lumenfx.GercSweptMesh;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercSweptMesh;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.phys.Vec3;
 import org.spongepowered.asm.mixin.Final;
