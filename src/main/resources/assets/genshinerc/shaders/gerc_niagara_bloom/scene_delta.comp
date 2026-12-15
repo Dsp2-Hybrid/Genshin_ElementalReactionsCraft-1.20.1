@@ -1,0 +1,93 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(rgba16f, binding = 0)
+readonly uniform image2D FinalScene;
+
+layout(rgba16f, binding = 1)
+uniform image2D BaseAndDelta;
+
+bool finiteColor(vec4 value) {
+    return !any(isnan(value))
+        && !any(isinf(value));
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+
+    ivec2 size = imageSize(BaseAndDelta);
+
+    if (any(greaterThanEqual(p, size))) {
+        return;
+    }
+
+    if (any(notEqual(
+        size,
+        imageSize(FinalScene)
+    ))) {
+        return;
+    }
+
+    vec4 base = imageLoad(
+        BaseAndDelta,
+        p
+    );
+
+    vec4 scene = imageLoad(
+        FinalScene,
+        p
+    );
+
+    if (!finiteColor(base)
+            || !finiteColor(scene)) {
+        imageStore(
+            BaseAndDelta,
+            p,
+            vec4(0.0)
+        );
+
+        return;
+    }
+
+    vec3 delta = max(
+        scene.rgb - base.rgb,
+        vec3(0.0)
+    );
+
+    float peak = max(
+        delta.r,
+        max(delta.g, delta.b)
+    );
+
+    float magnitude = max(
+        abs(base.r),
+        max(abs(base.g), abs(base.b))
+    );
+
+    float threshold = max(
+        0.00025,
+        magnitude * 0.002
+    );
+
+    float weight = smoothstep(
+        threshold,
+        threshold * 4.0,
+        peak
+    );
+
+    delta *= weight;
+
+    imageStore(
+        BaseAndDelta,
+        p,
+        vec4(
+            clamp(
+                delta,
+                vec3(0.0),
+                vec3(65000.0)
+            ),
+            weight
+        )
+    );
+}

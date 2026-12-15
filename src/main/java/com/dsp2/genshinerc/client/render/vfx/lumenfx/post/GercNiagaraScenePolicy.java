@@ -237,6 +237,14 @@ public final class GercNiagaraScenePolicy {
             return Execution.NONE;
         }
 
+        if (decision.owner() == Owner.EXTERNAL_POST
+                && !decision.externalScene()) {
+            return externalParticleLayer(
+                    capture,
+                    target
+            );
+        }
+
         if (decision.owner() != Owner.EXTERNAL_SCENE
                 || !decision.externalScene()) {
             lastLayerDecision = "NO_EXTERNAL_SCENE";
@@ -330,5 +338,168 @@ public final class GercNiagaraScenePolicy {
 
             return Execution.NONE;
         }
+    }
+
+    private static long externalParticleChecks;
+    private static long externalParticleAllowed;
+    private static long externalParticleRejected;
+
+    private static String lastParticleDecision = "UNOBSERVED";
+
+    private static Execution rejectParticleLayer(
+            String reason
+    ) {
+        externalParticleRejected++;
+
+        lastParticleDecision = reason;
+        lastLayerDecision = reason;
+
+        return Execution.NONE;
+    }
+
+    private static Execution externalParticleLayer(
+            WorldHdrCapture capture,
+            com.kltyton.lumenfx.gpu.texture.LumenRenderTarget target
+    ) {
+        externalParticleChecks++;
+
+        try {
+            if (!RenderSystem.isOnRenderThread()
+                    || capture == null
+                    || target == null
+                    || !capture.composing()) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_INACTIVE"
+                );
+            }
+
+            if (GercShaderpackDetection.shadowPass()) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_SHADOW"
+                );
+            }
+
+            if (capture.externalSceneOwner()) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_OWNER_CHANGED"
+                );
+            }
+
+            var linear = capture.linearTarget();
+
+            if (target == linear) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_WORLD_TARGET"
+                );
+            }
+
+            if (!((Object) capture instanceof
+                    com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraLayerAccess access)) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_NO_ACCESS"
+                );
+            }
+
+            if (!access.genshinerc$transmissionClear()) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_BAD_CLEAR"
+                );
+            }
+
+            var stage = access.genshinerc$stageOf(
+                    target
+            );
+
+            if (stage != com.kltyton.lumenfx.effect.render.TranslucencyPass.BEFORE_DOF
+                    && stage != com.kltyton.lumenfx.effect.render.TranslucencyPass.AFTER_DOF) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_UNKNOWN_STAGE"
+                );
+            }
+
+            if (!(target.getColorTextureView() instanceof
+                    com.kltyton.lumenfx.gpu.gl.DirectGlTextureView gl)) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_NON_GL"
+                );
+            }
+
+            if (gl.isClosed()
+                    || gl.glHandle() <= 0
+                    || gl.isSrgbAlias()
+                    || gl.baseMipLevel() != 0
+                    || gl.glFboMipLevel() != 0
+                    || gl.glTexture().glTarget()
+                    != org.lwjgl.opengl.GL11.GL_TEXTURE_2D
+                    || gl.glTexture().getFormat().glInternalFormat()
+                    != org.lwjgl.opengl.GL30.GL_RGBA16F) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_FORMAT"
+                );
+            }
+
+            if (target.width < 2
+                    || target.height < 2
+                    || gl.getWidth(0) != target.width
+                    || gl.getHeight(0) != target.height) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_SIZE"
+                );
+            }
+
+            if (linear != null
+                    && linear.getColorTextureView() instanceof
+                    com.kltyton.lumenfx.gpu.gl.DirectGlTextureView world
+                    && !world.isClosed()
+                    && world.glHandle() == gl.glHandle()) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_WORLD_ALIAS"
+                );
+            }
+
+            var host = capture.shaderpackFrame();
+
+            if (host != null
+                    && host.available()
+                    && host.sceneColorGlTextureId() > 0
+                    && host.sceneColorGlTextureId() == gl.glHandle()) {
+                return rejectParticleLayer(
+                        "EXTERNAL_PARTICLE_HOST_ALIAS"
+                );
+            }
+
+            externalParticleAllowed++;
+
+            lastParticleDecision =
+                    "EXTERNAL_PARTICLE_" + stage.name();
+
+            lastLayerDecision = lastParticleDecision;
+
+            return Execution.STYLE_AND_BLOOM;
+        } catch (RuntimeException | LinkageError error) {
+            failures++;
+
+            return rejectParticleLayer(
+                    "EXTERNAL_PARTICLE_CHECK_FAILED"
+            );
+        }
+    }
+
+    public static boolean independentExternalPost(
+            WorldHdrCapture capture
+    ) {
+        Decision decision = resolve(capture);
+
+        return decision.owner() == Owner.EXTERNAL_POST
+                && decision.composing()
+                && !decision.externalScene()
+                && !decision.shadow();
+    }
+
+    public static String particleLayerStatus() {
+        return "decision=" + lastParticleDecision
+                + " checks=" + externalParticleChecks
+                + " allowed=" + externalParticleAllowed
+                + " rejected=" + externalParticleRejected;
     }
 }

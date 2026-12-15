@@ -376,6 +376,13 @@ public final class GercNiagaraTransmissionRenderer {
                     section
             );
 
+            GercNiagaraPixelProbe.beforeBloom(
+                    layer,
+                    original,
+                    frameSequence,
+                    stage
+            );
+
             try (var spatial =
                          com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraSpatialContext.transmission()) {
                 GercNiagaraBloom.composite(
@@ -385,6 +392,11 @@ public final class GercNiagaraTransmissionRenderer {
                 fail("POST", error);
             }
 
+
+            GercNiagaraPixelProbe.afterBloom(
+                    layer,
+                    frameSequence
+            );
             boolean styleApplied =
                     profile.styleEnabled()
                             && GercNiagaraStyle.completedFrames()
@@ -409,6 +421,11 @@ public final class GercNiagaraTransmissionRenderer {
                 );
             }
 
+
+            GercNiagaraPixelProbe.afterTransmission(
+                    original,
+                    frameSequence
+            );
             completed++;
 
             if (com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.enabled()) {

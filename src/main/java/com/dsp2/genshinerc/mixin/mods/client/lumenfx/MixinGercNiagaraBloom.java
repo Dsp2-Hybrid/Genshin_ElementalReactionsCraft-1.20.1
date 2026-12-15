@@ -111,6 +111,11 @@ public abstract class MixinGercNiagaraBloom
             LumenRenderTarget scene,
             CallbackInfo ci
     ) {
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraPixelProbe.beforeEncode(
+                scene,
+                ((WorldHdrCapture) (Object) this).renderFrameSequence()
+        );
+
         if (GercNiagaraGroupRouter.processedCurrentFrame()) {
             GercNiagaraBloom.cancelCapture();
             return;
@@ -165,6 +170,62 @@ public abstract class MixinGercNiagaraBloom
         com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackInspector.observe(
                 frame,
                 true
+        );
+    }
+
+    @Inject(
+            method = "encodeNativeScene(Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;)V",
+            at = @At("RETURN"),
+            require = 0,
+            remap = false
+    )
+    private void genshinerc$observeEncodedDestination(
+            LumenRenderTarget scene,
+            LumenRenderTarget destination,
+            CallbackInfo ci
+    ) {
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraPixelProbe.afterEncode(
+                scene,
+                destination,
+                ((WorldHdrCapture) (Object) this).renderFrameSequence()
+        );
+    }
+
+    @Inject(
+            method = "beginComposition()V",
+            at = @At("RETURN"),
+            require = 0,
+            remap = false
+    )
+    private void genshinerc$deltaCaptureBase(
+            CallbackInfo ci
+    ) {
+        WorldHdrCapture capture =
+                (WorldHdrCapture) (Object) this;
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraSceneDelta.begin(
+                capture
+        );
+    }
+
+    @Inject(
+            method = "encodeNativeScene(Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;)V",
+            at = @At("HEAD"),
+            require = 0,
+            remap = false
+    )
+    private void genshinerc$deltaCaptureFinal(
+            LumenRenderTarget scene,
+            LumenRenderTarget destination,
+            CallbackInfo ci
+    ) {
+        WorldHdrCapture capture =
+                (WorldHdrCapture) (Object) this;
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraSceneDelta.capture(
+                capture,
+                scene,
+                destination
         );
     }
 }

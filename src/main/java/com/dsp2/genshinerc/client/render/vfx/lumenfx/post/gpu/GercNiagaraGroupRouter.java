@@ -355,6 +355,10 @@ public final class GercNiagaraGroupRouter {
         if (!styleOnly
                 && !plan.mixed()
                 && !forceTransmission
+                && !(!linear
+                && com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.independentExternalPost(
+                        capture
+                ))
                 && !waterRequested
                 && sections.tailBatches() == 0
                 && !isolated) {

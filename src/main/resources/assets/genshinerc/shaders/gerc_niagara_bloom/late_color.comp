@@ -1,0 +1,149 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(rgba16f, binding = 0)
+readonly uniform image2D ParticleImage;
+
+layout(rgba8, binding = 1)
+uniform image2D MainImage;
+
+bool validColor(vec4 v) {
+    return !any(isnan(v))
+        && !any(isinf(v));
+}
+
+vec3 linearToDisplay(vec3 value) {
+    vec3 x = max(value, vec3(0.0));
+
+    vec3 low = x * 12.92;
+
+    vec3 high =
+        1.055 * pow(x, vec3(1.0 / 2.4))
+        - 0.055;
+
+    return mix(
+        high,
+        low,
+        lessThanEqual(
+            x,
+            vec3(0.0031308)
+        )
+    );
+}
+
+vec3 particleDisplay(vec3 hdr) {
+    vec3 positive = max(
+        hdr,
+        vec3(0.0)
+    );
+
+    float peak = max(
+        positive.r,
+        max(positive.g, positive.b)
+    );
+
+    if (peak <= 0.00005) {
+        return vec3(0.0);
+    }
+
+    float mapped =
+        1.0 - exp(-peak * 1.35);
+
+    vec3 normalized =
+        positive / max(peak, 0.00001);
+
+    vec3 color =
+        normalized * mapped;
+
+    float core = smoothstep(
+        3.0,
+        180.0,
+        peak
+    );
+
+    color = mix(
+        color,
+        vec3(mapped),
+        core * 0.18
+    );
+
+    return clamp(
+        linearToDisplay(color),
+        vec3(0.0),
+        vec3(1.0)
+    );
+}
+
+void main() {
+    ivec2 pixel =
+        ivec2(gl_GlobalInvocationID.xy);
+
+    ivec2 size =
+        imageSize(MainImage);
+
+    if (any(greaterThanEqual(pixel, size))) {
+        return;
+    }
+
+    if (any(notEqual(
+        size,
+        imageSize(ParticleImage)
+    ))) {
+        return;
+    }
+
+    vec4 particle = imageLoad(
+        ParticleImage,
+        pixel
+    );
+
+    if (!validColor(particle)) {
+        return;
+    }
+
+    float energy = max(
+        particle.r,
+        max(
+            particle.g,
+            particle.b
+        )
+    );
+
+    if (energy < 0.00005) {
+        return;
+    }
+
+    vec4 scene = imageLoad(
+        MainImage,
+        pixel
+    );
+
+    if (!validColor(scene)) {
+        return;
+    }
+
+    vec3 displayColor =
+        particleDisplay(
+            particle.rgb
+        );
+
+    vec3 result = max(
+        scene.rgb,
+        displayColor
+    );
+
+    if (any(isnan(result))
+            || any(isinf(result))) {
+        return;
+    }
+
+    imageStore(
+        MainImage,
+        pixel,
+        vec4(
+            result,
+            scene.a
+        )
+    );
+}
