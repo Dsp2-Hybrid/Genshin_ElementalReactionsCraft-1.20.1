@@ -74,6 +74,12 @@
                    "mods.client.lumenfx.MixinGercNativeTrailLayer",
                    "mods.client.lumenfx.MixinGercAirTrailLayer",
                    "mods.client.lumenfx.MixinGercNiagaraBloom",
-                   "client.debug.MixinGercStudioFeedback"
+                   "client.debug.MixinGercStudioFeedback",
+                   "mods.client.lumenfx.AccessorGercNiagaraGpuBatch",
+                   "mods.client.lumenfx.MixinGercNiagaraOwnerProducer",
+                   "mods.client.lumenfx.MixinGercNiagaraSpriteOwnership",
+                   "mods.client.lumenfx.MixinGercNiagaraMeshOwnership",
+                   "mods.client.lumenfx.InvokerGercNiagaraColorPass",
+                   "mods.client.lumenfx.MixinGercNiagaraColorGroups"
                ]
 }

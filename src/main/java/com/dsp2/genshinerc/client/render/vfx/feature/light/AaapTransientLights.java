@@ -82,6 +82,46 @@ public final class AaapTransientLights {
             if (Float.isFinite(size)) entry.size = Mth.clamp(size, 0f, 8f);
         }
 
+        public void setPhotometry(
+                float intensity,
+                float radiusPerSize
+        ) {
+            if (entry.dead
+                    || Double.isFinite(entry.ends)
+                    || !Float.isFinite(intensity)
+                    || !Float.isFinite(radiusPerSize)) {
+                return;
+            }
+
+            float power = Mth.clamp(
+                    intensity,
+                    0f,
+                    64f
+            );
+
+            float radius = Mth.clamp(
+                    radiusPerSize,
+                    0f,
+                    64f
+            );
+
+            Spec previous = entry.spec;
+
+            if (Math.abs(previous.intensity() - power) < 0.0001f
+                    && Math.abs(previous.radiusPerSize() - radius) < 0.0001f) {
+                return;
+            }
+
+            entry.spec = new Spec(
+                    previous.r(),
+                    previous.g(),
+                    previous.b(),
+                    power,
+                    radius,
+                    previous.isTrail()
+            );
+        }
+
         public boolean alive() {
             return !entry.dead && currentTime() < entry.ends;
         }

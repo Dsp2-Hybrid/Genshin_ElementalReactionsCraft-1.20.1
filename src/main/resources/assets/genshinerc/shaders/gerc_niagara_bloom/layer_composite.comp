@@ -1,0 +1,136 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D LayerTexture;
+
+layout(rgba16f, binding = 0)
+uniform image2D DestinationImage;
+
+uniform int CompositeMode;
+
+bool finiteColor(vec4 value) {
+    return !any(isnan(value))
+        && !any(isinf(value));
+}
+
+vec3 safeEnergy(vec3 value) {
+    return clamp(
+        value,
+        vec3(0.0),
+        vec3(65000.0)
+    );
+}
+
+void main() {
+    ivec2 pixel = ivec2(gl_GlobalInvocationID.xy);
+
+    ivec2 destinationSize = imageSize(
+        DestinationImage
+    );
+
+    ivec2 layerSize = textureSize(
+        LayerTexture,
+        0
+    );
+
+    if (any(greaterThanEqual(
+        pixel,
+        destinationSize
+    ))) {
+        return;
+    }
+
+    if (any(notEqual(
+        layerSize,
+        destinationSize
+    ))) {
+        return;
+    }
+
+    vec4 layer = texelFetch(
+        LayerTexture,
+        pixel,
+        0
+    );
+
+    if (!finiteColor(layer)) {
+        return;
+    }
+
+    vec4 destination = imageLoad(
+        DestinationImage,
+        pixel
+    );
+
+    if (!finiteColor(destination)) {
+        return;
+    }
+
+    if (CompositeMode < 0 || CompositeMode > 4) {
+        return;
+    }
+
+    float alpha = clamp(
+        layer.a,
+        0.0,
+        1.0
+    );
+
+    bool transmission =
+        CompositeMode == 1
+        || CompositeMode == 3;
+
+    bool additive = CompositeMode == 4;
+
+    float transmittance = additive
+        ? 1.0
+        : transmission
+        ? alpha
+        : 1.0 - alpha;
+
+    vec3 source = safeEnergy(
+        layer.rgb
+    );
+
+    if (
+        transmittance == 1.0
+        && all(equal(source, vec3(0.0)))
+    ) {
+        return;
+    }
+
+    vec3 result =
+        source
+        + destination.rgb * transmittance;
+
+    float outputAlpha = destination.a;
+
+    if (CompositeMode == 0) {
+        outputAlpha =
+            alpha
+            + clamp(destination.a, 0.0, 1.0)
+            * transmittance;
+    } else if (CompositeMode == 1) {
+        outputAlpha =
+            clamp(destination.a, 0.0, 1.0)
+            * transmittance;
+    }
+
+    vec4 outputColor = vec4(
+        clamp(
+            result,
+            vec3(-65000.0),
+            vec3(65000.0)
+        ),
+        outputAlpha
+    );
+
+    if (finiteColor(outputColor)) {
+        imageStore(
+            DestinationImage,
+            pixel,
+            outputColor
+        );
+    }
+}

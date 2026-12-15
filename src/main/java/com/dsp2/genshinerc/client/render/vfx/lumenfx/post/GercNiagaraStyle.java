@@ -308,6 +308,14 @@ public final class GercNiagaraStyle {
 
     private static String mode = "NEUTRAL";
 
+    public static long completedFrames() {
+        return frames;
+    }
+
+    public static boolean processingFailed() {
+        return failed;
+    }
+
     private GercNiagaraStyle() {
     }
 
@@ -340,7 +348,36 @@ public final class GercNiagaraStyle {
     }
 
     public static Profile current() {
+        GercNiagaraDrawProfile draw =
+                GercNiagaraPostScope.current();
+
+        if (draw != null) {
+            return draw.style();
+        }
+
         return preview != null ? preview : active;
+    }
+
+    public static boolean requiresCapture() {
+        return enabled
+                && !failed
+                && !current().neutral();
+    }
+
+    public static boolean available() {
+        return enabled && !failed;
+    }
+
+    public static Profile resolveForDraw(ResourceLocation effect) {
+        if (!enabled || failed) {
+            return NEUTRAL;
+        }
+
+        if (preview != null) {
+            return preview;
+        }
+
+        return resolve(effect);
     }
 
     public static void preview(Profile profile) {

@@ -1,9 +1,17 @@
 package com.dsp2.genshinerc.mixin.mods.client.lumenfx;
 
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraBloom;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraGroupRouter;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraLayerAccess;
 import com.kltyton.lumenfx.client.render.hdr.WorldHdrCapture;
+import com.kltyton.lumenfx.effect.render.TranslucencyPass;
 import com.kltyton.lumenfx.gpu.texture.LumenRenderTarget;
+import com.kltyton.lumenfx.gpu.texture.LumenTextureTarget;
+import org.joml.Vector4f;
+import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
@@ -12,7 +20,56 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
         value = WorldHdrCapture.class,
         remap = false
 )
-public abstract class MixinGercNiagaraBloom {
+public abstract class MixinGercNiagaraBloom
+        implements GercNiagaraLayerAccess {
+
+    @Shadow(remap = false)
+    @Final
+    private static Vector4f TRANSLUCENCY_CLEAR;
+
+    @Shadow(remap = false)
+    protected abstract LumenTextureTarget layer(
+            TranslucencyPass stage
+    );
+
+    @Shadow(remap = false)
+    protected abstract boolean layerReady(
+            TranslucencyPass stage
+    );
+
+    @Override
+    public TranslucencyPass genshinerc$stageOf(
+            LumenRenderTarget target
+    ) {
+        if (target == null) {
+            return null;
+        }
+
+        if (layerReady(TranslucencyPass.BEFORE_DOF)
+                && layer(TranslucencyPass.BEFORE_DOF)
+                == target) {
+            return TranslucencyPass.BEFORE_DOF;
+        }
+
+        if (layerReady(TranslucencyPass.AFTER_DOF)
+                && layer(TranslucencyPass.AFTER_DOF)
+                == target) {
+            return TranslucencyPass.AFTER_DOF;
+        }
+
+        return null;
+    }
+
+    @Override
+    public boolean genshinerc$transmissionClear() {
+        Vector4f clear = TRANSLUCENCY_CLEAR;
+
+        return clear != null
+                && Math.abs(clear.x()) < 0.000001f
+                && Math.abs(clear.y()) < 0.000001f
+                && Math.abs(clear.z()) < 0.000001f
+                && Math.abs(clear.w() - 1f) < 0.000001f;
+    }
 
     @Inject(
             method = "beginComposition()V",
@@ -23,15 +80,19 @@ public abstract class MixinGercNiagaraBloom {
     private void genshinerc$captureBeforeNiagara(
             CallbackInfo ci
     ) {
-        if (!GercNiagaraBloom.enabled()) {
+        GercNiagaraBloom.cancelCapture();
+
+        if (!GercNiagaraBloom.captureRequested()
+                || GercNiagaraGroupRouter.processedCurrentFrame()) {
             return;
         }
 
         WorldHdrCapture capture =
                 (WorldHdrCapture) (Object) this;
 
-        if (!capture.composing()
-                || capture.externalSceneOwner()) {
+        if (!GercNiagaraScenePolicy.nativePostAllowed(
+                capture
+        )) {
             return;
         }
 
@@ -50,15 +111,22 @@ public abstract class MixinGercNiagaraBloom {
             LumenRenderTarget scene,
             CallbackInfo ci
     ) {
-        if (!GercNiagaraBloom.enabled()) {
+        if (GercNiagaraGroupRouter.processedCurrentFrame()) {
+            GercNiagaraBloom.cancelCapture();
+            return;
+        }
+
+        if (!GercNiagaraBloom.hasCapture()) {
             return;
         }
 
         WorldHdrCapture capture =
                 (WorldHdrCapture) (Object) this;
 
-        if (!capture.composing()
-                || capture.externalSceneOwner()) {
+        if (!GercNiagaraScenePolicy.nativePostAllowed(
+                capture
+        )) {
+            GercNiagaraBloom.cancelCapture();
             return;
         }
 

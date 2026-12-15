@@ -25,6 +25,9 @@ public final class GercNiagaraRuntime {
     private static final Map<Long, Instance> ACTIVE =
             new LinkedHashMap<>();
 
+    private static final Map<EffectHandle, Instance> BY_HANDLE =
+            new java.util.IdentityHashMap<>();
+
     private static final int MAX_INSTANCES = 96;
 
     private static String lastStopReason = "NONE";
@@ -67,6 +70,7 @@ public final class GercNiagaraRuntime {
         private final GercNiagaraLights lights;
 
         private Vec3 position;
+        private Vec3 bladeLightPosition;
         private Entity attachedEntity;
         private Vec3 attachedOffset = Vec3.ZERO;
 
@@ -88,11 +92,19 @@ public final class GercNiagaraRuntime {
             this.handle = handle;
             this.channel = channel;
             this.position = position;
-            this.lights = new GercNiagaraLights(definition);
+            this.lights = new GercNiagaraLights(
+                    definition,
+                    id
+            );
         }
 
         public long id() {
             return id;
+        }
+
+
+        public EffectHandle effectHandle() {
+            return handle;
         }
 
         public int age() {
@@ -136,6 +148,9 @@ public final class GercNiagaraRuntime {
 
             position = value;
 
+            bladeLightPosition = null;
+
+
             handle.setPose(
                     EffectHandle.Pose.at(value)
             );
@@ -171,13 +186,20 @@ public final class GercNiagaraRuntime {
 
             position = bladeStart.lerp(bladeEnd, 0.5D);
 
+            bladeLightPosition =
+                    bladeStart.lerp(
+                            bladeEnd,
+                            0.62D
+                    );
+
             lights.update(
-                    bladeStart.lerp(bladeEnd, 0.62D)
+                    bladeLightPosition
             );
         }
 
         public void clearBladeSegment() {
             if (!closed) {
+                bladeLightPosition = null;
                 handle.clearBladeSegment();
             }
         }
@@ -293,7 +315,11 @@ public final class GercNiagaraRuntime {
                         attachedEntity.position().add(attachedOffset)
                 );
             } else {
-                lights.update(position);
+                lights.update(
+                        bladeLightPosition == null
+                                ? position
+                                : bladeLightPosition
+                );
             }
         }
 
@@ -310,6 +336,19 @@ public final class GercNiagaraRuntime {
             endReason = reason;
 
             ACTIVE.remove(id);
+
+            synchronized (BY_HANDLE) {
+                if (BY_HANDLE.get(handle) == this) {
+                    BY_HANDLE.remove(handle);
+                }
+            }
+
+            GercNiagaraNativeLights.forget(id);
+
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.forget(
+                    id
+            );
+
 
             totalStopped++;
 
@@ -423,6 +462,11 @@ public final class GercNiagaraRuntime {
 
         ACTIVE.put(id, instance);
 
+        synchronized (BY_HANDLE) {
+            BY_HANDLE.put(handle, instance);
+        }
+
+
         totalCreated++;
 
         try {
@@ -477,6 +521,35 @@ public final class GercNiagaraRuntime {
 
     public static Instance get(long id) {
         return ACTIVE.get(id);
+    }
+
+
+    public static Instance findByHandle(
+            EffectHandle handle
+    ) {
+        if (handle == null) {
+            return null;
+        }
+
+        synchronized (BY_HANDLE) {
+            return BY_HANDLE.get(handle);
+        }
+    }
+
+    public static long instanceId(
+            EffectHandle handle
+    ) {
+        Instance instance = findByHandle(handle);
+
+        return instance == null
+                ? -1L
+                : instance.id();
+    }
+
+    public static int indexedHandleCount() {
+        synchronized (BY_HANDLE) {
+            return BY_HANDLE.size();
+        }
     }
 
     public static List<Instance> instances() {

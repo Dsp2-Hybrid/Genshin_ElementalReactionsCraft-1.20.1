@@ -173,7 +173,10 @@ public final class GercNiagaraLinearColors {
         return new GercNiagaraLightColors.Sample(
                 result.rgb(encoding),
                 GercNiagaraLightColors.Origin.USER_COLOR,
-                1f
+                1f,
+                result.alpha() > 0f
+                        ? result.peak()
+                        : 0f
         );
     }
 

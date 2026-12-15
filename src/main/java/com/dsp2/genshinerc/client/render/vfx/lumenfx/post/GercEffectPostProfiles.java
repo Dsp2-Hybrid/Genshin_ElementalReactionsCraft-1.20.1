@@ -362,6 +362,31 @@ public final class GercEffectPostProfiles {
         );
     }
 
+    public static boolean automaticMode() {
+        return automatic;
+    }
+
+    public static Profile manualDrawProfile() {
+        if (automatic) {
+            return null;
+        }
+
+        return current();
+    }
+
+    public static Profile resolveForDraw(
+            ResourceLocation source
+    ) {
+        if (!automatic) {
+            return current();
+        }
+
+        return resolve(source);
+    }
+
+    public static String drawPlanStatus() {
+        return GercNiagaraDrawPlan.status();
+    }
     public static void saveBase(Profile profile) {
         load();
 
@@ -501,15 +526,22 @@ public final class GercEffectPostProfiles {
         return result;
     }
 
+    private static Profile lastAutomaticBloom;
+
     @SubscribeEvent
     public static void tick(
             TickEvent.ClientTickEvent event
     ) {
-        if (event.phase != TickEvent.Phase.END) return;
+        if (event.phase != TickEvent.Phase.END) {
+            return;
+        }
 
         Minecraft minecraft = Minecraft.getInstance();
 
-        if (minecraft.level == null || minecraft.player == null) {
+        if (minecraft.level == null
+                || minecraft.player == null) {
+            GercNiagaraDrawPlan.clear();
+            activeKinds = 0;
             return;
         }
 
@@ -520,53 +552,71 @@ public final class GercEffectPostProfiles {
 
             if (automatic) {
                 base.apply();
+                lastAutomaticBloom = base;
                 GercNiagaraBloom.setEnabled(true);
             }
         }
 
-        if (!automatic) return;
+        GercNiagaraDrawPlan.Snapshot plan =
+                GercNiagaraDrawPlan.refresh();
 
-        if (GercNiagaraRuntime.count() == 0) {
-            activeKinds = 0;
+        activeKinds = plan.sourceCount();
 
-            if (appliedKey != null) {
-                appliedKey = null;
-                base.apply();
-            }
-
+        if (!automatic) {
+            lastAutomaticBloom = null;
             return;
         }
 
-        ResourceLocation selected = null;
+        if (plan.empty()) {
+            if (appliedKey != null
+                    || !base.equals(lastAutomaticBloom)) {
+                base.apply();
+                lastAutomaticBloom = base;
+            }
 
-        long newest = -1L;
+            appliedKey = null;
+            return;
+        }
 
-        java.util.Set<ResourceLocation> kinds =
-                new java.util.HashSet<>();
+        Profile selected;
 
-        for (var instance : GercNiagaraRuntime.instances()) {
-            if (!instance.alive()) continue;
+        String key;
 
+        if (activeKinds == 1) {
             ResourceLocation source =
-                    instance.definition().source();
+                    plan.sources().keySet().iterator().next();
 
-            kinds.add(source);
+            selected = resolve(source);
+            key = source.toString();
+        } else {
+            Profile common = null;
+            boolean mixed = false;
 
-            if (instance.id() > newest) {
-                selected = source;
-                newest = instance.id();
+            for (ResourceLocation source : plan.sources().keySet()) {
+                Profile next = resolve(source);
+
+                if (common == null) {
+                    common = next;
+                } else if (!common.equals(next)) {
+                    mixed = true;
+                    break;
+                }
+            }
+
+            if (mixed || common == null) {
+                selected = base;
+                key = "MIXED_BASE";
+            } else {
+                selected = common;
+                key = "SHARED";
             }
         }
 
-        activeKinds = kinds.size();
+        if (!key.equals(appliedKey)
+                || !selected.equals(lastAutomaticBloom)) {
+            selected.apply();
 
-        if (selected == null) return;
-
-        String key = selected.toString();
-
-        if (!key.equals(appliedKey)) {
-            resolve(selected).apply();
-
+            lastAutomaticBloom = selected;
             appliedKey = key;
         }
     }
@@ -575,6 +625,9 @@ public final class GercEffectPostProfiles {
     public static void logout(
             ClientPlayerNetworkEvent.LoggingOut event
     ) {
+        GercNiagaraDrawPlan.clear();
+
+        lastAutomaticBloom = null;
         appliedKey = null;
         lockedKey = null;
         activeKinds = 0;

@@ -23,8 +23,22 @@ public final class GercNiagaraLightColors {
     public record Sample(
             int rgb,
             Origin origin,
-            float confidence
+            float confidence,
+            float hdrPeak
     ) {
+        public Sample(
+                int rgb,
+                Origin origin,
+                float confidence
+        ) {
+            this(
+                    rgb,
+                    origin,
+                    confidence,
+                    1f
+            );
+        }
+
         public Sample {
             rgb &= 0xFFFFFF;
 
@@ -34,7 +48,26 @@ public final class GercNiagaraLightColors {
                 confidence = 0f;
             }
 
-            confidence = Mth.clamp(confidence, 0f, 1f);
+            if (!Float.isFinite(hdrPeak)
+                    || hdrPeak < 0f) {
+                hdrPeak = 1f;
+            }
+
+            confidence = Mth.clamp(
+                    confidence,
+                    0f,
+                    1f
+            );
+
+            hdrPeak = Mth.clamp(
+                    hdrPeak,
+                    0f,
+                    65504f
+            );
+        }
+
+        public boolean hdr() {
+            return hdrPeak > 1f;
         }
 
         public String hex() {
@@ -153,6 +186,22 @@ public final class GercNiagaraLightColors {
             float tintGreen,
             float tintBlue
     ) {
+        return resolve(
+                definition,
+                tintRed,
+                tintGreen,
+                tintBlue,
+                GercNiagaraStyle.appliedLightStyle()
+        );
+    }
+
+    public static int resolve(
+            GercNiagaraRegistry.Effect definition,
+            float tintRed,
+            float tintGreen,
+            float tintBlue,
+            GercNiagaraStyle.Profile appliedStyle
+    ) {
         Integer manual = MANUAL.get(definition.id());
 
         if (manual == null) {
@@ -173,9 +222,10 @@ public final class GercNiagaraLightColors {
             }
         }
 
-        GercNiagaraStyle.Profile style = followStyle
-                ? GercNiagaraStyle.appliedLightStyle()
-                : GercNiagaraStyle.builder();
+        GercNiagaraStyle.Profile style =
+                followStyle && appliedStyle != null
+                        ? appliedStyle
+                        : GercNiagaraStyle.builder();
 
         if ((!followTint
                 || (tintRed == 1f

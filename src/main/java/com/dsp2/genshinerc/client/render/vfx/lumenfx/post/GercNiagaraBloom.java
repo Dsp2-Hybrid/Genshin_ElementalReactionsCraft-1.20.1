@@ -78,18 +78,266 @@ public final class GercNiagaraBloom {
     private static float green = 1.0F;
     private static float blue = 1.0F;
 
+    public static long completedComposites() {
+        return composites;
+    }
+
+    public static long successfulCaptures() {
+        return captures;
+    }
+
+    public static boolean failed() {
+        return failed;
+    }
+
+    public static String lastResult() {
+        return lastState;
+    }
+
+    public static boolean debugActive() {
+        return debugMode != 0;
+    }
+
+    private static int layerCompositeProgram;
+
+    private static int layerModeLocation = -1;
+
+    private static long layerComposites;
+
+    private static boolean layerFailed;
+
+    public static long completedLayerComposites() {
+        return layerComposites;
+    }
+
+    public static boolean layerFailed() {
+        return layerFailed;
+    }
+
+    public static void resetLayerFailure() {
+        layerFailed = false;
+    }
+
+    public static boolean prepareLayerComposite(
+            LumenRenderTarget layer,
+            LumenRenderTarget destination
+    ) {
+        if (layerFailed
+                || layer == null
+                || destination == null
+                || layer == destination
+                || !RenderSystem.isOnRenderThread()
+                || !GL.getCapabilities().OpenGL43) {
+            return false;
+        }
+
+        try (State ignored = new State()) {
+            DirectGlTextureView source =
+                    resolve(layer);
+
+            DirectGlTextureView output =
+                    resolve(destination);
+
+            if (source == null
+                    || output == null
+                    || source.glHandle() == output.glHandle()
+                    || source.isSrgbAlias()
+                    || output.isSrgbAlias()
+                    || source.baseMipLevel() != 0
+                    || output.baseMipLevel() != 0) {
+                return false;
+            }
+
+            int w = source.getWidth(0);
+            int h = source.getHeight(0);
+
+            if (w != output.getWidth(0)
+                    || h != output.getHeight(0)
+                    || w != layer.width
+                    || h != layer.height
+                    || w != destination.width
+                    || h != destination.height) {
+                return false;
+            }
+
+            if (!validScene(source.glHandle(), w, h)
+                    || !validScene(output.glHandle(), w, h)) {
+                return false;
+            }
+
+            if (layerCompositeProgram == 0) {
+                int next = program(
+                        "layer_composite.comp"
+                );
+
+                int location =
+                        GL20.glGetUniformLocation(
+                                next,
+                                "CompositeMode"
+                        );
+
+                if (location < 0) {
+                    GL20.glDeleteProgram(next);
+
+                    throw new IllegalStateException(
+                            "Missing CompositeMode uniform"
+                    );
+                }
+
+                layerCompositeProgram = next;
+                layerModeLocation = location;
+            }
+
+            return true;
+        } catch (IOException | RuntimeException | LinkageError error) {
+            layerFailed = true;
+
+            LOGGER.error(
+                    "[GERC-Niagara-Layer] Cannot prepare transmission composite",
+                    error
+            );
+
+            return false;
+        }
+    }
+
+    public static void compositeTransmissionLayer(
+            LumenRenderTarget layer,
+            LumenRenderTarget destination
+    ) {
+        if (layerCompositeProgram == 0
+                || layerModeLocation < 0
+                || !RenderSystem.isOnRenderThread()) {
+            throw new IllegalStateException(
+                    "Niagara transmission composite not prepared"
+            );
+        }
+
+        try (State ignored = new State()) {
+            DirectGlTextureView source =
+                    resolve(layer);
+
+            DirectGlTextureView output =
+                    resolve(destination);
+
+            if (source == null
+                    || output == null
+                    || source.glHandle() == output.glHandle()) {
+                throw new IllegalStateException(
+                        "Invalid Niagara transmission attachments"
+                );
+            }
+
+            int w = source.getWidth(0);
+            int h = source.getHeight(0);
+
+            if (w != output.getWidth(0)
+                    || h != output.getHeight(0)) {
+                throw new IllegalStateException(
+                        "Niagara transmission dimensions changed"
+                );
+            }
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                            | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                            | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                            | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+            );
+
+            GL20.glUseProgram(
+                    layerCompositeProgram
+            );
+
+            GL13.glActiveTexture(
+                    GL13.GL_TEXTURE0
+            );
+
+            GL11.glBindTexture(
+                    GL11.GL_TEXTURE_2D,
+                    source.glHandle()
+            );
+
+            GL33.glBindSampler(
+                    0,
+                    0
+            );
+
+            GL20.glUniform1i(
+                    layerModeLocation,
+                    1
+            );
+
+            GL42.glBindImageTexture(
+                    0,
+                    output.glHandle(),
+                    0,
+                    false,
+                    0,
+                    org.lwjgl.opengl.GL15.GL_READ_WRITE,
+                    GL30.GL_RGBA16F
+            );
+
+            dispatch(w, h);
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                            | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                            | GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                            | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+            );
+
+            layerComposites++;
+        }
+    }
+
+    private static void releaseLayerComposite() {
+        if (layerCompositeProgram != 0) {
+            GL20.glDeleteProgram(
+                    layerCompositeProgram
+            );
+
+            layerCompositeProgram = 0;
+        }
+
+        layerModeLocation = -1;
+        layerFailed = false;
+    }
+
     private GercNiagaraBloom() {
     }
 
-    public static void begin(LumenRenderTarget target) {
+    private static boolean capturedBloom;
+    private static int capturedScene;
+    private static long styleOnlyFrames;
+
+    public static boolean captureRequested() {
+        return !failed
+                && (enabled || GercNiagaraStyle.requiresCapture());
+    }
+
+    public static boolean hasCapture() {
+        return captured;
+    }
+
+    public static long styleOnlyFrames() {
+        return styleOnlyFrames;
+    }
+
+    public static void cancelCapture() {
         captured = false;
+        capturedBloom = false;
+        capturedScene = 0;
+    }
+
+    public static void begin(LumenRenderTarget target) {
+        cancelCapture();
 
         beginCalls++;
 
-        if (!enabled || failed) {
+        if (!captureRequested()) {
             return;
         }
-
         if (!RenderSystem.isOnRenderThread()) {
             return;
         }
@@ -133,9 +381,13 @@ public final class GercNiagaraBloom {
                 return;
             }
 
-            ensurePrograms();
-            ensureTextures(w, h);
+            boolean runBloom = enabled;
 
+            if (runBloom) {
+                ensurePrograms();
+            }
+
+            ensureTextures(w, h, runBloom);
             GL43.glCopyImageSubData(
                     input,
                     GL11.GL_TEXTURE_2D,
@@ -153,22 +405,36 @@ public final class GercNiagaraBloom {
                             | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
             );
 
+            capturedScene = input;
+            capturedBloom = runBloom;
             captured = true;
             captures++;
 
-            lastState = "CAPTURED";
+            lastState = runBloom
+                    ? "CAPTURED"
+                    : "STYLE_CAPTURED";
         } catch (IOException | RuntimeException | LinkageError error) {
+            cancelCapture();
             fail("capture", error);
         }
     }
 
     public static void composite(LumenRenderTarget target) {
-        if (!enabled || !captured || failed) {
+        if (!captured || failed) {
+            cancelCapture();
             return;
         }
 
-        captured = false;
+        boolean runBloom = capturedBloom && enabled;
+        boolean runStyle = GercNiagaraStyle.requiresCapture();
+        int expectedScene = capturedScene;
 
+        cancelCapture();
+
+        if (!runBloom && !runStyle) {
+            lastState = "POST_DISABLED";
+            return;
+        }
         if (!RenderSystem.isOnRenderThread()) {
             return;
         }
@@ -182,6 +448,10 @@ public final class GercNiagaraBloom {
 
             int scene = view.glHandle();
 
+            if (scene != expectedScene) {
+                lastState = "SCENE_CHANGED";
+                return;
+            }
             if (view.getWidth(0) != width
                     || view.getHeight(0) != height) {
                 lastState = "SIZE_CHANGED";
@@ -202,13 +472,25 @@ public final class GercNiagaraBloom {
                             | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
             );
 
-            GercNiagaraStyle.process(
-                    beforeTexture,
-                    scene,
-                    width,
-                    height
-            );
+            if (runStyle) {
+                GercNiagaraStyle.process(
+                        beforeTexture,
+                        scene,
+                        width,
+                        height
+                );
+            }
 
+            if (!runBloom) {
+                if (GercNiagaraStyle.available()) {
+                    styleOnlyFrames++;
+                    lastState = "STYLE_ONLY";
+                } else {
+                    lastState = "STYLE_UNAVAILABLE";
+                }
+
+                return;
+            }
             GL20.glUseProgram(extractProgram);
 
             bindTexture(0, beforeTexture);
@@ -509,58 +791,109 @@ public final class GercNiagaraBloom {
         }
     }
 
-    private static void ensureTextures(int w, int h) {
-        if (width == w
-                && height == h
-                && beforeTexture != 0) {
+    private static void ensureTextures(
+            int w,
+            int h,
+            boolean bloomRequired
+    ) {
+        boolean rebuild = width != w
+                || height != h
+                || beforeTexture == 0;
+
+        if (rebuild) {
+            releaseTextures();
+
+            beforeTexture = createTexture(w, h);
+            width = w;
+            height = h;
+
+            rebuilds++;
+        }
+
+        if (!bloomRequired) {
+            if (rebuild) {
+                LOGGER.info(
+                        "[GERC-HDR] Allocated {}x{} capture target",
+                        width,
+                        height
+                );
+            }
+
             return;
         }
 
-        releaseTextures();
+        boolean complete = true;
 
-        beforeTexture = createTexture(w, h);
+        for (int i = 0; i < LEVELS; i++) {
+            if (BLOOM[i] == 0 || TEMP[i] == 0) {
+                complete = false;
+                break;
+            }
+        }
+
+        if (complete) {
+            return;
+        }
+
+        releaseBloomPyramid();
 
         int currentWidth = w;
         int currentHeight = h;
 
-        for (int i = 0; i < LEVELS; i++) {
-            currentWidth = Math.max(
-                    1,
-                    (currentWidth + 1) / 2
-            );
+        try {
+            for (int i = 0; i < LEVELS; i++) {
+                currentWidth = Math.max(
+                        1,
+                        (currentWidth + 1) / 2
+                );
 
-            currentHeight = Math.max(
-                    1,
-                    (currentHeight + 1) / 2
-            );
+                currentHeight = Math.max(
+                        1,
+                        (currentHeight + 1) / 2
+                );
 
-            WIDTHS[i] = currentWidth;
-            HEIGHTS[i] = currentHeight;
+                WIDTHS[i] = currentWidth;
+                HEIGHTS[i] = currentHeight;
 
-            BLOOM[i] = createTexture(
-                    currentWidth,
-                    currentHeight
-            );
+                BLOOM[i] = createTexture(
+                        currentWidth,
+                        currentHeight
+                );
 
-            TEMP[i] = createTexture(
-                    currentWidth,
-                    currentHeight
-            );
+                TEMP[i] = createTexture(
+                        currentWidth,
+                        currentHeight
+                );
+            }
+        } catch (RuntimeException | LinkageError error) {
+            releaseBloomPyramid();
+            throw error;
         }
 
-        width = w;
-        height = h;
-
-        rebuilds++;
-
         LOGGER.info(
-                "[GERC-Bloom] Allocated {}x{} HDR targets, levels={}",
+                "[GERC-Bloom] Allocated {}x{} HDR pyramid, levels={}",
                 width,
                 height,
                 LEVELS
         );
     }
 
+    private static void releaseBloomPyramid() {
+        for (int i = 0; i < LEVELS; i++) {
+            if (BLOOM[i] != 0) {
+                GL11.glDeleteTextures(BLOOM[i]);
+                BLOOM[i] = 0;
+            }
+
+            if (TEMP[i] != 0) {
+                GL11.glDeleteTextures(TEMP[i]);
+                TEMP[i] = 0;
+            }
+
+            WIDTHS[i] = 0;
+            HEIGHTS[i] = 0;
+        }
+    }
     private static int createTexture(int w, int h) {
         int texture = GL11.glGenTextures();
 
@@ -663,22 +996,11 @@ public final class GercNiagaraBloom {
             beforeTexture = 0;
         }
 
-        for (int i = 0; i < LEVELS; i++) {
-            if (BLOOM[i] != 0) {
-                GL11.glDeleteTextures(BLOOM[i]);
-                BLOOM[i] = 0;
-            }
-
-            if (TEMP[i] != 0) {
-                GL11.glDeleteTextures(TEMP[i]);
-                TEMP[i] = 0;
-            }
-        }
+        releaseBloomPyramid();
 
         width = 0;
         height = 0;
     }
-
     public static void release() {
         if (!RenderSystem.isOnRenderThread()) {
             RenderSystem.recordRenderCall(
@@ -689,6 +1011,15 @@ public final class GercNiagaraBloom {
         }
 
         GercNiagaraStyle.release();
+
+        releaseLayerComposite();
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraLayerPool.release();
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.clear();
+
+        GercNiagaraScenePolicy.reset();
+
 
         releaseTextures();
 
@@ -717,7 +1048,7 @@ public final class GercNiagaraBloom {
             sampler = 0;
         }
 
-        captured = false;
+        cancelCapture();
         failed = false;
         lastActiveTime = 0L;
         lastState = "RELEASED";
@@ -742,7 +1073,7 @@ public final class GercNiagaraBloom {
 
     public static void setEnabled(boolean value) {
         enabled = value;
-        captured = false;
+        cancelCapture();
         failed = false;
 
         if (!value) {
