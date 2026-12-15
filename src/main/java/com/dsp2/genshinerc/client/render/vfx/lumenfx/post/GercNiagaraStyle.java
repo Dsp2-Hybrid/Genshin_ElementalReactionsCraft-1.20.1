@@ -276,6 +276,9 @@ public final class GercNiagaraStyle {
 
     private static int timeLocation;
 
+    private static int transmissionLocation = -1;
+
+
     private static long frames;
 
     private static Profile lastAppliedLightStyle = NEUTRAL;
@@ -642,6 +645,16 @@ public final class GercNiagaraStyle {
 
             GL20.glUniform1f(timeLocation, time);
 
+            if (transmissionLocation >= 0) {
+                GL20.glUniform1i(
+                        transmissionLocation,
+                        GercNiagaraSpatialContext.transmissionActive()
+                                ? 1
+                                : 0
+                );
+            }
+
+
             for (Param parameter : Param.values()) {
                 int location = LOCATIONS.getOrDefault(
                         parameter,
@@ -795,6 +808,13 @@ public final class GercNiagaraStyle {
                     next,
                     "Time"
             );
+
+            transmissionLocation =
+                    GL20.glGetUniformLocation(
+                            next,
+                            "TransmissionLayer"
+                    );
+
 
             sampler = GL33.glGenSamplers();
 

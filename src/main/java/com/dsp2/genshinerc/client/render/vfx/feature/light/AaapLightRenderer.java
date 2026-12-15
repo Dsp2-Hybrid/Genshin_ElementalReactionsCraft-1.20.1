@@ -1,5 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.feature.light;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterSettings;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterSurfaceGeometry;
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.dsp2.genshinerc.client.render.vfx.feature.light.apply.ReactionClientAaapLightVisuals;
 import com.guhao.vix.client.compat.oculus.OculusShaderCompat;
@@ -73,11 +75,32 @@ public final class AaapLightRenderer {
     private static LightProgram light;
     private static CompositeProgram composite;
 
+    private static int waterProgram;
+
+    private static boolean waterProgramFailed;
+
+    private static final int WATER_BATCH = 64;
+
+    private static final int WATER_LIGHTS = 8;
+
+
     private record LightProgram(int id, int depth, int blockField, int inverseProjection, int inverseView,
                                 int bounds, int position, int power, int core, int grid) {}
     private record CompositeProgram(int id, int accumulation, int scene, int mode) {}
-    private record Sample(Vector3f at, Vec3 worldAt, float radius, float inner, float r, float g, float b,
-                          double importance, int[] bounds) {}
+    private record Sample(
+            Vector3f at,
+            Vec3 worldAt,
+            float radius,
+            float inner,
+            float r,
+            float g,
+            float b,
+            double importance,
+            int[] bounds,
+            float scattering,
+            boolean niagara
+    ) {
+    }
 
     private AaapLightRenderer() {}
 
@@ -228,6 +251,34 @@ public final class AaapLightRenderer {
                             new Matrix4f(VIEW).invert().get(stack.mallocFloat(16)));
                     drawLights(stack, level, lights, width, height);
 
+                    if (GercNiagaraWaterSettings.enabled()
+                            && !shaderPack
+                            && !waterProgramFailed) {
+                        try {
+                            drawWater(
+                                    stack,
+                                    level,
+                                    lights,
+                                    depth,
+                                    state
+                            );
+                        } catch (IOException | RuntimeException | LinkageError error) {
+                            waterProgramFailed = true;
+
+                            GercNiagaraWaterSettings.failed();
+
+                            LogUtils.getLogger().error(
+                                    "[GERC-Water] Local water reflection disabled",
+                                    error
+                            );
+                        }
+                    } else if (shaderPack) {
+                        GercNiagaraWaterSettings.skipped(
+                                "SHADERPACK_OWNER"
+                        );
+                    }
+
+
                     GL30.glBindFramebuffer(GL30.GL_DRAW_FRAMEBUFFER, outputFbo);
                     GL30.glDisablei(GL11.GL_BLEND, 0);
                     GL30.glColorMaski(0, true, true, true, false);
@@ -271,7 +322,17 @@ public final class AaapLightRenderer {
         var sources = new ArrayList<AaapLightRegistry.Light>();
         ReactionClientAaapLightVisuals.collect(sources, level, camera, partial);
         AaapEmitterLights.collect(level, camera, partial, sources);
-        AaapTransientLights.collect(level, partial, sources);
+        java.util.Set<AaapLightRegistry.Light> dynamic =
+                java.util.Collections.newSetFromMap(
+                        new java.util.IdentityHashMap<>()
+                );
+
+        AaapTransientLights.collect(
+                level,
+                partial,
+                sources,
+                dynamic
+        );
         sources.addAll(AaapLightRegistry.all());
 
         float daylight = daylight(level);
@@ -303,8 +364,35 @@ public final class AaapLightRenderer {
             float inner = Float.isFinite(source.innerRadius())
                     ? Mth.clamp(source.innerRadius(), 0f, radius * 0.40f) : 0f;
             double importance = Math.log1p(intensity) * radius * radius / Math.max(distanceSquared, 1.0);
-            result.add(new Sample(view, new Vec3(source.x(), source.y(), source.z()), radius, inner,
-                    r * intensity, g * intensity, b * intensity, importance, bounds));
+            float scattering =
+                    dynamic.contains(source)
+                            ? GercLocalAirScattering.evaluate(
+                                    shaderPack,
+                                    distanceSquared,
+                                    ambient,
+                                    level.getRainLevel(partial)
+                            )
+                            : 0f;
+
+            result.add(
+                    new Sample(
+                            view,
+                            new Vec3(
+                                    source.x(),
+                                    source.y(),
+                                    source.z()
+                            ),
+                            radius,
+                            inner,
+                            r * intensity,
+                            g * intensity,
+                            b * intensity,
+                            importance,
+                            bounds,
+                            scattering,
+                            dynamic.contains(source)
+                    )
+            );
         }
 
         if (result.size() <= limit) return result;
@@ -397,7 +485,10 @@ public final class AaapLightRenderer {
                 bounds.put(box[0] * pixelX - 1f).put(box[1] * pixelY - 1f)
                         .put(box[2] * pixelX - 1f).put(box[3] * pixelY - 1f);
                 positions.put(sample.at().x).put(sample.at().y).put(sample.at().z).put(sample.radius());
-                powers.put(sample.r()).put(sample.g()).put(sample.b()).put(0f);
+                powers.put(sample.r())
+                        .put(sample.g())
+                        .put(sample.b())
+                        .put(sample.scattering());
                 cores.put(sample.inner());
 
                 Vec3 at = sample.worldAt();
@@ -563,7 +654,320 @@ public final class AaapLightRenderer {
         return id;
     }
 
+    private static void drawWater(
+            MemoryStack stack,
+            ClientLevel level,
+            List<Sample> lights,
+            int depth,
+            GlState state
+    ) throws IOException {
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mc.player == null
+                || mc.gameRenderer.getMainCamera().getFluidInCamera()
+                != net.minecraft.world.level.material.FogType.NONE) {
+            GercNiagaraWaterSettings.skipped(
+                    "CAMERA_SUBMERGED"
+            );
+
+            return;
+        }
+
+        List<Sample> selected = new ArrayList<>();
+
+        for (Sample sample : lights) {
+            if (sample.niagara()
+                    && sample.radius() > 0.05f) {
+                selected.add(sample);
+            }
+        }
+
+        if (selected.isEmpty()) {
+            GercNiagaraWaterSettings.skipped(
+                    "NO_NIAGARA_LIGHT"
+            );
+
+            return;
+        }
+
+        selected.sort(
+                Comparator.comparingDouble(
+                        Sample::importance
+                ).reversed()
+        );
+
+        int maximum = Math.min(
+                WATER_LIGHTS,
+                GercNiagaraWaterSettings.maximumLights()
+        );
+
+        if (selected.size() > maximum) {
+            selected = selected.subList(
+                    0,
+                    maximum
+            );
+        }
+
+        List<GercNiagaraWaterSurfaceGeometry.LightBounds> bounds =
+                new ArrayList<>(selected.size());
+
+        for (Sample sample : selected) {
+            bounds.add(
+                    new GercNiagaraWaterSurfaceGeometry.LightBounds(
+                            sample.worldAt(),
+                            sample.radius()
+                    )
+            );
+        }
+
+        var patches =
+                GercNiagaraWaterSurfaceGeometry.collect(
+                        level,
+                        camera,
+                        bounds
+                );
+
+        if (patches.isEmpty()) {
+            GercNiagaraWaterSettings.skipped(
+                    "NO_WATER_SURFACE"
+            );
+
+            return;
+        }
+
+        if (waterProgram == 0) {
+            waterProgram = program(
+                    "water_receiver.vsh",
+                    "water_reflection.fsh"
+            );
+        }
+
+        GL20.glUseProgram(waterProgram);
+
+        state.bind(
+                0,
+                depth
+        );
+
+        GL20.glUniform1i(
+                uniform(waterProgram, "DepthSampler"),
+                0
+        );
+
+        GL20.glUniformMatrix4fv(
+                uniform(waterProgram, "WaterView"),
+                false,
+                VIEW.get(
+                        stack.mallocFloat(16)
+                )
+        );
+
+        GL20.glUniformMatrix4fv(
+                uniform(waterProgram, "WaterProjection"),
+                false,
+                PROJECTION.get(
+                        stack.mallocFloat(16)
+                )
+        );
+
+        GL20.glUniformMatrix4fv(
+                uniform(waterProgram, "InverseProjection"),
+                false,
+                new Matrix4f(PROJECTION)
+                        .invert()
+                        .get(stack.mallocFloat(16))
+        );
+
+        GL20.glUniform3f(
+                uniform(waterProgram, "CameraPhase"),
+                (float) (camera.x % 4096.0),
+                (float) (camera.y % 4096.0),
+                (float) (camera.z % 4096.0)
+        );
+
+        float time = (
+                level.getGameTime() % 72000L
+                        + partial
+        ) / 20f;
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "WaterTime"),
+                time
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "Rain"),
+                level.getRainLevel(partial)
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "SpecularStrength"),
+                GercNiagaraWaterSettings.strength()
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "ReflectionStrength"),
+                GercNiagaraWaterSettings.reflectionStrength()
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "Roughness"),
+                GercNiagaraWaterSettings.roughness()
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "WaveAmplitude"),
+                GercNiagaraWaterSettings.waveAmplitude()
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "WaveSpeed"),
+                GercNiagaraWaterSettings.waveSpeed()
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "DepthTolerance"),
+                GercNiagaraWaterSettings.depthTolerance()
+        );
+
+        GL20.glUniform1f(
+                uniform(waterProgram, "MaximumDistance"),
+                GercNiagaraWaterSettings.distance()
+        );
+
+        GL20.glUniform1i(
+                uniform(waterProgram, "DebugMode"),
+                GercNiagaraWaterSettings.debugMode()
+        );
+
+        GL20.glUniform1i(
+                uniform(waterProgram, "WaterLightCount"),
+                selected.size()
+        );
+
+        var positions =
+                stack.mallocFloat(WATER_LIGHTS * 4);
+
+        var powers =
+                stack.mallocFloat(WATER_LIGHTS * 4);
+
+        for (Sample sample : selected) {
+            positions.put(sample.at().x)
+                    .put(sample.at().y)
+                    .put(sample.at().z)
+                    .put(sample.radius());
+
+            float sourceRadius = Mth.clamp(
+                    sample.radius() * 0.07f,
+                    0.055f,
+                    0.45f
+            );
+
+            powers.put(sample.r())
+                    .put(sample.g())
+                    .put(sample.b())
+                    .put(sourceRadius);
+        }
+
+        GL20.glUniform4fv(
+                uniform(waterProgram, "WaterLightPosition[0]"),
+                positions.flip()
+        );
+
+        GL20.glUniform4fv(
+                uniform(waterProgram, "WaterLightPower[0]"),
+                powers.flip()
+        );
+
+        var blocks =
+                stack.mallocFloat(WATER_BATCH * 4);
+
+        var heights =
+                stack.mallocFloat(WATER_BATCH * 4);
+
+        int drawCount = 0;
+
+        for (int start = 0;
+             start < patches.size();
+             start += WATER_BATCH) {
+            int count = Math.min(
+                    WATER_BATCH,
+                    patches.size() - start
+            );
+
+            blocks.clear();
+            heights.clear();
+
+            for (int i = 0; i < count; i++) {
+                var patch = patches.get(
+                        start + i
+                );
+
+                blocks.put(
+                                (float) (patch.x() - camera.x)
+                        )
+                        .put(
+                                (float) (patch.y() - camera.y)
+                        )
+                        .put(
+                                (float) (patch.z() - camera.z)
+                        )
+                        .put(
+                                patch.source() ? 1f : 0f
+                        );
+
+                heights.put(patch.h00())
+                        .put(patch.h10())
+                        .put(patch.h01())
+                        .put(patch.h11());
+            }
+
+            GL20.glUniform4fv(
+                    uniform(waterProgram, "WaterBlocks[0]"),
+                    blocks.flip()
+            );
+
+            GL20.glUniform4fv(
+                    uniform(waterProgram, "WaterHeights[0]"),
+                    heights.flip()
+            );
+
+            GL31.glDrawArraysInstanced(
+                    GL11.GL_TRIANGLES,
+                    0,
+                    6,
+                    count
+            );
+
+            drawCount++;
+        }
+
+        GercNiagaraWaterSettings.rendered(
+                selected.size(),
+                patches.size(),
+                drawCount
+        );
+    }
+
+    public static void resetWaterProgram() {
+        if (!RenderSystem.isOnRenderThread()) {
+            RenderSystem.recordRenderCall(
+                    AaapLightRenderer::resetWaterProgram
+            );
+
+            return;
+        }
+
+        if (waterProgram != 0) {
+            GL20.glDeleteProgram(waterProgram);
+            waterProgram = 0;
+        }
+
+        waterProgramFailed = false;
+    }
+
     private static void release() {
+        resetWaterProgram();
         if (light != null) GL20.glDeleteProgram(light.id());
         if (composite != null) GL20.glDeleteProgram(composite.id());
         if (vao != 0) GL30.glDeleteVertexArrays(vao);

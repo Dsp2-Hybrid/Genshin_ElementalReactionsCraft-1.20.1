@@ -10,6 +10,9 @@ writeonly uniform image2D OutputImage;
 
 uniform float Time;
 
+uniform int TransmissionLayer;
+
+
 uniform float Hue;
 uniform float Vibrance;
 uniform float Contrast;
@@ -74,6 +77,31 @@ float noise2D(vec2 p) {
         mix(a, b, f.x),
         mix(c, d, f.x),
         f.y
+    );
+}
+
+
+float sampleTransmission(vec2 coordinate) {
+    if (any(lessThan(coordinate, vec2(0.0)))
+        || any(greaterThan(coordinate, vec2(1.0)))) {
+        return 1.0;
+    }
+
+    float transmission = textureLod(
+        EffectScene,
+        coordinate,
+        0.0
+    ).a;
+
+    if (isnan(transmission)
+        || isinf(transmission)) {
+        return 1.0;
+    }
+
+    return clamp(
+        transmission,
+        0.0,
+        1.0
     );
 }
 
@@ -294,6 +322,25 @@ void main() {
             * texel.x;
     }
 
+
+    bool transmissionMode =
+        TransmissionLayer != 0;
+
+    bool spatialTransform =
+        PixelSize > 1.0
+        || Glitch > 0.001
+        || Wave > 0.001;
+
+    float outputTransmission = original.a;
+
+    if (transmissionMode) {
+        outputTransmission = spatialTransform
+            ? sampleTransmission(sampleUv)
+            : clamp(original.a, 0.0, 1.0);
+    }
+
+    float visibility = 1.0;
+
     vec3 effect = contribution(sampleUv);
 
     if (abs(RgbSplit) > 0.001) {
@@ -359,28 +406,53 @@ void main() {
             max(effect.g, effect.b)
         );
 
-        effect *= smoothstep(
+        float cutoffVisibility = smoothstep(
             Cutoff,
             Cutoff + 0.15,
             peak
         );
+
+        effect *= cutoffVisibility;
+
+        visibility *= cutoffVisibility;
     }
 
     if (Dissolve > 0.001) {
         float noise = noise2D(
             uv * 65.0
-            + vec2(Time * 0.25, -Time * 0.38)
+            + vec2(
+                Time * 0.25,
+                -Time * 0.38
+            )
         );
 
-        effect *= smoothstep(
+        float dissolveVisibility = smoothstep(
             Dissolve - 0.08,
             Dissolve + 0.08,
             noise
         );
 
         if (Dissolve >= 1.0) {
-            effect = vec3(0.0);
+            dissolveVisibility = 0.0;
         }
+
+        effect *= dissolveVisibility;
+
+        visibility *= dissolveVisibility;
+    }
+
+    if (transmissionMode) {
+        float coverage =
+            1.0 - outputTransmission;
+
+        coverage *= clamp(
+            visibility,
+            0.0,
+            1.0
+        );
+
+        outputTransmission =
+            1.0 - coverage;
     }
 
     if (Pulse > 0.001) {
@@ -414,8 +486,12 @@ void main() {
 
     vec3 result = background + effect;
 
-    if (any(isnan(result)) || any(isinf(result))) {
+    if (any(isnan(result))
+        || any(isinf(result))
+        || isnan(outputTransmission)
+        || isinf(outputTransmission)) {
         result = original.rgb;
+        outputTransmission = original.a;
     }
 
     imageStore(
@@ -427,7 +503,9 @@ void main() {
                 vec3(0.0),
                 vec3(65000.0)
             ),
-            original.a
+            transmissionMode
+                ? clamp(outputTransmission, 0.0, 1.0)
+                : original.a
         )
     );
 }

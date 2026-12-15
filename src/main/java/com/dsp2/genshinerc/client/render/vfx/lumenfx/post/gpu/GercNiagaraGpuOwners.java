@@ -127,7 +127,7 @@ public final class GercNiagaraGpuOwners {
                 GercNiagaraRuntime.findByHandle(handle);
 
         if (instance == null) {
-            return null;
+            return GercNiagaraTailProfiles.owner(handle);
         }
 
         return new Owner(
@@ -256,15 +256,39 @@ public final class GercNiagaraGpuOwners {
             Object object,
             GercNiagaraDrawPlan.Snapshot plan
     ) {
-        if (plan == null || plan.empty()) {
+        if (object == null) {
             return null;
         }
 
         Owner owner = lookup(object);
 
-        return owner == null
-                ? null
-                : owner.resolve(plan);
+        if (owner == null) {
+            return null;
+        }
+
+        if (plan != null) {
+            GercNiagaraDrawPlan.Entry entry =
+                    owner.resolve(plan);
+
+            if (entry != null) {
+                GercNiagaraRuntime.Instance instance =
+                        GercNiagaraRuntime.get(
+                                owner.instanceId()
+                        );
+
+                if (instance != null
+                        && instance.alive()
+                        && instance.level()
+                        == net.minecraft.client.Minecraft.getInstance().level) {
+                    return entry;
+                }
+            }
+        }
+
+        return GercNiagaraTailProfiles.resolve(
+                owner.instanceId(),
+                owner.source()
+        );
     }
 
     public static synchronized void forget(

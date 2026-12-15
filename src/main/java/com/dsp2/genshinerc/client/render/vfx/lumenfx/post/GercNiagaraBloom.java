@@ -304,6 +304,289 @@ public final class GercNiagaraBloom {
         layerFailed = false;
     }
 
+    private static int waterReflectionProgram;
+
+    private static long waterReflectionPasses;
+
+    private static long isolatedCaptures;
+
+    public static long waterReflectionPasses() {
+        return waterReflectionPasses;
+    }
+
+    public static long isolatedCaptures() {
+        return isolatedCaptures;
+    }
+
+    private static void releaseWaterReflection() {
+        if (waterReflectionProgram != 0) {
+            GL20.glDeleteProgram(waterReflectionProgram);
+            waterReflectionProgram = 0;
+        }
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.clearView();
+    }
+
+    public static boolean reflectWaterLayer(
+            LumenRenderTarget layer,
+            LumenRenderTarget destination,
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.Frame frame
+    ) throws IOException {
+        if (frame == null
+                || layer == null
+                || destination == null
+                || layer == destination
+                || !RenderSystem.isOnRenderThread()
+                || !GL.getCapabilities().OpenGL43) {
+            return false;
+        }
+
+        Minecraft mc = Minecraft.getInstance();
+
+        if (mc.level == null) {
+            return false;
+        }
+
+        var main = mc.getMainRenderTarget();
+
+        int depth = main.getDepthTextureId();
+
+        if (depth <= 0 || !GL11.glIsTexture(depth)) {
+            return false;
+        }
+
+        try (State ignored = new State()) {
+            DirectGlTextureView source = resolve(layer);
+            DirectGlTextureView output = resolve(destination);
+
+            if (source == null
+                    || output == null
+                    || source.glHandle() == output.glHandle()
+                    || source.glHandle() == depth
+                    || output.glHandle() == depth
+                    || source.isSrgbAlias()
+                    || output.isSrgbAlias()) {
+                return false;
+            }
+
+            int w = source.getWidth(0);
+            int h = source.getHeight(0);
+
+            if (w < 2 || h < 2
+                    || w != output.getWidth(0)
+                    || h != output.getHeight(0)
+                    || w != main.width
+                    || h != main.height
+                    || w != main.viewWidth
+                    || h != main.viewHeight) {
+                return false;
+            }
+
+            if (source.glTexture().getFormat().glInternalFormat()
+                    != GL30.GL_RGBA16F
+                    || output.glTexture().getFormat().glInternalFormat()
+                    != GL30.GL_RGBA16F) {
+                return false;
+            }
+
+            float minX = Float.POSITIVE_INFINITY;
+            float minY = Float.POSITIVE_INFINITY;
+            float maxX = Float.NEGATIVE_INFINITY;
+            float maxY = Float.NEGATIVE_INFINITY;
+
+            int front = 0;
+            boolean clipped = false;
+
+            for (int i = 0; i < 4; i++) {
+                float x = frame.gridX()
+                        + ((i & 1) == 0 ? 0f : 11f);
+
+                float z = frame.gridZ()
+                        + ((i & 2) == 0 ? 0f : 11f);
+
+                var clip = new org.joml.Vector4f(
+                        x,
+                        frame.waterY(),
+                        z,
+                        1f
+                );
+
+                frame.projection().transform(clip);
+
+                if (!Float.isFinite(clip.w)
+                        || clip.w <= 0.025f) {
+                    clipped = true;
+                    continue;
+                }
+
+                float nx = clip.x / clip.w;
+                float ny = clip.y / clip.w;
+
+                if (!Float.isFinite(nx)
+                        || !Float.isFinite(ny)) {
+                    return false;
+                }
+
+                front++;
+
+                minX = Math.min(minX, nx);
+                minY = Math.min(minY, ny);
+                maxX = Math.max(maxX, nx);
+                maxY = Math.max(maxY, ny);
+            }
+
+            if (front == 0) {
+                return false;
+            }
+
+            int x0 = 0;
+            int y0 = 0;
+            int x1 = w;
+            int y1 = h;
+
+            if (!clipped) {
+                if (maxX < -1f || minX > 1f
+                        || maxY < -1f || minY > 1f) {
+                    return false;
+                }
+
+                x0 = Mth.clamp(
+                        (int) Math.floor(
+                                (Math.max(-1f, minX) + 1f) * w * 0.5f
+                        ) - 2, 0, w
+                );
+
+                y0 = Mth.clamp(
+                        (int) Math.floor(
+                                (Math.max(-1f, minY) + 1f) * h * 0.5f
+                        ) - 2, 0, h
+                );
+
+                x1 = Mth.clamp(
+                        (int) Math.ceil(
+                                (Math.min(1f, maxX) + 1f) * w * 0.5f
+                        ) + 2, 0, w
+                );
+
+                y1 = Mth.clamp(
+                        (int) Math.ceil(
+                                (Math.min(1f, maxY) + 1f) * h * 0.5f
+                        ) + 2, 0, h
+                );
+            }
+
+            int dw = x1 - x0;
+            int dh = y1 - y0;
+
+            if (dw <= 0 || dh <= 0) {
+                return false;
+            }
+
+            if (waterReflectionProgram == 0) {
+                waterReflectionProgram =
+                        program("water_layer_reflection.comp");
+            }
+
+            int p = waterReflectionProgram;
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                            | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                            | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                            | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+            );
+
+            GL20.glUseProgram(p);
+
+            GL13.glActiveTexture(GL13.GL_TEXTURE0);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, source.glHandle());
+            GL33.glBindSampler(0, 0);
+
+            GL13.glActiveTexture(GL13.GL_TEXTURE1);
+            GL11.glBindTexture(GL11.GL_TEXTURE_2D, depth);
+            GL33.glBindSampler(1, 0);
+
+            GL42.glBindImageTexture(
+                    0,
+                    output.glHandle(),
+                    0,
+                    false,
+                    0,
+                    org.lwjgl.opengl.GL15.GL_READ_WRITE,
+                    GL30.GL_RGBA16F
+            );
+
+            try (var stack = org.lwjgl.system.MemoryStack.stackPush()) {
+                GL20.glUniformMatrix4fv(
+                        GL20.glGetUniformLocation(p, "ViewProjection"),
+                        false,
+                        frame.projection().get(stack.mallocFloat(16))
+                );
+
+                GL20.glUniformMatrix4fv(
+                        GL20.glGetUniformLocation(p, "InverseViewProjection"),
+                        false,
+                        frame.inverse().get(stack.mallocFloat(16))
+                );
+
+                GL20.glUniform1iv(
+                        GL20.glGetUniformLocation(p, "WaterRows[0]"),
+                        stack.ints(frame.rows())
+                );
+            }
+
+            GL20.glUniform3f(
+                    GL20.glGetUniformLocation(p, "EffectCenter"),
+                    (float) (frame.center().x - frame.eye().x),
+                    (float) (frame.center().y - frame.eye().y),
+                    (float) (frame.center().z - frame.eye().z)
+            );
+
+            GL20.glUniform2f(
+                    GL20.glGetUniformLocation(p, "GridOrigin"),
+                    frame.gridX(),
+                    frame.gridZ()
+            );
+
+            uniform(p, "WaterY", frame.waterY());
+            uniform(p, "Strength", frame.strength());
+            uniform(p, "WaveAmplitude", frame.wave());
+            uniform(p, "Roughness", frame.roughness());
+            uniform(p, "Time", frame.time());
+            uniform(p, "DepthTolerance", frame.tolerance());
+
+            GL20.glUniform2i(
+                    GL20.glGetUniformLocation(p, "DispatchOrigin"),
+                    x0,
+                    y0
+            );
+
+            GL20.glUniform2i(
+                    GL20.glGetUniformLocation(p, "DispatchSize"),
+                    dw,
+                    dh
+            );
+
+            GL20.glUniform1i(
+                    GL20.glGetUniformLocation(p, "DebugMode"),
+                    frame.debug()
+            );
+
+            dispatch(dw, dh);
+
+            GL42.glMemoryBarrier(
+                    GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                            | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                            | GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                            | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+            );
+
+            waterReflectionPasses++;
+
+            return true;
+        }
+    }
+
     private GercNiagaraBloom() {
     }
 
@@ -312,8 +595,19 @@ public final class GercNiagaraBloom {
     private static long styleOnlyFrames;
 
     public static boolean captureRequested() {
-        return !failed
-                && (enabled || GercNiagaraStyle.requiresCapture());
+        if (failed) {
+            return false;
+        }
+
+        boolean bloom =
+                enabled
+                        && GercNiagaraExecutionScope.bloomAllowed();
+
+        boolean style =
+                GercNiagaraExecutionScope.styleAllowed()
+                        && GercNiagaraStyle.requiresCapture();
+
+        return bloom || style;
     }
 
     public static boolean hasCapture() {
@@ -350,12 +644,17 @@ public final class GercNiagaraBloom {
 
         long now = System.nanoTime();
 
+        boolean isolated =
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraGroupRouter.routing()
+                        && GercNiagaraPostScope.active();
+
         if (GercNiagaraRuntime.count() > 0) {
             lastActiveTime = now;
         }
 
-        if (lastActiveTime == 0L
-                || now - lastActiveTime > 1_000_000_000L) {
+        if (!isolated
+                && (lastActiveTime == 0L
+                || now - lastActiveTime > 1_000_000_000L)) {
             lastState = "NO_ACTIVE_EFFECT";
             return;
         }
@@ -381,7 +680,9 @@ public final class GercNiagaraBloom {
                 return;
             }
 
-            boolean runBloom = enabled;
+            boolean runBloom =
+                    enabled
+                            && GercNiagaraExecutionScope.bloomAllowed();
 
             if (runBloom) {
                 ensurePrograms();
@@ -410,6 +711,11 @@ public final class GercNiagaraBloom {
             captured = true;
             captures++;
 
+            if (isolated) {
+                isolatedCaptures++;
+            }
+
+
             lastState = runBloom
                     ? "CAPTURED"
                     : "STYLE_CAPTURED";
@@ -425,8 +731,14 @@ public final class GercNiagaraBloom {
             return;
         }
 
-        boolean runBloom = capturedBloom && enabled;
-        boolean runStyle = GercNiagaraStyle.requiresCapture();
+        boolean runBloom =
+                capturedBloom
+                        && enabled
+                        && GercNiagaraExecutionScope.bloomAllowed();
+
+        boolean runStyle =
+                GercNiagaraExecutionScope.styleAllowed()
+                        && GercNiagaraStyle.requiresCapture();
         int expectedScene = capturedScene;
 
         cancelCapture();
@@ -472,6 +784,9 @@ public final class GercNiagaraBloom {
                             | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
             );
 
+            long styleBefore =
+                    GercNiagaraStyle.completedFrames();
+
             if (runStyle) {
                 GercNiagaraStyle.process(
                         beforeTexture,
@@ -481,16 +796,25 @@ public final class GercNiagaraBloom {
                 );
             }
 
+            boolean styleSubmitted =
+                    GercNiagaraStyle.completedFrames()
+                            != styleBefore;
+
             if (!runBloom) {
-                if (GercNiagaraStyle.available()) {
+                if (styleSubmitted) {
                     styleOnlyFrames++;
-                    lastState = "STYLE_ONLY";
+
+                    lastState =
+                            GercNiagaraExecutionScope.styleOnly()
+                                    ? "EXTERNAL_STYLE_ONLY"
+                                    : "STYLE_ONLY";
                 } else {
-                    lastState = "STYLE_UNAVAILABLE";
+                    lastState = "STYLE_NOT_SUBMITTED";
                 }
 
                 return;
             }
+
             GL20.glUseProgram(extractProgram);
 
             bindTexture(0, beforeTexture);
@@ -1014,6 +1338,11 @@ public final class GercNiagaraBloom {
 
         releaseLayerComposite();
 
+        releaseWaterReflection();
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraTailProfiles.clear();
+
+
         com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraLayerPool.release();
 
         com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.clear();
@@ -1156,11 +1485,13 @@ public final class GercNiagaraBloom {
                 + " size=" + width + "x" + height
                 + " begins=" + beginCalls
                 + " captures=" + captures
+                + " isolated=" + isolatedCaptures
                 + " composites=" + composites
                 + " dispatches=" + dispatches
                 + " rebuilds=" + rebuilds
                 + " unsupported=" + unsupported
-                + " failures=" + failures;
+                + " failures=" + failures
+                + " waterReflection=" + waterReflectionPasses;
     }
 
     public static String parameters() {

@@ -196,9 +196,16 @@ public final class GercNiagaraBatchRuns {
             return EMPTY;
         }
 
-        if (plan.empty()) {
+        if (plan.empty()
+                && !GercNiagaraTailProfiles.hasTails()) {
             return new Result(
-                    List.of(new Run(0, count, null)),
+                    List.of(
+                            new Run(
+                                    0,
+                                    count,
+                                    null
+                            )
+                    ),
                     count,
                     0,
                     0,

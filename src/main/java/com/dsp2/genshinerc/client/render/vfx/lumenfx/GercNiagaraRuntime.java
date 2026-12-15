@@ -332,6 +332,11 @@ public final class GercNiagaraRuntime {
                 return;
             }
 
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraTailProfiles.retain(
+                    this,
+                    reason
+            );
+
             closed = true;
             endReason = reason;
 
@@ -458,6 +463,10 @@ public final class GercNiagaraRuntime {
                 handle,
                 channel,
                 position
+        );
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraTailProfiles.onSpawn(
+                handle
         );
 
         ACTIVE.put(id, instance);
@@ -614,6 +623,18 @@ public final class GercNiagaraRuntime {
     public static void stopAll(EndReason reason) {
         for (Instance instance : new ArrayList<>(ACTIVE.values())) {
             instance.stop(reason);
+        }
+
+        if (reason == EndReason.LOGOUT
+                || reason == EndReason.WORLD_CHANGE
+                || reason == EndReason.RESOURCE_RELOAD) {
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraTailProfiles.clear();
+
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraGpuOwners.clear();
+
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraDrawPlan.clear();
+
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.clear();
         }
     }
 

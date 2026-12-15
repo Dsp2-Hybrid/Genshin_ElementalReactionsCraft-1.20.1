@@ -376,7 +376,8 @@ public final class GercNiagaraTransmissionRenderer {
                     section
             );
 
-            try {
+            try (var spatial =
+                         com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraSpatialContext.transmission()) {
                 GercNiagaraBloom.composite(
                         layer
                 );
@@ -409,6 +410,15 @@ public final class GercNiagaraTransmissionRenderer {
             }
 
             completed++;
+
+            if (com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.enabled()) {
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.submit(
+                        layer,
+                        original,
+                        section
+                );
+            }
+
 
             if (stage == TranslucencyPass.BEFORE_DOF) {
                 beforeDof++;

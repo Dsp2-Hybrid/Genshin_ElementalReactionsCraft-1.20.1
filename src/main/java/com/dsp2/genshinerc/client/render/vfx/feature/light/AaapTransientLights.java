@@ -31,6 +31,7 @@ public final class AaapTransientLights {
         final ResourceLocation id;
         Spec spec;
         boolean explicitColor;
+        boolean dynamicPhotometry;
         final AaapLightExtraBoost.Scale scale;
         final double born;
         Vec3 position;
@@ -92,6 +93,8 @@ public final class AaapTransientLights {
                     || !Float.isFinite(radiusPerSize)) {
                 return;
             }
+
+            entry.dynamicPhotometry = true;
 
             float power = Mth.clamp(
                     intensity,
@@ -321,7 +324,20 @@ public final class AaapTransientLights {
         return entry;
     }
 
-    static void collect(ClientLevel level, float partial, List<AaapLightRegistry.Light> lights) {
+    static void collect(
+            ClientLevel level,
+            float partial,
+            List<AaapLightRegistry.Light> lights
+    ) {
+        collect(level, partial, lights, null);
+    }
+
+    static void collect(
+            ClientLevel level,
+            float partial,
+            List<AaapLightRegistry.Light> lights,
+            Set<AaapLightRegistry.Light> dynamic
+    ) {
         useLevel(level);
         double now = level.getGameTime() + (double) Mth.clamp(partial, 0f, 1f);
         float radiusScale = AaapLightExtraBoost.worldRadius() * AaapLightExtraBoost.getRadiusMultiplier(false);
@@ -356,8 +372,24 @@ public final class AaapTransientLights {
             double u = entry.fadeWindow > 0.0 ? Mth.clamp((entry.ends - now) / entry.fadeWindow, 0.0, 1.0) : 1.0;
             float fade = (float) (u * u * (3.0 - 2.0 * u));
             Vec3 at = entry.position;
-            lights.add(new AaapLightRegistry.Light(at.x, at.y, at.z, radius, 0f,
-                    spec.r(), spec.g(), spec.b(), intensity * fade));
+            AaapLightRegistry.Light output =
+                    new AaapLightRegistry.Light(
+                            at.x,
+                            at.y,
+                            at.z,
+                            radius,
+                            0f,
+                            spec.r(),
+                            spec.g(),
+                            spec.b(),
+                            intensity * fade
+                    );
+
+            lights.add(output);
+
+            if (dynamic != null && entry.dynamicPhotometry) {
+                dynamic.add(output);
+            }
         }
         GUARDS.removeIf(entry -> entry.light().dead || now - entry.light().born > 2.0);
     }

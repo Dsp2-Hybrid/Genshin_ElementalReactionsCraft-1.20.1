@@ -210,26 +210,54 @@ public final class GercNiagaraGroupRouter {
         GercNiagaraDrawPlan.Snapshot plan =
                 GercNiagaraDrawPlan.current();
 
-        if (plan.empty()) {
-            return false;
-        }
+        boolean tails =
+                GercNiagaraTailProfiles.hasTails();
 
-        if (!plan.mixed() && !forceTransmission) {
+        if (plan.empty() && !tails) {
             return false;
         }
 
         WorldHdrCapture capture =
                 WorldHdrCapture.INSTANCE;
 
-        if (!com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.nativePostAllowed(
-                capture
-        )) {
-            lastState = "EXTERNAL_OR_INACTIVE";
+        boolean linear =
+                target == capture.linearTarget();
+
+        var execution =
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.execution(
+                        capture,
+                        target,
+                        !linear
+                );
+
+        if (execution ==
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.Execution.NONE) {
+            lastState = "SCENE_POLICY_REJECTED";
+
             return false;
         }
 
-        if (GercNiagaraBloom.debugActive()) {
+        boolean styleOnly =
+                execution ==
+                        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.Execution.STYLE_ONLY;
+
+        if (styleOnly && linear) {
+            lastState = "EXTERNAL_WORLD_PROTECTED";
+
+            return false;
+        }
+
+        if (styleOnly
+                && plan.styleGroups() == 0
+                && !tails) {
+            lastState = "EXTERNAL_NEUTRAL";
+
+            return false;
+        }
+
+        if (!styleOnly && GercNiagaraBloom.debugActive()) {
             lastState = "DEBUG_SHARED";
+
             return false;
         }
 
@@ -255,9 +283,6 @@ public final class GercNiagaraGroupRouter {
             return false;
         }
 
-        boolean linear =
-                target == capture.linearTarget();
-
         com.kltyton.lumenfx.effect.render.TranslucencyPass stage =
                 linear
                         ? null
@@ -271,10 +296,6 @@ public final class GercNiagaraGroupRouter {
             return false;
         }
 
-        if (linear && !plan.mixed()) {
-            return false;
-        }
-
         beginFrame(
                 capture.renderFrameSequence(),
                 width,
@@ -285,64 +306,82 @@ public final class GercNiagaraGroupRouter {
 
         int remaining = frameBudget - usedRuns;
 
-        if (remaining <= 0) {
-            budgetRejected++;
-            lastState = "FRAME_BUDGET";
-            return false;
-        }
+        GercNiagaraSectionPlanner.Plan sections;
 
-        GercNiagaraBatchRuns.Result result =
-                GercNiagaraBatchRuns.create(
-                        batches,
-                        plan,
-                        remaining
-                );
-
-        if (!result.completeOwnership()) {
-            unknown += result.unknownCount();
-
-            lastState = "INCOMPLETE_OWNERSHIP";
-
-            return false;
-        }
-
-        if (result.budgetExceeded()) {
-            budgetRejected++;
-
-            lastState = "RUN_BUDGET";
-
-            return false;
-        }
-
-        if (!result.routingCandidate()) {
-            return false;
-        }
-
-        if (linear) {
-            for (Object batch : batches) {
-                if (!supported(batch)) {
-                    unsupported++;
-
-                    lastState = "UNSUPPORTED_LINEAR";
-
-                    return false;
-                }
-            }
-        } else {
-            if (!GercNiagaraTransmissionRenderer.supported(
+        try {
+            sections = GercNiagaraSectionPlanner.create(
                     batches,
-                    stage
-            )) {
-                unsupported++;
+                    plan,
+                    linear,
+                    styleOnly,
+                    stage,
+                    remaining,
+                    GercNiagaraGroupRouter::supported
+            );
+        } catch (RuntimeException | LinkageError error) {
+            fail("planning", error);
 
-                lastState = "UNSUPPORTED_LAYER";
+            return false;
+        }
 
-                return false;
-            }
+        unknown += sections.unknown();
+
+        unsupported += sections.unsupported();
+
+        passthroughBatches += sections.unmanaged();
+
+        tailBatches += sections.tailBatches();
+
+        if (sections.skippedRuns() > 0) {
+            budgetRejected += sections.skippedRuns();
+        }
+
+        if (sections.managed() == 0) {
+            lastState = "NO_MANAGED_BATCH";
+
+            return false;
+        }
+
+        boolean isolated =
+                sections.unknown() > 0
+                        || sections.unmanaged() > 0
+                        || sections.unsupported() > 0;
+
+        boolean waterRequested =
+                !linear
+                        && !styleOnly
+                        && com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.requested();
+
+        if (!styleOnly
+                && !plan.mixed()
+                && !forceTransmission
+                && !waterRequested
+                && sections.tailBatches() == 0
+                && !isolated) {
+            return false;
+        }
+
+        if (linear
+                && !plan.mixed()
+                && sections.tailBatches() == 0
+                && !isolated) {
+            return false;
+        }
+
+        if (!sections.actionable()) {
+            lastState = sections.skippedRuns() > 0
+                    ? "FRAME_BUDGET"
+                    : "NO_SUPPORTED_BATCH";
+
+            return false;
+        }
+
+        if (sections.partial()) {
+            partialGroups++;
         }
 
         GercEffectPostProfiles.Profile originalBloom =
-                GercNiagaraBloom.enabled()
+                !styleOnly && GercNiagaraBloom.enabled()
                         ? GercEffectPostProfiles.current()
                         : null;
 
@@ -366,25 +405,32 @@ public final class GercNiagaraGroupRouter {
         int completedRuns = 0;
         int attemptedRuns = 0;
 
-        try {
+        try (var executionScope =
+                     com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraExecutionScope.open(
+                             execution
+                     )) {
             GercNiagaraBloom.cancelCapture();
 
             routed++;
 
-            for (GercNiagaraBatchRuns.Run run : result.runs()) {
-                List<?> section = run.slice(batches);
+            for (GercNiagaraSectionPlanner.Section run :
+                    sections.sections()) {
+                List<?> section =
+                        run.slice(batches);
 
                 GercNiagaraDrawProfile profile =
                         run.profile();
 
-                if (profile == null
-                        || !profile.requiresProcessing()
+                if (!run.process()
+                        || profile == null
                         || failed) {
                     draw.draw(
                             target,
                             readOnlyDepth,
                             section
                     );
+
+                    originalRuns++;
 
                     continue;
                 }
@@ -432,9 +478,17 @@ public final class GercNiagaraGroupRouter {
             if (!failed) {
                 if (completedRuns == attemptedRuns
                         && completedRuns > 0) {
-                    lastState = linear
-                            ? "LINEAR_RENDERED"
-                            : "TRANSMISSION_RENDERED";
+                    if (sections.partial()) {
+                        lastState = "MIXED_ISOLATED";
+                    } else if (sections.tailBatches() > 0) {
+                        lastState = "TAIL_RENDERED";
+                    } else if (styleOnly) {
+                        lastState = "EXTERNAL_STYLE_RENDERED";
+                    } else if (linear) {
+                        lastState = "LINEAR_RENDERED";
+                    } else {
+                        lastState = "TRANSMISSION_RENDERED";
+                    }
                 } else if (completedRuns > 0) {
                     lastState = "GROUP_PARTIAL";
                 } else {
@@ -579,6 +633,14 @@ public final class GercNiagaraGroupRouter {
         lastState = "RESET";
     }
 
+    private static long partialGroups;
+
+    private static long originalRuns;
+
+    private static long passthroughBatches;
+
+    private static long tailBatches;
+
     public static String status() {
         return "enabled=" + enabled
                 + " state=" + lastState
@@ -588,12 +650,18 @@ public final class GercNiagaraGroupRouter {
                 + " routed=" + routed
                 + " processed=" + processed
                 + " transmission=" + transmissionRuns
+                + " mixed=" + partialGroups
+                + " originalRuns=" + originalRuns
+                + " passthrough=" + passthroughBatches
+                + " tails=" + tailBatches
                 + " unknown=" + unknown
                 + " unsupported=" + unsupported
                 + " budgetRejected=" + budgetRejected
                 + " failures=" + failures
                 + " runs=" + usedRuns
                 + "/" + frameBudget
+                + " execution="
+                + com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.lastLayerDecision()
                 + " receipts={"
                 + GercNiagaraRenderReceipts.status()
                 + "}";

@@ -132,4 +132,39 @@ public abstract class MixinGercNiagaraBloom
 
         GercNiagaraBloom.composite(scene);
     }
+
+    @Inject(
+            method = "importExternalScene(Lcom/kltyton/lumenfx/client/compat/shaderpack/ShaderpackFrame;Z)V",
+            at = @At("RETURN"),
+            require = 0,
+            remap = false
+    )
+    private void genshinerc$observeExternalImport(
+            com.kltyton.lumenfx.client.compat.shaderpack.ShaderpackFrame frame,
+            boolean importDepth,
+            CallbackInfo ci
+    ) {
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackInspector.observe(
+                frame,
+                false
+        );
+    }
+
+    @Inject(
+            method = "exportExternalScene(Lcom/kltyton/lumenfx/client/compat/shaderpack/ShaderpackFrame;Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;)V",
+            at = @At("RETURN"),
+            require = 0,
+            remap = false
+    )
+    private void genshinerc$observeExternalExport(
+            com.kltyton.lumenfx.client.compat.shaderpack.ShaderpackFrame frame,
+            LumenRenderTarget scene,
+            LumenRenderTarget depthSource,
+            CallbackInfo ci
+    ) {
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackInspector.observe(
+                frame,
+                true
+        );
+    }
 }

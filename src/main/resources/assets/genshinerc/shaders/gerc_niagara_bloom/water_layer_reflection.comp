@@ -1,0 +1,311 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(binding = 0) uniform sampler2D NiagaraLayer;
+layout(binding = 1) uniform sampler2D SceneDepth;
+
+layout(rgba16f, binding = 0)
+uniform image2D DestinationImage;
+
+uniform mat4 ViewProjection;
+uniform mat4 InverseViewProjection;
+
+uniform vec3 EffectCenter;
+uniform vec2 GridOrigin;
+uniform float WaterY;
+uniform int WaterRows[11];
+
+uniform ivec2 DispatchOrigin;
+uniform ivec2 DispatchSize;
+
+uniform float Strength;
+uniform float WaveAmplitude;
+uniform float Roughness;
+uniform float Time;
+uniform float DepthTolerance;
+uniform int DebugMode;
+
+bool finiteColor(vec3 value) {
+    return !any(isnan(value))
+        && !any(isinf(value));
+}
+
+vec3 reconstruct(vec2 uv, float depth) {
+    vec4 p = InverseViewProjection * vec4(
+        uv * 2.0 - 1.0,
+        depth * 2.0 - 1.0,
+        1.0
+    );
+
+    if (abs(p.w) < 0.000001) {
+        return vec3(0.0);
+    }
+
+    return p.xyz / p.w;
+}
+
+bool receiver(vec3 point) {
+    ivec2 cell = ivec2(
+        floor(point.xz - GridOrigin)
+    );
+
+    if (any(lessThan(cell, ivec2(0)))
+        || any(greaterThanEqual(cell, ivec2(11)))) {
+        return false;
+    }
+
+    return (WaterRows[cell.y] & (1 << cell.x)) != 0;
+}
+
+vec3 normalAt(vec3 point) {
+    vec2 q = point.xz - GridOrigin;
+
+    float a = sin(
+        q.x * 2.8 + q.y * 1.7 + Time * 1.35
+    );
+
+    float b = cos(
+        q.y * 3.7 - q.x * 1.1 - Time * 1.7
+    );
+
+    float c = sin(
+        q.x * 6.0 + q.y * 4.0 + Time * 2.2
+    );
+
+    return normalize(vec3(
+        (a + c * 0.22) * WaveAmplitude,
+        1.0,
+        (b + c * 0.26) * WaveAmplitude
+    ));
+}
+
+vec3 emission(vec2 uv) {
+    if (any(lessThan(uv, vec2(0.0)))
+        || any(greaterThan(uv, vec2(1.0)))) {
+        return vec3(0.0);
+    }
+
+    vec3 color = textureLod(
+        NiagaraLayer,
+        uv,
+        0.0
+    ).rgb;
+
+    return finiteColor(color)
+        ? max(color, vec3(0.0))
+        : vec3(0.0);
+}
+
+vec3 filtered(vec2 uv, vec2 texel, float distanceValue) {
+    vec3 center = emission(uv);
+
+    if (Roughness < 0.001) {
+        return center;
+    }
+
+    vec2 offset =
+        texel * Roughness
+        * clamp(distanceValue * 0.42, 1.0, 7.0);
+
+    vec3 value = center * 0.40;
+
+    value += emission(uv + vec2(offset.x, 0.0)) * 0.15;
+    value += emission(uv - vec2(offset.x, 0.0)) * 0.15;
+    value += emission(uv + vec2(0.0, offset.y)) * 0.15;
+    value += emission(uv - vec2(0.0, offset.y)) * 0.15;
+
+    return value;
+}
+
+void main() {
+    ivec2 localPixel = ivec2(gl_GlobalInvocationID.xy);
+
+    if (any(greaterThanEqual(localPixel, DispatchSize))) {
+        return;
+    }
+
+    ivec2 p = localPixel + DispatchOrigin;
+    ivec2 size = imageSize(DestinationImage);
+
+    if (any(lessThan(p, ivec2(0)))
+        || any(greaterThanEqual(p, size))) {
+        return;
+    }
+
+    if (any(notEqual(textureSize(SceneDepth, 0), size))
+        || any(notEqual(textureSize(NiagaraLayer, 0), size))) {
+        return;
+    }
+
+    float depth = texelFetch(SceneDepth, p, 0).r;
+
+    if (depth < 0.0 || depth >= 1.0) {
+        return;
+    }
+
+    vec2 texel = 1.0 / vec2(size);
+    vec2 uv = (vec2(p) + 0.5) * texel;
+
+    vec3 scene = reconstruct(uv, depth);
+
+    if (!finiteColor(scene)) {
+        return;
+    }
+
+    float sceneDistance = length(scene);
+
+    if (sceneDistance < 0.025) {
+        return;
+    }
+
+    vec3 direction = scene / sceneDistance;
+
+    if (direction.y >= -0.0001) {
+        return;
+    }
+
+    float t = WaterY / direction.y;
+
+    if (t <= 0.025 || t > 64.0) {
+        return;
+    }
+
+    vec3 water = direction * t;
+
+    if (!receiver(water)) {
+        return;
+    }
+
+    float error = abs(sceneDistance - t);
+
+    float tolerance = DepthTolerance + t * 0.002;
+
+    if (error > tolerance) {
+        return;
+    }
+
+    vec3 normal = normalAt(water);
+    vec3 reflected = reflect(direction, normal);
+
+    if (reflected.y <= 0.0001) {
+        return;
+    }
+
+    vec3 planeNormal = vec3(
+        EffectCenter.x,
+        0.0,
+        EffectCenter.z
+    );
+
+    float planeLength = length(planeNormal);
+
+    if (planeLength <= 0.15) {
+        return;
+    }
+
+    planeNormal /= planeLength;
+
+    float denominator = dot(
+        reflected,
+        planeNormal
+    );
+
+    if (denominator <= 0.0001) {
+        return;
+    }
+
+    float along = dot(
+        EffectCenter - water,
+        planeNormal
+    ) / denominator;
+
+    if (along <= 0.0 || along > 12.0) {
+        return;
+    }
+
+    vec3 hit = water + reflected * along;
+
+    float offset = length(hit - EffectCenter);
+
+    if (hit.y <= WaterY || offset > 7.0) {
+        return;
+    }
+
+    vec4 clip = ViewProjection * vec4(hit, 1.0);
+
+    if (clip.w <= 0.0001) {
+        return;
+    }
+
+    vec2 sourceUv = clip.xy / clip.w * 0.5 + 0.5;
+
+    if (any(lessThan(sourceUv, vec2(0.0)))
+        || any(greaterThan(sourceUv, vec2(1.0)))) {
+        return;
+    }
+
+    vec3 energy = filtered(sourceUv, texel, t);
+
+    float peak = max(
+        energy.r,
+        max(energy.g, energy.b)
+    );
+
+    float ndv = clamp(
+        dot(-direction, normal),
+        0.0,
+        1.0
+    );
+
+    float fresnel =
+        0.02037
+        + 0.97963 * pow(1.0 - ndv, 5.0);
+
+    float fade =
+        (1.0 - smoothstep(4.5, 7.0, offset))
+        * (1.0 - smoothstep(4.0, 12.0, along))
+        * (1.0 - smoothstep(
+            tolerance * 0.5,
+            tolerance,
+            error
+        ));
+
+    energy /= 1.0 + peak * 0.16;
+
+    energy *= Strength
+        * (0.18 + 0.82 * fresnel)
+        * fade;
+
+    if (DebugMode == 1) {
+        energy = vec3(0.0, 0.35, 0.55);
+    } else if (DebugMode == 2) {
+        energy = vec3(sourceUv, 0.3) * 0.45;
+    } else if (DebugMode == 3) {
+        energy = vec3(fresnel, fade, 0.15) * 0.5;
+    }
+
+    if (!finiteColor(energy)
+        || max(energy.r, max(energy.g, energy.b)) <= 0.00001) {
+        return;
+    }
+
+    vec4 original = imageLoad(DestinationImage, p);
+
+    if (any(isnan(original))
+        || any(isinf(original))) {
+        return;
+    }
+
+    vec3 result = original.rgb
+        + clamp(energy, vec3(0.0), vec3(4.0));
+
+    imageStore(
+        DestinationImage,
+        p,
+        vec4(
+            min(result, vec3(65000.0)),
+            original.a
+        )
+    );
+}
