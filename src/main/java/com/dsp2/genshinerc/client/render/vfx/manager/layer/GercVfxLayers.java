@@ -98,6 +98,8 @@ public final class GercVfxLayers {
         if (current == GercNiagaraRegistry.TrailMode.OFF) {
             GercNiagaraRegistry.setTrailMode(previousTrail);
         }
+
+        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraSceneDelta.synchronizeCombatDisplay();
     }
 
     private static void setMesh(boolean enabled) {

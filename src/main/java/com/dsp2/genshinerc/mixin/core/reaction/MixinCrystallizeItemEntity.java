@@ -24,7 +24,6 @@ public abstract class MixinCrystallizeItemEntity {
     @Shadow private int pickupDelay;
 
     @Unique private boolean genshinerc$buoyant;
-    @Unique private boolean genshinerc$previousNoGravity;
 
     @Inject(method = "playerTouch", at = @At("HEAD"), cancellable = true)
     private void genshinerc$collect(Player player, CallbackInfo callback) {
@@ -79,15 +78,18 @@ public abstract class MixinCrystallizeItemEntity {
         }
         double surface = genshinerc$fluidSurface(shard);
         if (!Double.isFinite(surface)) {
-            genshinerc$leaveFluid(shard);
+            genshinerc$restoreGravity(shard);
             return;
         }
 
-        if (!genshinerc$buoyant) {
-            genshinerc$previousNoGravity = shard.isNoGravity();
-            genshinerc$buoyant = true;
+        genshinerc$buoyant = true;
+
+        if (!shard.isNoGravity()) {
             shard.setNoGravity(true);
+            shard.hasImpulse = true;
         }
+
+        shard.fallDistance = 0.0F;
 
         Vec3 velocity = shard.getDeltaMovement();
         double error = surface + 0.025 - shard.getY();
@@ -98,9 +100,43 @@ public abstract class MixinCrystallizeItemEntity {
 
     @Unique
     private void genshinerc$leaveFluid(ItemEntity shard) {
-        if (!genshinerc$buoyant) return;
+        if (!genshinerc$buoyant) {
+            return;
+        }
+
         genshinerc$buoyant = false;
-        shard.setNoGravity(genshinerc$previousNoGravity);
+
+        if (shard.isNoGravity()) {
+            shard.setNoGravity(false);
+            shard.hasImpulse = true;
+        }
+    }
+
+    @Unique
+    private void genshinerc$restoreGravity(ItemEntity shard) {
+        boolean wasBuoyant = genshinerc$buoyant;
+
+        genshinerc$buoyant = false;
+
+        if (shard.isNoGravity()) {
+            shard.setNoGravity(false);
+            shard.hasImpulse = true;
+        }
+
+        if (wasBuoyant) {
+            Vec3 velocity = shard.getDeltaMovement();
+
+            if (velocity.y > 0.0D) {
+                shard.setDeltaMovement(
+                        velocity.x,
+                        0.0D,
+                        velocity.z
+                );
+            }
+
+            shard.fallDistance = 0.0F;
+            shard.hasImpulse = true;
+        }
     }
 
     @Unique

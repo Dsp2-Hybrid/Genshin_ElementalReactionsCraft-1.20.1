@@ -16,19 +16,11 @@ uniform image2D MainImage;
 uniform int DisplayMode;
 
 uniform float GlowStrength;
-uniform float Warmth;
-uniform float WhiteCore;
 uniform float Scatter;
 
 uniform vec3 BloomTint;
 
-const vec3 LUMA = vec3(
-    0.2126,
-    0.7152,
-    0.0722
-);
-
-float peakValue(vec3 c) {
+float maximum(vec3 c) {
     return max(
         c.r,
         max(c.g, c.b)
@@ -40,285 +32,62 @@ bool finiteColor(vec3 c) {
         && !any(isinf(c));
 }
 
-vec3 linearToDisplay(vec3 value) {
-    vec3 x = max(
-        value,
-        vec3(0.0)
-    );
-
-    vec3 low = 12.92 * x;
-
-    vec3 high =
-        1.055 * pow(
-            x,
-            vec3(1.0 / 2.4)
-        ) - 0.055;
-
-    return mix(
-        high,
-        low,
-        lessThanEqual(
-            x,
-            vec3(0.0031308)
-        )
-    );
-}
-
-vec3 displayToLinear(vec3 value) {
-    vec3 x = clamp(
-        value,
-        vec3(0.0),
-        vec3(1.0)
-    );
+vec3 srgbToLinear(vec3 c) {
+    c = max(c, vec3(0.0));
 
     return mix(
         pow(
-            (x + 0.055) / 1.055,
+            (c + 0.055) / 1.055,
             vec3(2.4)
         ),
-        x / 12.92,
-        lessThanEqual(
-            x,
-            vec3(0.04045)
-        )
+        c / 12.92,
+        step(c, vec3(0.04045))
     );
 }
 
-float warmFamily(vec3 ratio) {
-    float dominant = smoothstep(
-        0.12,
-        0.55,
-        ratio.r - max(
-            ratio.g,
-            ratio.b
-        )
+vec3 linearToSrgb(vec3 c) {
+    c = max(c, vec3(0.0));
+
+    return mix(
+        1.055 * pow(
+            c,
+            vec3(1.0 / 2.4)
+        ) - 0.055,
+        c * 12.92,
+        step(c, vec3(0.0031308))
     );
-
-    float blueProtection =
-        1.0 - smoothstep(
-            0.12,
-            0.42,
-            ratio.b
-        );
-
-    float greenProtection =
-        1.0 - smoothstep(
-            0.70,
-            0.98,
-            ratio.g
-        );
-
-    return dominant
-        * blueProtection
-        * greenProtection;
 }
 
-vec3 restoreCore(
-    vec3 hdr,
-    float peak
-) {
-    if (peak <= 0.00025) {
+vec3 bloomAt(vec2 uv) {
+    if (GlowStrength <= 0.00001) {
         return vec3(0.0);
     }
 
-    vec3 ratio =
-        hdr / max(
-            peak,
-            0.00001
-        );
+    vec3 a = textureLod(
+        Bloom0,
+        uv,
+        0.0
+    ).rgb;
 
-    float warm =
-        warmFamily(ratio)
-        * clamp(Warmth, 0.0, 1.0);
+    vec3 b = textureLod(
+        Bloom1,
+        uv,
+        0.0
+    ).rgb;
 
-    float energy =
-        log2(1.0 + peak);
+    vec3 c = textureLod(
+        Bloom2,
+        uv,
+        0.0
+    ).rgb;
 
-    float medium = smoothstep(
-        0.25,
-        2.20,
-        energy
-    );
+    vec3 d = textureLod(
+        Bloom3,
+        uv,
+        0.0
+    ).rgb;
 
-    float hot = smoothstep(
-        1.25,
-        4.25,
-        energy
-    );
-
-    float extreme = smoothstep(
-        3.50,
-        8.00,
-        energy
-    );
-
-    float greenTarget =
-        0.32
-        + medium * 0.37
-        + hot * 0.24;
-
-    float blueTarget =
-        0.008
-        + medium * 0.016
-        + hot * 0.07
-        + extreme * 0.15;
-
-    vec3 golden = vec3(
-        ratio.r,
-        max(
-            ratio.g,
-            greenTarget
-        ),
-        max(
-            ratio.b,
-            blueTarget
-        )
-    );
-
-    vec3 restored = mix(
-        ratio,
-        golden,
-        warm
-    );
-
-    float neutralWhite =
-        smoothstep(
-            1.5,
-            5.0,
-            energy
-        )
-        * clamp(
-            WhiteCore,
-            0.0,
-            1.0
-        );
-
-    float amberWhite =
-        smoothstep(
-            3.0,
-            7.5,
-            energy
-        )
-        * clamp(
-            WhiteCore,
-            0.0,
-            1.0
-        );
-
-    float whiteWeight = mix(
-        neutralWhite,
-        amberWhite,
-        warmFamily(ratio)
-    );
-
-    vec3 whiteTarget = mix(
-        vec3(1.0),
-        vec3(
-            1.0,
-            0.98,
-            0.58
-        ),
-        warm
-    );
-
-    restored = mix(
-        restored,
-        whiteTarget,
-        whiteWeight
-    );
-
-    float brightness =
-        1.0 - exp(
-            -peak * 1.75
-        );
-
-    return clamp(
-        restored * brightness,
-        vec3(0.0),
-        vec3(1.0)
-    );
-}
-
-float estimatedCoverage(
-    float peak,
-    float background
-) {
-    float energy =
-        1.0 - exp(
-            -peak * 1.9
-        );
-
-    float structure = smoothstep(
-        0.08,
-        0.65,
-        peak
-    );
-
-    float brightBackground = smoothstep(
-        0.18,
-        0.82,
-        background
-    );
-
-    float coverage =
-        energy
-        * structure;
-
-    coverage = mix(
-        coverage,
-        sqrt(max(coverage, 0.0)),
-        brightBackground * 0.70
-    );
-
-    return clamp(
-        coverage,
-        0.0,
-        0.985
-    );
-}
-
-vec3 sampleGlow(vec2 uv) {
-    if (GlowStrength <= 0.0001) {
-        return vec3(0.0);
-    }
-
-    vec3 a = max(
-        textureLod(
-            Bloom0,
-            uv,
-            0.0
-        ).rgb,
-        vec3(0.0)
-    );
-
-    vec3 b = max(
-        textureLod(
-            Bloom1,
-            uv,
-            0.0
-        ).rgb,
-        vec3(0.0)
-    );
-
-    vec3 c = max(
-        textureLod(
-            Bloom2,
-            uv,
-            0.0
-        ).rgb,
-        vec3(0.0)
-    );
-
-    vec3 d = max(
-        textureLod(
-            Bloom3,
-            uv,
-            0.0
-        ).rgb,
-        vec3(0.0)
-    );
-
-    float scatter = clamp(
+    float spread = clamp(
         Scatter,
         0.0,
         1.5
@@ -327,15 +96,12 @@ vec3 sampleGlow(vec2 uv) {
     vec4 weights = vec4(
         0.46,
         0.29,
-        0.17 * scatter,
-        0.08 * scatter
+        0.17 * spread,
+        0.08 * spread
     );
 
     weights /= max(
-        dot(
-            weights,
-            vec4(1.0)
-        ),
+        dot(weights, vec4(1.0)),
         0.00001
     );
 
@@ -350,31 +116,26 @@ vec3 sampleGlow(vec2 uv) {
         vec3(0.0)
     );
 
-    glow *= GlowStrength * 0.92;
+    glow *= GlowStrength * 0.90;
 
-    float peak = peakValue(glow);
-
-    if (peak > 0.00001) {
-        float compressed =
-            1.0 - exp(-peak);
-
-        glow *= compressed / peak;
+    if (!finiteColor(glow)) {
+        return vec3(0.0);
     }
 
-    return glow;
+    return max(
+        glow,
+        vec3(0.0)
+    );
 }
 
 void main() {
-    ivec2 p =
-        ivec2(gl_GlobalInvocationID.xy);
+    ivec2 p = ivec2(
+        gl_GlobalInvocationID.xy
+    );
 
-    ivec2 size =
-        imageSize(MainImage);
+    ivec2 size = imageSize(MainImage);
 
-    if (any(greaterThanEqual(
-        p,
-        size
-    ))) {
+    if (any(greaterThanEqual(p, size))) {
         return;
     }
 
@@ -385,131 +146,105 @@ void main() {
         return;
     }
 
-    vec3 hdr = imageLoad(
+    vec4 delta = imageLoad(
         DeltaImage,
         p
-    ).rgb;
-
-    if (!finiteColor(hdr)) {
-        hdr = vec3(0.0);
-    }
-
-    hdr = clamp(
-        hdr,
-        vec3(0.0),
-        vec3(32768.0)
     );
 
-    float peak = peakValue(hdr);
+    if (!finiteColor(delta.rgb)
+            || isnan(delta.a)
+            || isinf(delta.a)) {
+        return;
+    }
+
+    vec3 emission = max(
+        delta.rgb,
+        vec3(0.0)
+    );
+
+    float peak = maximum(emission);
 
     vec2 uv =
         (vec2(p) + vec2(0.5))
         / vec2(size);
 
-    vec3 glow = sampleGlow(uv);
+    vec3 glow = DisplayMode == 4
+        ? vec3(0.0)
+        : bloomAt(uv);
 
-    if (!finiteColor(glow)) {
-        glow = vec3(0.0);
+    if (DisplayMode == 3) {
+        emission = vec3(0.0);
+        peak = 0.0;
     }
-
-    if (DisplayMode == 4) {
-        glow = vec3(0.0);
-    }
-
-    float glowPeak = peakValue(glow);
 
     if (max(
         peak,
-        glowPeak
+        maximum(glow)
     ) < 0.00015) {
         return;
     }
 
-    vec4 scene = imageLoad(
+    vec4 rawScene = imageLoad(
         MainImage,
         p
     );
 
-    if (!finiteColor(scene.rgb)) {
+    if (!finiteColor(rawScene.rgb)) {
         return;
     }
 
-    vec3 base = displayToLinear(
-        scene.rgb
+    vec3 background = srgbToLinear(
+        rawScene.rgb
     );
 
-    vec3 core = restoreCore(
-        hdr,
-        peak
+    float inferred = clamp(
+        delta.a,
+        0.0,
+        1.0
     );
 
-    float background = dot(
-        base,
-        LUMA
-    );
+    float structural =
+        smoothstep(0.12, 0.90, peak)
+        * (1.0 - exp(-peak * 1.5));
 
-    float coverage = estimatedCoverage(
-        peak,
-        background
+    float coverage = max(
+        inferred,
+        structural * 0.88
     );
 
     if (DisplayMode == 3) {
-        core = vec3(0.0);
         coverage = 0.0;
     }
 
-    vec3 restored = mix(
-        base,
-        core,
-        coverage
-    );
+    float transmission = 1.0
+        - clamp(
+            coverage,
+            0.0,
+            1.0
+        );
 
-    float lowEnergy = 1.0 - smoothstep(
-        0.05,
-        0.65,
-        peak
-    );
+    vec3 core =
+        emission
+        + background * transmission;
 
-    vec3 existingLight = max(
-        core - base,
+    vec3 additionalGlow = max(
+        glow - emission * 0.12,
         vec3(0.0)
     );
 
-    restored += existingLight
-        * lowEnergy
-        * (1.0 - coverage);
-
-    float occupied = smoothstep(
-        0.12,
-        0.95,
-        coverage
-    );
-
-    float suppression = mix(
-        1.0,
-        0.22,
-        occupied
-    );
-
-    vec3 missingGlow = max(
-        glow - core * 0.20,
-        vec3(0.0)
-    );
-
-    vec3 contribution =
-        missingGlow * suppression;
+    float coreProtection =
+        1.0 - 0.62 * coverage;
 
     vec3 result =
-        restored
-        + contribution
-        * (vec3(1.0) - restored);
+        core
+        + additionalGlow * coreProtection;
 
     if (!finiteColor(result)) {
         return;
     }
 
-    result = clamp(
-        result,
+    vec3 encoded = clamp(
+        linearToSrgb(result),
         vec3(0.0),
         vec3(1.0)
     );
@@ -518,12 +253,8 @@ void main() {
         MainImage,
         p,
         vec4(
-            clamp(
-                linearToDisplay(result),
-                vec3(0.0),
-                vec3(1.0)
-            ),
-            scene.a
+            encoded,
+            rawScene.a
         )
     );
 }

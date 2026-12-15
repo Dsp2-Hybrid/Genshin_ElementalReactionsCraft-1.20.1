@@ -58,8 +58,8 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
 
     public DendroCoreEntity(EntityType<? extends DendroCoreEntity> type, Level level) {
         super(type, level);
-        noPhysics = true;
-        setNoGravity(true);
+        noPhysics = false;
+        setNoGravity(false);
     }
 
     public void setOwner(@Nullable UUID owner, ElementalStats stats) {
@@ -157,6 +157,8 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         ownerMastery = Double.isFinite(mastery) ? Math.max(0.0, mastery) : 0.0;
         boolean homing = tag.getBoolean("Homing");
         entityData.set(HOMING, homing);
+        noPhysics = homing;
+        setNoGravity(homing);
         exploded = !homing && tag.getBoolean("Exploded");
         triggerCount = Math.max(0, tag.getInt("TriggerCount"));
         lastTriggerTick = tag.contains("LastTriggerTick") ? tag.getLong("LastTriggerTick") : Long.MIN_VALUE;
@@ -237,7 +239,7 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
             return;
         }
 
-        floatOnWater(server);
+        tickCorePhysics(server);
     }
 
     private boolean touchesFire(ServerLevel level) {
@@ -258,24 +260,266 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         return false;
     }
 
-    private void floatOnWater(ServerLevel level) {
-        BlockPos pos = BlockPos.containing(getX(), getY() - 0.08, getZ());
-        if (!level.getFluidState(pos).is(FluidTags.WATER) && level.getFluidState(pos.above()).is(FluidTags.WATER)) {
-            pos = pos.above();
-        }
-        FluidState fluid = level.getFluidState(pos);
-        if (!fluid.is(FluidTags.WATER)) return;
+    private static final double CORE_GRAVITY = 0.04D;
 
-        double target;
-        if (level.getFluidState(pos.above()).is(FluidTags.WATER)) {
-            target = getY() + 0.22;
-        } else {
-            target = pos.getY() + fluid.getHeight(level, pos) + 0.035;
+    private static final double CORE_AIR_DRAG = 0.98D;
+
+    private static final double CORE_TERMINAL_SPEED = 0.98D;
+
+    private static final double CORE_WATER_OFFSET = 0.035D;
+
+    private static final double CORE_WATER_RISE = 0.22D;
+
+    private static final double CORE_WATER_SEARCH = 0.08D;
+
+    private static final double CORE_WATER_EPSILON = 0.002D;
+
+    private static final double CORE_STOP_EPSILON = 0.0001D;
+
+    private void tickCorePhysics(ServerLevel server) {
+        if (isRemoved() || exploded || isHoming()) {
+            return;
         }
-        double dy = Mth.clamp((target - getY()) * 0.65, -0.13, 0.22);
-        if (Math.abs(dy) <= 0.002 || !level.noCollision(this, getBoundingBox().move(0.0, dy, 0.0))) return;
-        setPos(getX(), getY() + dy, getZ());
-        hasImpulse = true;
+
+        if (noPhysics) {
+            noPhysics = false;
+        }
+
+        if (isNoGravity()) {
+            setNoGravity(false);
+        }
+
+        Vec3 velocity = getDeltaMovement();
+
+        if (!Double.isFinite(velocity.x)
+                || !Double.isFinite(velocity.y)
+                || !Double.isFinite(velocity.z)) {
+            velocity = Vec3.ZERO;
+            setDeltaMovement(velocity);
+            hasImpulse = true;
+        }
+
+        double vx = velocity.x;
+        double vy = velocity.y;
+        double vz = velocity.z;
+
+        double waterTarget = findCoreWaterTarget(
+                server,
+                getY() - CORE_WATER_SEARCH,
+                getY() + getBbHeight() - 0.001D
+        );
+
+        boolean floating = Double.isFinite(waterTarget);
+
+        if (floating) {
+            double difference = waterTarget - getY();
+
+            if (Math.abs(difference) <= CORE_WATER_EPSILON) {
+                vy = 0.0D;
+            } else {
+                vy = Mth.clamp(
+                        difference * 0.65D,
+                        -0.13D,
+                        CORE_WATER_RISE
+                );
+            }
+
+            vx *= 0.78D;
+            vz *= 0.78D;
+
+            fallDistance = 0.0F;
+        } else {
+            vy = Math.max(
+                    vy - CORE_GRAVITY,
+                    -CORE_TERMINAL_SPEED
+            );
+
+            if (vy < 0.0D) {
+                double crossingTarget = findCoreWaterTarget(
+                        server,
+                        getY() + vy - CORE_WATER_SEARCH,
+                        getY()
+                );
+
+                if (Double.isFinite(crossingTarget)
+                        && crossingTarget <= getY()
+                        && crossingTarget >= getY() + vy) {
+                    vy = crossingTarget - getY();
+
+                    floating = true;
+                    fallDistance = 0.0F;
+
+                    vx *= 0.78D;
+                    vz *= 0.78D;
+                }
+            }
+        }
+
+        if (Math.abs(vx) < CORE_STOP_EPSILON) {
+            vx = 0.0D;
+        }
+
+        if (Math.abs(vz) < CORE_STOP_EPSILON) {
+            vz = 0.0D;
+        }
+
+        double oldX = getX();
+        double oldY = getY();
+        double oldZ = getZ();
+
+        setDeltaMovement(
+                vx,
+                vy,
+                vz
+        );
+
+        move(
+                net.minecraft.world.entity.MoverType.SELF,
+                getDeltaMovement()
+        );
+
+        if (isRemoved() || exploded || isHoming()) {
+            return;
+        }
+
+        double movedX = getX() - oldX;
+        double movedY = getY() - oldY;
+        double movedZ = getZ() - oldZ;
+
+        boolean blockedX = Math.abs(
+                movedX - vx
+        ) > 0.000001D;
+
+        boolean blockedY = Math.abs(
+                movedY - vy
+        ) > 0.000001D;
+
+        boolean blockedZ = Math.abs(
+                movedZ - vz
+        ) > 0.000001D;
+
+        double nextX = blockedX ? 0.0D : vx;
+        double nextZ = blockedZ ? 0.0D : vz;
+
+        double nextY;
+
+        if (floating) {
+            nextY = 0.0D;
+
+            fallDistance = 0.0F;
+        } else if (blockedY || onGround()) {
+            nextY = 0.0D;
+
+            fallDistance = 0.0F;
+        } else {
+            nextY = vy * CORE_AIR_DRAG;
+        }
+
+        if (onGround() && !floating) {
+            nextX = 0.0D;
+            nextZ = 0.0D;
+        } else if (!floating) {
+            nextX *= CORE_AIR_DRAG;
+            nextZ *= CORE_AIR_DRAG;
+        }
+
+        if (Math.abs(nextX) < CORE_STOP_EPSILON) {
+            nextX = 0.0D;
+        }
+
+        if (Math.abs(nextY) < CORE_STOP_EPSILON) {
+            nextY = 0.0D;
+        }
+
+        if (Math.abs(nextZ) < CORE_STOP_EPSILON) {
+            nextZ = 0.0D;
+        }
+
+        setDeltaMovement(
+                nextX,
+                nextY,
+                nextZ
+        );
+
+        if (Math.abs(movedX) > CORE_STOP_EPSILON
+                || Math.abs(movedY) > CORE_STOP_EPSILON
+                || Math.abs(movedZ) > CORE_STOP_EPSILON
+                || Math.abs(velocity.y - nextY) > 0.01D) {
+            hasImpulse = true;
+        }
+    }
+
+    private double findCoreWaterTarget(
+            ServerLevel server,
+            double bottom,
+            double top
+    ) {
+        AABB box = getBoundingBox();
+
+        int minX = Mth.floor(box.minX + 0.001D);
+        int maxX = Mth.floor(box.maxX - 0.001D);
+
+        int minZ = Mth.floor(box.minZ + 0.001D);
+        int maxZ = Mth.floor(box.maxZ - 0.001D);
+
+        int minY = Math.max(
+                server.getMinBuildHeight(),
+                Mth.floor(bottom)
+        );
+
+        int maxY = Math.min(
+                server.getMaxBuildHeight() - 1,
+                Mth.floor(top)
+        );
+
+        if (minY > maxY) {
+            return Double.NaN;
+        }
+
+        double highest = Double.NEGATIVE_INFINITY;
+
+        BlockPos.MutableBlockPos cursor =
+                new BlockPos.MutableBlockPos();
+
+        for (int y = minY; y <= maxY; y++) {
+            for (int x = minX; x <= maxX; x++) {
+                for (int z = minZ; z <= maxZ; z++) {
+                    cursor.set(x, y, z);
+
+                    if (!server.isLoaded(cursor)) {
+                        continue;
+                    }
+
+                    FluidState fluid =
+                            server.getFluidState(cursor);
+
+                    if (!fluid.is(FluidTags.WATER)) {
+                        continue;
+                    }
+
+                    double fluidTop =
+                            y + fluid.getHeight(
+                                    server,
+                                    cursor
+                            );
+
+                    if (fluidTop <= bottom + 0.000001D) {
+                        continue;
+                    }
+
+                    double target =
+                            fluidTop + CORE_WATER_OFFSET;
+
+                    if (target > highest) {
+                        highest = target;
+                    }
+                }
+            }
+        }
+
+        return highest == Double.NEGATIVE_INFINITY
+                ? Double.NaN
+                : highest;
     }
 
     private void clientTick() {
@@ -365,6 +609,10 @@ public class DendroCoreEntity extends Entity implements TraceableEntity {
         if (reaction == Reaction.HYPERBLOOM) {
             if (detonator != null) setOwner(detonator.getUUID(), ElementalStats.of(detonator));
             entityData.set(HOMING, true);
+            noPhysics = true;
+            setNoGravity(true);
+            setOnGround(false);
+            fallDistance = 0.0F;
             flightAge = 0;
             entityData.set(LIFE_TICKS, FLIGHT_TICKS);
             entityData.set(DEADLINE, server.getGameTime() + FLIGHT_TICKS);

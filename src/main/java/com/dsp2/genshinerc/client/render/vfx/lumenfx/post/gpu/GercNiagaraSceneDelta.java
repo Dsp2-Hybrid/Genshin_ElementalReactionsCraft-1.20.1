@@ -44,7 +44,7 @@ public final class GercNiagaraSceneDelta {
     private static final ResourceLocation EXTRACT =
             new ResourceLocation(
                     "genshinerc",
-                    "shaders/gerc_niagara_bloom/scene_delta.comp"
+                    "shaders/gerc_niagara_bloom/scene_delta_neutral.comp"
             );
 
     private static final ResourceLocation DISPLAY =
@@ -53,10 +53,13 @@ public final class GercNiagaraSceneDelta {
                     "shaders/gerc_niagara_bloom/scene_delta_display.comp"
             );
 
-    private static boolean enabled;
+    private static boolean enabled = true;
     private static boolean failed;
 
-    private static int displayMode;
+    private static int displayMode = 2;
+
+    private static boolean firstExternalSetup = true;
+    private static boolean firstDisplayPending = true;
 
     private static int width;
     private static int height;
@@ -88,7 +91,7 @@ public final class GercNiagaraSceneDelta {
 
     private static Object level;
 
-    private static String last = "OFF";
+    private static String last = "AUTO_ARMED";
 
     private static String lastReject = "NONE";
 
@@ -271,6 +274,8 @@ public final class GercNiagaraSceneDelta {
         release();
 
         enabled = value;
+        firstExternalSetup = value;
+        firstDisplayPending = value;
         failed = false;
 
         last = value ? "ARMED" : "OFF";
@@ -357,7 +362,8 @@ public final class GercNiagaraSceneDelta {
                 && level != Minecraft.getInstance().level) {
             release();
 
-            enabled = false;
+            firstExternalSetup = true;
+            firstDisplayPending = true;
             failed = false;
 
             last = "WORLD_CHANGED";
@@ -405,6 +411,8 @@ public final class GercNiagaraSceneDelta {
 
                 return;
             }
+
+            prepareExternalDisplay();
 
             var target = capture.linearTarget();
 
@@ -686,6 +694,21 @@ public final class GercNiagaraSceneDelta {
             shownSerial = serial;
 
             displays++;
+
+            if (firstDisplayPending) {
+                firstDisplayPending = false;
+
+                LOGGER.info(
+                        "[GERC-Startup] First external composite frame={} mode={} restored={} size={}x{} trails={} runtime={}",
+                        readyFrame,
+                        modeName(),
+                        restored,
+                        width,
+                        height,
+                        com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraTrails.statistics(),
+                        com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraRuntime.statistics()
+                );
+            }
 
             last = displayMode >= 2 && !restored
                     ? "V5_FALLBACK_COLOR"
@@ -1106,9 +1129,9 @@ public final class GercNiagaraSceneDelta {
     private static long glowFrames;
     private static long glowFallbacks;
 
-    private static float glowStrength = 1.35f;
-    private static float warmth = 0.65f;
-    private static float whiteCore = 0.38f;
+    private static float glowStrength = 1.0f;
+    private static float warmth = 0.0f;
+    private static float whiteCore = 0.0f;
     private static float glowSpread = 1.0f;
     private static float glowThreshold = 0.18f;
 
@@ -1145,9 +1168,9 @@ public final class GercNiagaraSceneDelta {
     }
 
     private static int resetVisual() {
-        glowStrength = 1.35f;
-        warmth = 0.65f;
-        whiteCore = 0.38f;
+        glowStrength = 1.0f;
+        warmth = 0.0f;
+        whiteCore = 0.0f;
         glowSpread = 1.0f;
         glowThreshold = 0.18f;
 
@@ -1203,5 +1226,61 @@ public final class GercNiagaraSceneDelta {
 
             return false;
         }
+    }
+
+    public static void synchronizeCombatDisplay() {
+        boolean changed = false;
+
+        if (!enabled) {
+            enabled = true;
+            changed = true;
+        }
+
+        if (failed || glowFailed) {
+            failed = false;
+            glowFailed = false;
+            changed = true;
+        }
+
+        if (changed) {
+            firstExternalSetup = true;
+            firstDisplayPending = true;
+            last = "COMBAT_REARMED";
+        }
+
+        LOGGER.info(
+                "[GERC-Startup] Combat display sync enabled={} mode={} changed={} groups={} trails={}",
+                enabled,
+                modeName(),
+                changed,
+                GercNiagaraGroupRouter.enabled(),
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraTrails.statistics()
+        );
+    }
+
+    private static void prepareExternalDisplay() {
+        if (!firstExternalSetup) {
+            return;
+        }
+
+        firstExternalSetup = false;
+
+        boolean bloomBefore =
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraBloom.enabled();
+
+        if (!bloomBefore) {
+            com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraBloom.setEnabled(
+                    true
+            );
+        }
+
+        LOGGER.info(
+                "[GERC-Startup] External display initialized mode={} bloomBefore={} bloomNow={} groups={} active={}",
+                modeName(),
+                bloomBefore,
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraBloom.enabled(),
+                GercNiagaraGroupRouter.enabled(),
+                com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraRuntime.count()
+        );
     }
 }

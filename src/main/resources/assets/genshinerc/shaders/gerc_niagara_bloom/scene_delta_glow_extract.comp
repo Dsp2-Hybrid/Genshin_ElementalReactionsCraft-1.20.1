@@ -11,75 +11,9 @@ writeonly uniform image2D OutputImage;
 uniform float Threshold;
 uniform float SoftKnee;
 uniform float HighlightLimit;
-uniform float Warmth;
 
-float peakValue(vec3 c) {
+float maximum(vec3 c) {
     return max(c.r, max(c.g, c.b));
-}
-
-float warmFamily(vec3 ratio) {
-    float dominant = smoothstep(
-        0.12,
-        0.55,
-        ratio.r - max(ratio.g, ratio.b)
-    );
-
-    float blueProtection =
-        1.0 - smoothstep(
-            0.12,
-            0.42,
-            ratio.b
-        );
-
-    float greenProtection =
-        1.0 - smoothstep(
-            0.70,
-            0.98,
-            ratio.g
-        );
-
-    return dominant
-        * blueProtection
-        * greenProtection;
-}
-
-vec3 restoreGlowRatio(
-    vec3 ratio,
-    float peak
-) {
-    float weight =
-        warmFamily(ratio)
-        * clamp(Warmth, 0.0, 1.0);
-
-    float hot = smoothstep(
-        0.15,
-        4.0,
-        peak
-    );
-
-    float greenTarget = mix(
-        0.18,
-        0.43,
-        hot
-    );
-
-    float blueTarget = mix(
-        0.005,
-        0.035,
-        hot
-    );
-
-    vec3 target = vec3(
-        ratio.r,
-        max(ratio.g, greenTarget),
-        max(ratio.b, blueTarget)
-    );
-
-    return mix(
-        ratio,
-        target,
-        weight
-    );
 }
 
 vec3 extractPixel(ivec2 p) {
@@ -94,47 +28,43 @@ vec3 extractPixel(ivec2 p) {
         size - ivec2(1)
     );
 
-    vec3 hdr = texelFetch(
+    vec3 source = texelFetch(
         DeltaTexture,
         p,
         0
     ).rgb;
 
-    if (any(isnan(hdr))
-            || any(isinf(hdr))) {
+    if (any(isnan(source))
+            || any(isinf(source))) {
         return vec3(0.0);
     }
 
-    hdr = clamp(
-        hdr,
+    source = clamp(
+        source,
         vec3(0.0),
         vec3(32768.0)
     );
 
-    float peak = peakValue(hdr);
+    float peak = maximum(source);
 
-    if (peak < 0.0001) {
+    if (peak < 0.00001) {
         return vec3(0.0);
     }
 
-    float luma = dot(
-        hdr,
-        vec3(
-            0.2126,
-            0.7152,
-            0.0722
-        )
+    float luminance = dot(
+        source,
+        vec3(0.2126, 0.7152, 0.0722)
     );
 
     float brightness = mix(
-        luma,
+        luminance,
         peak,
-        0.86
+        0.75
     );
 
     float threshold = max(
         Threshold,
-        0.01
+        0.0
     );
 
     float knee = max(
@@ -142,8 +72,11 @@ vec3 extractPixel(ivec2 p) {
         0.0001
     );
 
-    float soft = clamp(
-        brightness - threshold + knee,
+    float soft =
+        brightness - threshold + knee;
+
+    soft = clamp(
+        soft,
         0.0,
         2.0 * knee
     );
@@ -159,31 +92,41 @@ vec3 extractPixel(ivec2 p) {
         0.00001
     );
 
-    contribution = clamp(
+    source *= clamp(
         contribution,
         0.0,
         1.0
     );
 
+    float high = maximum(source);
+
     float limit = max(
         HighlightLimit,
-        0.25
+        0.1
     );
 
-    float compressed =
-        limit
-        * (1.0 - exp(-peak / limit));
-
-    vec3 ratio = hdr / peak;
-
-    ratio = restoreGlowRatio(
-        ratio,
-        peak
+    float start = min(
+        limit * 0.35,
+        1.20
     );
 
-    return ratio
-        * compressed
-        * contribution;
+    if (high > start) {
+        float excess = high - start;
+
+        float headroom = max(
+            limit - start,
+            0.0001
+        );
+
+        float mapped = start
+            + headroom * excess
+            / (headroom + excess);
+
+        source *= mapped
+            / max(high, 0.00001);
+    }
+
+    return source;
 }
 
 void main() {
@@ -193,10 +136,7 @@ void main() {
     ivec2 size =
         imageSize(OutputImage);
 
-    if (any(greaterThanEqual(
-        p,
-        size
-    ))) {
+    if (any(greaterThanEqual(p, size))) {
         return;
     }
 
@@ -221,29 +161,23 @@ void main() {
 
     vec3 strongest = a;
 
-    if (peakValue(b) > peakValue(strongest)) {
+    if (maximum(b) > maximum(strongest)) {
         strongest = b;
     }
 
-    if (peakValue(c) > peakValue(strongest)) {
+    if (maximum(c) > maximum(strongest)) {
         strongest = c;
     }
 
-    if (peakValue(d) > peakValue(strongest)) {
+    if (maximum(d) > maximum(strongest)) {
         strongest = d;
     }
-
-    vec3 result = mix(
-        average,
-        strongest,
-        0.18
-    );
 
     imageStore(
         OutputImage,
         p,
         vec4(
-            result,
+            mix(average, strongest, 0.15),
             1.0
         )
     );

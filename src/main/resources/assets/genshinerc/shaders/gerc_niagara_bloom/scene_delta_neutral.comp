@@ -1,0 +1,143 @@
+#version 430 core
+
+layout(local_size_x = 8, local_size_y = 8) in;
+
+layout(rgba16f, binding = 0)
+readonly uniform image2D FinalScene;
+
+layout(rgba16f, binding = 1)
+uniform image2D BaseAndDelta;
+
+bool finiteColor(vec4 c) {
+    return !any(isnan(c))
+        && !any(isinf(c));
+}
+
+float maximum(vec3 c) {
+    return max(c.r, max(c.g, c.b));
+}
+
+float transmissionLimit(float base, float result) {
+    if (base <= 0.008) {
+        return 1.0;
+    }
+
+    return clamp(
+        (result + 0.00015) / base,
+        0.0,
+        1.0
+    );
+}
+
+void main() {
+    ivec2 p = ivec2(gl_GlobalInvocationID.xy);
+
+    ivec2 size = imageSize(BaseAndDelta);
+
+    if (any(greaterThanEqual(p, size))) {
+        return;
+    }
+
+    if (any(notEqual(size, imageSize(FinalScene)))) {
+        return;
+    }
+
+    vec4 rawBase = imageLoad(BaseAndDelta, p);
+    vec4 rawFinal = imageLoad(FinalScene, p);
+
+    if (!finiteColor(rawBase)
+            || !finiteColor(rawFinal)) {
+        imageStore(
+            BaseAndDelta,
+            p,
+            vec4(0.0)
+        );
+
+        return;
+    }
+
+    vec3 base = max(
+        rawBase.rgb,
+        vec3(0.0)
+    );
+
+    vec3 scene = max(
+        rawFinal.rgb,
+        vec3(0.0)
+    );
+
+    vec3 difference = scene - base;
+
+    float change = maximum(abs(difference));
+
+    float noise = max(
+        0.00025,
+        maximum(base) * 0.0015
+    );
+
+    if (change <= noise) {
+        imageStore(
+            BaseAndDelta,
+            p,
+            vec4(0.0)
+        );
+
+        return;
+    }
+
+    float transmission = min(
+        transmissionLimit(base.r, scene.r),
+        min(
+            transmissionLimit(base.g, scene.g),
+            transmissionLimit(base.b, scene.b)
+        )
+    );
+
+    vec3 positive = max(
+        difference,
+        vec3(0.0)
+    );
+
+    float positivePeak = maximum(positive);
+
+    float confidence = smoothstep(
+        noise,
+        noise * 5.0 + 0.001,
+        positivePeak
+    );
+
+    float coverage =
+        (1.0 - transmission) * confidence;
+
+    vec3 emission = max(
+        scene - base * (1.0 - coverage),
+        vec3(0.0)
+    );
+
+    float weight = smoothstep(
+        noise,
+        noise * 4.0,
+        change
+    );
+
+    emission *= weight;
+    coverage *= weight;
+
+    if (maximum(emission) <= 0.00005) {
+        emission = vec3(0.0);
+        coverage = 0.0;
+    }
+
+    imageStore(
+        BaseAndDelta,
+        p,
+        vec4(
+            clamp(
+                emission,
+                vec3(0.0),
+                vec3(65000.0)
+            ),
+            clamp(coverage, 0.0, 1.0)
+        )
+    );
+}
