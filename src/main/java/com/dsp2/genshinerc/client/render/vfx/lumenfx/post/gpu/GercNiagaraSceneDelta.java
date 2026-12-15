@@ -30,6 +30,7 @@ import org.slf4j.Logger;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
+@SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(
         modid = "genshinerc",
         value = Dist.CLIENT,
