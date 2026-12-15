@@ -1,7 +1,6 @@
 package com.dsp2.genshinerc.mixin.mods.client.lumenfx;
 
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraGroupRouter;
-import com.kltyton.lumenfx.client.render.EffectGpuRenderer;
 import com.kltyton.lumenfx.client.render.scene.surface.OpaqueParticleSurfaces;
 import com.kltyton.lumenfx.gpu.LumenCommandEncoder;
 import com.kltyton.lumenfx.gpu.LumenScissorState;
@@ -13,20 +12,39 @@ import com.kltyton.lumenfx.gpu.texture.LumenGpuTextureView;
 import com.kltyton.lumenfx.gpu.texture.LumenRenderTarget;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
 import java.util.List;
 
+@Pseudo
 @Mixin(
-        value = EffectGpuRenderer.class,
+        targets = "com.kltyton.lumenfx.client.render.EffectGpuRenderer",
         remap = false
 )
 public abstract class MixinGercNiagaraColorGroups {
 
     @Inject(
-            method = "lambda$drawGroup$48(Lcom/kltyton/lumenfx/client/render/scene/surface/OpaqueParticleSurfaces$Frame;Lcom/kltyton/lumenfx/gpu/LumenCommandEncoder;Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;Lcom/kltyton/lumenfx/gpu/LumenScissorState;Ljava/util/List;Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBufferSlice;Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBufferSlice;ILcom/kltyton/lumenfx/gpu/buffer/LumenGpuBufferSlice;Lcom/kltyton/lumenfx/gpu/texture/LumenGpuSampler;Lnet/minecraft/client/Minecraft;Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBuffer;Lcom/kltyton/lumenfx/gpu/pipeline/LumenIndexType;ZLcom/kltyton/lumenfx/gpu/texture/LumenGpuTextureView;Ljava/lang/String;)V",
+            method = "lambda$drawGroup$48("
+                    + "Lcom/kltyton/lumenfx/client/render/scene/surface/OpaqueParticleSurfaces$Frame;"
+                    + "Lcom/kltyton/lumenfx/gpu/LumenCommandEncoder;"
+                    + "Lcom/kltyton/lumenfx/gpu/texture/LumenRenderTarget;"
+                    + "Lcom/kltyton/lumenfx/gpu/LumenScissorState;"
+                    + "Ljava/util/List;"
+                    + "Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBufferSlice;"
+                    + "Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBufferSlice;"
+                    + "I"
+                    + "Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBufferSlice;"
+                    + "Lcom/kltyton/lumenfx/gpu/texture/LumenGpuSampler;"
+                    + "Lnet/minecraft/client/Minecraft;"
+                    + "Lcom/kltyton/lumenfx/gpu/buffer/LumenGpuBuffer;"
+                    + "Lcom/kltyton/lumenfx/gpu/pipeline/LumenIndexType;"
+                    + "Z"
+                    + "Lcom/kltyton/lumenfx/gpu/texture/LumenGpuTextureView;"
+                    + "Ljava/lang/String;"
+                    + ")V",
             at = @At("HEAD"),
             cancellable = true,
             require = 0,

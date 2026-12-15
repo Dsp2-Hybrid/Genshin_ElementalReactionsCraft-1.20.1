@@ -1,6 +1,5 @@
 package com.dsp2.genshinerc.mixin.mods.client.lumenfx;
 
-import com.kltyton.lumenfx.client.render.EffectGpuRenderer;
 import com.kltyton.lumenfx.client.render.scene.surface.OpaqueParticleSurfaces;
 import com.kltyton.lumenfx.gpu.LumenCommandEncoder;
 import com.kltyton.lumenfx.gpu.LumenScissorState;
@@ -12,12 +11,14 @@ import com.kltyton.lumenfx.gpu.texture.LumenGpuTextureView;
 import com.kltyton.lumenfx.gpu.texture.LumenRenderTarget;
 import net.minecraft.client.Minecraft;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
 import java.util.List;
 
+@Pseudo
 @Mixin(
-        value = EffectGpuRenderer.class,
+        targets = "com.kltyton.lumenfx.client.render.EffectGpuRenderer",
         remap = false
 )
 public interface InvokerGercNiagaraColorPass {
