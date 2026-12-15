@@ -104,11 +104,18 @@ public final class GercNiagaraLightAssets {
                             )
                     );
 
-                    Sample sample = analyze(
-                            manager,
-                            root,
-                            textureCache
+                    Sample sample = GercNiagaraLinearColors.sample(
+                            source,
+                            root
                     );
+
+                    if (sample == null) {
+                        sample = analyze(
+                                manager,
+                                root,
+                                textureCache
+                        );
+                    }
 
                     if (sample != null) {
                         result.put(source, sample);

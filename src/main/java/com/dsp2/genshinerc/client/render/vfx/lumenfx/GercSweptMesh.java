@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterial;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterialRegistry;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptRenderType;
@@ -364,6 +365,35 @@ public final class GercSweptMesh {
                             selectedType
                     );
                 }
+
+                if (lastQuads > 0
+                        && GercSweptGlow.enabled()
+                        && GercSweptMaterial.active()) {
+
+                    GercSweptGlow.render(() -> {
+                        long savedRejected = rejectedSegments;
+
+                        try {
+                            for (var entry : groups.entrySet()) {
+                                if (!GercSweptMaterial.prepare(
+                                        entry.getKey()
+                                )) {
+                                    continue;
+                                }
+
+                                drawEmissionBatch(
+                                        entry.getValue(),
+                                        pose,
+                                        camera,
+                                        partial,
+                                        materialType
+                                );
+                            }
+                        } finally {
+                            rejectedSegments = savedRejected;
+                        }
+                    });
+                }
             }
 
             renderedQuads += lastQuads;
@@ -421,6 +451,36 @@ public final class GercSweptMesh {
                     lastTracks++;
                     lastQuads += count;
                 }
+            }
+        } finally {
+            BUFFERS.endBatch(type);
+        }
+    }
+
+    private static void drawEmissionBatch(
+            Iterable<Track> tracks,
+            PoseStack.Pose pose,
+            Vec3 camera,
+            float partial,
+            RenderType type
+    ) {
+        Minecraft minecraft = Minecraft.getInstance();
+
+        VertexConsumer consumer = BUFFERS.getBuffer(type);
+
+        try {
+            for (Track track : tracks) {
+                if (!visible(track, minecraft)) {
+                    continue;
+                }
+
+                drawTrack(
+                        track,
+                        pose,
+                        consumer,
+                        camera,
+                        partial
+                );
             }
         } finally {
             BUFFERS.endBatch(type);
