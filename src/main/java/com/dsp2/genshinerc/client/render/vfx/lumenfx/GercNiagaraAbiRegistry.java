@@ -11,6 +11,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.regex.Pattern;
 
+@SuppressWarnings({"deprecation", "removal"})
 public final class GercNiagaraAbiRegistry {
 
     public static final String UE55_HEAD =
