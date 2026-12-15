@@ -132,6 +132,135 @@ public final class GercNiagaraSceneDelta {
                                                                 setMode(1)
                                                         )
                                         )
+                                        .then(
+                                                Commands.literal("glow")
+                                                        .executes(context ->
+                                                                setMode(2)
+                                                        )
+                                        )
+                                        .then(
+                                                Commands.literal("halo")
+                                                        .executes(context ->
+                                                                setMode(3)
+                                                        )
+                                        )
+                                        .then(
+                                                Commands.literal("core")
+                                                        .executes(context ->
+                                                                setMode(4)
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("reset")
+                                        .executes(context ->
+                                                resetVisual()
+                                        )
+                        )
+                        .then(
+                                Commands.literal("strength")
+                                        .then(
+                                                Commands.argument(
+                                                                "value",
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.floatArg(
+                                                                        0f,
+                                                                        6f
+                                                                )
+                                                        )
+                                                        .executes(context ->
+                                                                change(
+                                                                        "strength",
+                                                                        com.mojang.brigadier.arguments.FloatArgumentType.getFloat(
+                                                                                context,
+                                                                                "value"
+                                                                        )
+                                                                )
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("warmth")
+                                        .then(
+                                                Commands.argument(
+                                                                "value",
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.floatArg(
+                                                                        0f,
+                                                                        1f
+                                                                )
+                                                        )
+                                                        .executes(context ->
+                                                                change(
+                                                                        "warmth",
+                                                                        com.mojang.brigadier.arguments.FloatArgumentType.getFloat(
+                                                                                context,
+                                                                                "value"
+                                                                        )
+                                                                )
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("white")
+                                        .then(
+                                                Commands.argument(
+                                                                "value",
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.floatArg(
+                                                                        0f,
+                                                                        1f
+                                                                )
+                                                        )
+                                                        .executes(context ->
+                                                                change(
+                                                                        "white",
+                                                                        com.mojang.brigadier.arguments.FloatArgumentType.getFloat(
+                                                                                context,
+                                                                                "value"
+                                                                        )
+                                                                )
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("spread")
+                                        .then(
+                                                Commands.argument(
+                                                                "value",
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.floatArg(
+                                                                        0.25f,
+                                                                        3f
+                                                                )
+                                                        )
+                                                        .executes(context ->
+                                                                change(
+                                                                        "spread",
+                                                                        com.mojang.brigadier.arguments.FloatArgumentType.getFloat(
+                                                                                context,
+                                                                                "value"
+                                                                        )
+                                                                )
+                                                        )
+                                        )
+                        )
+                        .then(
+                                Commands.literal("threshold")
+                                        .then(
+                                                Commands.argument(
+                                                                "value",
+                                                                com.mojang.brigadier.arguments.FloatArgumentType.floatArg(
+                                                                        0.01f,
+                                                                        5f
+                                                                )
+                                                        )
+                                                        .executes(context ->
+                                                                change(
+                                                                        "threshold",
+                                                                        com.mojang.brigadier.arguments.FloatArgumentType.getFloat(
+                                                                                context,
+                                                                                "value"
+                                                                        )
+                                                                )
+                                                        )
+                                        )
                         )
         );
     }
@@ -168,7 +297,14 @@ public final class GercNiagaraSceneDelta {
 
     public static String status() {
         return "enabled=" + enabled
-                + " mode=" + (displayMode == 0 ? "COLOR" : "MASK")
+                + " mode=" + modeName()
+                + " glowFrames=" + glowFrames
+                + " glowFallbacks=" + glowFallbacks
+                + " strength=" + glowStrength
+                + " warmth=" + warmth
+                + " white=" + whiteCore
+                + " spread=" + glowSpread
+                + " threshold=" + glowThreshold
                 + " state=" + last
                 + " failed=" + failed
                 + " begins=" + begins
@@ -525,22 +661,35 @@ public final class GercNiagaraSceneDelta {
                 return;
             }
 
-            dispatch(
-                    displayProgram,
-                    deltaTexture,
-                    GL30.GL_RGBA16F,
-                    main,
-                    GL11.GL_RGBA8,
-                    displayMode
-            );
+            boolean restored = false;
 
+            if (displayMode >= 2) {
+                restored = drawRestored(
+                        main
+                );
+
+                if (!restored) {
+                    glowFallbacks++;
+                }
+            }
+
+            if (!restored) {
+                dispatch(
+                        displayProgram,
+                        deltaTexture,
+                        GL30.GL_RGBA16F,
+                        main,
+                        GL11.GL_RGBA8,
+                        displayMode == 1 ? 1 : 0
+                );
+            }
             shownSerial = serial;
 
             displays++;
 
-            last = displayMode == 0
-                    ? "COLOR_DISPLAYED"
-                    : "MASK_DISPLAYED";
+            last = displayMode >= 2 && !restored
+                    ? "V5_FALLBACK_COLOR"
+                    : modeName() + "_DISPLAYED";
         } catch (RuntimeException | LinkageError error) {
             fail(
                     "DISPLAY",
@@ -855,6 +1004,18 @@ public final class GercNiagaraSceneDelta {
     private static void release() {
         deleteTexture();
 
+        if (glowExtractProgram != 0) {
+            GL20.glDeleteProgram(glowExtractProgram);
+            glowExtractProgram = 0;
+        }
+
+        if (glowDisplayProgram != 0) {
+            GL20.glDeleteProgram(glowDisplayProgram);
+            glowDisplayProgram = 0;
+        }
+
+        glowFailed = false;
+
         if (extractProgram != 0) {
             GL20.glDeleteProgram(extractProgram);
 
@@ -922,6 +1083,125 @@ public final class GercNiagaraSceneDelta {
                     access,
                     format
             );
+        }
+    }
+
+    private static final ResourceLocation GLOW_EXTRACT =
+            new ResourceLocation(
+                    "genshinerc",
+                    "shaders/gerc_niagara_bloom/scene_delta_glow_extract.comp"
+            );
+
+    private static final ResourceLocation GLOW_DISPLAY =
+            new ResourceLocation(
+                    "genshinerc",
+                    "shaders/gerc_niagara_bloom/scene_delta_glow_display.comp"
+            );
+
+    private static int glowExtractProgram;
+    private static int glowDisplayProgram;
+
+    private static boolean glowFailed;
+
+    private static long glowFrames;
+    private static long glowFallbacks;
+
+    private static float glowStrength = 1.35f;
+    private static float warmth = 0.65f;
+    private static float whiteCore = 0.38f;
+    private static float glowSpread = 1.0f;
+    private static float glowThreshold = 0.18f;
+
+    private static String modeName() {
+        return switch (displayMode) {
+            case 1 -> "MASK";
+            case 2 -> "GLOW";
+            case 3 -> "HALO";
+            case 4 -> "CORE";
+            default -> "COLOR";
+        };
+    }
+
+    private static int change(
+            String key,
+            float value
+    ) {
+        if (!Float.isFinite(value)) {
+            return 0;
+        }
+
+        switch (key) {
+            case "strength" -> glowStrength = value;
+            case "warmth" -> warmth = value;
+            case "white" -> whiteCore = value;
+            case "spread" -> glowSpread = value;
+            case "threshold" -> glowThreshold = value;
+            default -> {
+                return 0;
+            }
+        }
+
+        return report();
+    }
+
+    private static int resetVisual() {
+        glowStrength = 1.35f;
+        warmth = 0.65f;
+        whiteCore = 0.38f;
+        glowSpread = 1.0f;
+        glowThreshold = 0.18f;
+
+        return report();
+    }
+
+    private static boolean drawRestored(
+            int main
+    ) {
+        if (glowFailed) {
+            return false;
+        }
+
+        try {
+            if (glowExtractProgram == 0) {
+                glowExtractProgram =
+                        compile(GLOW_EXTRACT);
+            }
+
+            if (glowDisplayProgram == 0) {
+                glowDisplayProgram =
+                        compile(GLOW_DISPLAY);
+            }
+
+            boolean result =
+                    com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraBloom.compositeExternalDelta(
+                            deltaTexture,
+                            main,
+                            width,
+                            height,
+                            glowExtractProgram,
+                            glowDisplayProgram,
+                            displayMode,
+                            glowStrength,
+                            warmth,
+                            whiteCore,
+                            glowSpread,
+                            glowThreshold
+                    );
+
+            if (result) {
+                glowFrames++;
+            }
+
+            return result;
+        } catch (IOException | RuntimeException | LinkageError error) {
+            glowFailed = true;
+
+            LOGGER.error(
+                    "[GERC-Delta] V5 glow failed, falling back to V4 color",
+                    error
+            );
+
+            return false;
         }
     }
 }

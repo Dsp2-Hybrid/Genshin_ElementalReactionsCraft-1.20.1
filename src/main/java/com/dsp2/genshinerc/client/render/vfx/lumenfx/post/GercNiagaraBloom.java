@@ -1616,4 +1616,343 @@ public final class GercNiagaraBloom {
             GL20.glUseProgram(program);
         }
     }
+
+    public static boolean compositeExternalDelta(
+            int delta,
+            int main,
+            int w,
+            int h,
+            int extract,
+            int display,
+            int mode,
+            float glowStrength,
+            float warmHighlight,
+            float whiteHighlight,
+            float spread,
+            float deltaThreshold
+    ) throws IOException {
+        if (!RenderSystem.isOnRenderThread()
+                || captured
+                || failed
+                || delta <= 0
+                || main <= 0
+                || delta == main
+                || w < 2
+                || h < 2
+                || extract <= 0
+                || display <= 0) {
+            return false;
+        }
+
+        if (!GL11.glIsTexture(delta)
+                || !GL11.glIsTexture(main)) {
+            return false;
+        }
+
+        boolean runGlow =
+                enabled
+                        && mode != 4
+                        && glowStrength > 0.0001f
+                        && intensity > 0.0001f;
+
+        try (State ignored = new State()) {
+            ensurePrograms();
+
+            if (runGlow) {
+                if (width != w
+                        || height != h
+                        || beforeTexture == 0) {
+                    return false;
+                }
+
+                for (int i = 0; i < LEVELS; i++) {
+                    if (BLOOM[i] <= 0
+                            || TEMP[i] <= 0
+                            || BLOOM[i] == delta
+                            || BLOOM[i] == main
+                            || TEMP[i] == delta
+                            || TEMP[i] == main) {
+                        return false;
+                    }
+                }
+
+                GL42.glMemoryBarrier(
+                        GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                                | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                                | GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                                | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+                );
+
+                GL20.glUseProgram(extract);
+
+                bindTexture(
+                        0,
+                        delta
+                );
+
+                uniform(
+                        extract,
+                        "Threshold",
+                        deltaThreshold
+                );
+
+                uniform(
+                        extract,
+                        "SoftKnee",
+                        knee
+                );
+
+                uniform(
+                        extract,
+                        "HighlightLimit",
+                        highlightLimit
+                );
+
+                uniform(
+                        extract,
+                        "Warmth",
+                        warmHighlight
+                );
+
+                bindOutput(
+                        BLOOM[0]
+                );
+
+                dispatch(
+                        WIDTHS[0],
+                        HEIGHTS[0]
+                );
+
+                for (int i = 1; i < LEVELS; i++) {
+                    GL20.glUseProgram(
+                            downsampleProgram
+                    );
+
+                    bindTexture(
+                            0,
+                            BLOOM[i - 1]
+                    );
+
+                    bindOutput(
+                            BLOOM[i]
+                    );
+
+                    dispatch(
+                            WIDTHS[i],
+                            HEIGHTS[i]
+                    );
+                }
+
+                GL20.glUseProgram(
+                        blurProgram
+                );
+
+                int direction =
+                        GL20.glGetUniformLocation(
+                                blurProgram,
+                                "Direction"
+                        );
+
+                for (int i = 0; i < LEVELS; i++) {
+                    uniform(
+                            blurProgram,
+                            "Radius",
+                            radius
+                                    * spread
+                                    * (1.0f + i * 0.08f)
+                    );
+
+                    GL20.glUniform2f(
+                            direction,
+                            1.0f,
+                            0.0f
+                    );
+
+                    bindTexture(
+                            0,
+                            BLOOM[i]
+                    );
+
+                    bindOutput(
+                            TEMP[i]
+                    );
+
+                    dispatch(
+                            WIDTHS[i],
+                            HEIGHTS[i]
+                    );
+
+                    GL20.glUniform2f(
+                            direction,
+                            0.0f,
+                            1.0f
+                    );
+
+                    bindTexture(
+                            0,
+                            TEMP[i]
+                    );
+
+                    bindOutput(
+                            BLOOM[i]
+                    );
+
+                    dispatch(
+                            WIDTHS[i],
+                            HEIGHTS[i]
+                    );
+                }
+            }
+
+            GL20.glUseProgram(
+                    display
+            );
+
+            if (runGlow) {
+                for (int i = 0; i < LEVELS; i++) {
+                    bindTexture(
+                            i,
+                            BLOOM[i]
+                    );
+                }
+            } else {
+                for (int i = 0; i < LEVELS; i++) {
+                    bindTexture(
+                            i,
+                            delta
+                    );
+                }
+            }
+
+            uniform(
+                    display,
+                    "GlowStrength",
+                    runGlow
+                            ? glowStrength * intensity
+                            : 0.0f
+            );
+
+            uniform(
+                    display,
+                    "Warmth",
+                    warmHighlight
+            );
+
+            uniform(
+                    display,
+                    "WhiteCore",
+                    whiteHighlight
+            );
+
+            uniform(
+                    display,
+                    "Scatter",
+                    scatter
+            );
+
+            GL20.glUniform1i(
+                    GL20.glGetUniformLocation(
+                            display,
+                            "DisplayMode"
+                    ),
+                    mode
+            );
+
+            GL20.glUniform3f(
+                    GL20.glGetUniformLocation(
+                            display,
+                            "BloomTint"
+                    ),
+                    red,
+                    green,
+                    blue
+            );
+
+            int oldImage =
+                    GL30.glGetIntegeri(
+                            GL42.GL_IMAGE_BINDING_NAME,
+                            1
+                    );
+
+            int oldLevel =
+                    GL30.glGetIntegeri(
+                            GL42.GL_IMAGE_BINDING_LEVEL,
+                            1
+                    );
+
+            boolean oldLayered =
+                    GL30.glGetIntegeri(
+                            GL42.GL_IMAGE_BINDING_LAYERED,
+                            1
+                    ) != 0;
+
+            int oldLayer =
+                    GL30.glGetIntegeri(
+                            GL42.GL_IMAGE_BINDING_LAYER,
+                            1
+                    );
+
+            int oldAccess =
+                    GL30.glGetIntegeri(
+                            GL42.GL_IMAGE_BINDING_ACCESS,
+                            1
+                    );
+
+            int oldFormat =
+                    GL30.glGetIntegeri(
+                            GL42.GL_IMAGE_BINDING_FORMAT,
+                            1
+                    );
+
+            try {
+                GL42.glBindImageTexture(
+                        0,
+                        delta,
+                        0,
+                        false,
+                        0,
+                        org.lwjgl.opengl.GL15.GL_READ_ONLY,
+                        GL30.GL_RGBA16F
+                );
+
+                GL42.glBindImageTexture(
+                        1,
+                        main,
+                        0,
+                        false,
+                        0,
+                        org.lwjgl.opengl.GL15.GL_READ_WRITE,
+                        GL11.GL_RGBA8
+                );
+
+                dispatch(
+                        w,
+                        h
+                );
+
+                GL42.glMemoryBarrier(
+                        GL42.GL_FRAMEBUFFER_BARRIER_BIT
+                                | GL42.GL_SHADER_IMAGE_ACCESS_BARRIER_BIT
+                                | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
+                                | GL42.GL_TEXTURE_UPDATE_BARRIER_BIT
+                );
+            } finally {
+                GL42.glBindImageTexture(
+                        1,
+                        oldImage,
+                        oldImage == 0 ? 0 : oldLevel,
+                        oldImage != 0 && oldLayered,
+                        oldImage == 0 ? 0 : oldLayer,
+                        oldImage == 0
+                                ? org.lwjgl.opengl.GL15.GL_READ_ONLY
+                                : oldAccess,
+                        oldImage == 0
+                                ? GL30.GL_RGBA16F
+                                : oldFormat
+                );
+            }
+
+            return true;
+        }
+    }
 }
