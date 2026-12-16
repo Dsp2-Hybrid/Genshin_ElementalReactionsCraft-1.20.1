@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "enabled": true,
+  "passes": [
+    {
+      "type": "bloom",
+      "parameters": {
+        "intensity": 1.15,
+        "threshold": 1.2,
+        "radius": 1.2,
+        "limit": 5.0
+      }
+    },
+    {
+      "type": "exposure",
+      "value": -1.5
+    }
+  ]
+}

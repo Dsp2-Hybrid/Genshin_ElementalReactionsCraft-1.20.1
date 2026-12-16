@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "enabled": true,
+  "passes": [
+    {
+      "type": "mono",
+      "value": 1.0
+    }
+  ]
+}

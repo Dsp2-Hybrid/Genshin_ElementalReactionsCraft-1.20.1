@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "enabled": true,
+  "passes": [
+    {
+      "type": "style",
+      "parameters": {
+        "glitch": 8.0,
+        "glitch_speed": 14.0,
+        "rgb_split": 2.5
+      }
+    },
+    {
+      "type": "bloom",
+      "parameters": {
+        "intensity": 0.7,
+        "threshold": 0.75,
+        "radius": 1.0
+      }
+    },
+    {
+      "type": "scanline",
+      "value": 0.14
+    }
+  ]
+}

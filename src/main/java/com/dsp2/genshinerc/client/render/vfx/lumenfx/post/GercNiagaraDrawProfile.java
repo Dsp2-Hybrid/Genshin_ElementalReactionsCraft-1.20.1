@@ -1,5 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx.post;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.pipeline.api.GercNiagaraPostApi;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.pipeline.api.GercNiagaraPostChain;
 import net.minecraft.resources.ResourceLocation;
 
 import java.util.Objects;
@@ -7,9 +9,9 @@ import java.util.Objects;
 public record GercNiagaraDrawProfile(
         boolean bloomEnabled,
         GercEffectPostProfiles.Profile bloom,
-        GercNiagaraStyle.Profile style
+        GercNiagaraStyle.Profile style,
+        GercNiagaraPostChain chain
 ) {
-
     public GercNiagaraDrawProfile {
         Objects.requireNonNull(bloom);
         Objects.requireNonNull(style);
@@ -19,10 +21,19 @@ public record GercNiagaraDrawProfile(
         }
     }
 
+    public GercNiagaraDrawProfile(
+            boolean bloomEnabled,
+            GercEffectPostProfiles.Profile bloom,
+            GercNiagaraStyle.Profile style
+    ) {
+        this(bloomEnabled, bloom, style, null);
+    }
+
     public static GercNiagaraDrawProfile resolve(
             ResourceLocation source
     ) {
         return resolve(
+                null,
                 source,
                 GercNiagaraBloom.enabled(),
                 GercEffectPostProfiles.manualDrawProfile()
@@ -34,7 +45,40 @@ public record GercNiagaraDrawProfile(
             boolean bloomEnabled,
             GercEffectPostProfiles.Profile manual
     ) {
+        return resolve(null, source, bloomEnabled, manual);
+    }
+
+    static GercNiagaraDrawProfile resolve(
+            ResourceLocation effect,
+            ResourceLocation source,
+            boolean bloomEnabled,
+            GercEffectPostProfiles.Profile manual
+    ) {
         Objects.requireNonNull(source);
+
+        GercNiagaraPostChain chain =
+                GercNiagaraPostApi.resolve(effect, source);
+
+        if (chain != null) {
+            var chainBloom = chain.bloomProfile();
+
+            boolean useBloom = bloomEnabled
+                    && chainBloom != null;
+
+            var selectedBloom =
+                    !useBloom
+                            ? GercEffectPostProfiles.builtin()
+                            : manual != null
+                            ? manual
+                            : chainBloom;
+
+            return new GercNiagaraDrawProfile(
+                    useBloom,
+                    selectedBloom,
+                    chain.firstStyle(),
+                    chain
+            );
+        }
 
         GercEffectPostProfiles.Profile bloom =
                 !bloomEnabled
@@ -49,12 +93,15 @@ public record GercNiagaraDrawProfile(
         return new GercNiagaraDrawProfile(
                 bloomEnabled,
                 bloom,
-                style
+                style,
+                null
         );
     }
 
     public boolean styleEnabled() {
-        return !style.neutral();
+        return chain != null
+                ? chain.hasStyle() && GercNiagaraStyle.available()
+                : !style.neutral();
     }
 
     public boolean requiresProcessing() {
@@ -72,6 +119,8 @@ public record GercNiagaraDrawProfile(
                 + " style=" + styleEnabled()
                 + " intensity=" + bloom.intensity()
                 + " threshold=" + bloom.threshold()
-                + " radius=" + bloom.radius();
+                + " radius=" + bloom.radius()
+                + " orderedPasses="
+                + (chain == null ? 0 : chain.passes().size());
     }
 }

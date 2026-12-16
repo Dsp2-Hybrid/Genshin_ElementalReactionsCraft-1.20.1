@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "enabled": true,
+  "passes": [
+    {
+      "type": "style",
+      "parameters": {
+        "scanline": 0.28,
+        "grain": 0.05,
+        "contrast": 1.05
+      }
+    }
+  ]
+}

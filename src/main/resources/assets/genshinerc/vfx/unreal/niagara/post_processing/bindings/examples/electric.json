@@ -1,0 +1,6 @@
+{
+  "version": 1,
+  "enabled": false,
+  "source": "genshinerc:effects/ns_slashtrail_electric_mc",
+  "chain": "genshinerc:color/cinematic"
+}

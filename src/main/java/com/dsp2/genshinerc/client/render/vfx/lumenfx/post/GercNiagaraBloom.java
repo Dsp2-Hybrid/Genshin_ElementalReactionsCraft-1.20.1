@@ -784,6 +784,34 @@ public final class GercNiagaraBloom {
                             | GL42.GL_TEXTURE_FETCH_BARRIER_BIT
             );
 
+            GercNiagaraDrawProfile orderedDraw =
+                    GercNiagaraPostScope.current();
+
+            if (orderedDraw != null && orderedDraw.chain() != null) {
+                boolean submitted =
+                        com.dsp2.genshinerc.client.render.vfx.lumenfx.post.pipeline.runtime.GercNiagaraPostRuntime.execute(
+                                orderedDraw,
+                                beforeTexture,
+                                scene,
+                                width,
+                                height,
+                                runStyle,
+                                runBloom,
+                                () -> genshinerc$executeBloomPass(scene)
+                        );
+
+                if (submitted) {
+                    lastState = "ORDERED_PIPELINE";
+
+                    if (!runBloom || !orderedDraw.bloomEnabled()) {
+                        styleOnlyFrames++;
+                    }
+                } else {
+                    lastState = "ORDERED_PIPELINE_SKIPPED";
+                }
+
+                return;
+            }
             long styleBefore =
                     GercNiagaraStyle.completedFrames();
 
@@ -815,6 +843,13 @@ public final class GercNiagaraBloom {
                 return;
             }
 
+            genshinerc$executeBloomPass(scene);
+        } catch (RuntimeException | LinkageError error) {
+            fail("composite", error);
+        }
+    }
+
+    private static void genshinerc$executeBloomPass(int scene) {
             GL20.glUseProgram(extractProgram);
 
             bindTexture(0, beforeTexture);
@@ -917,11 +952,7 @@ public final class GercNiagaraBloom {
 
             composites++;
             lastState = "COMPOSITED";
-        } catch (RuntimeException | LinkageError error) {
-            fail("composite", error);
-        }
     }
-
     private static DirectGlTextureView resolve(
             LumenRenderTarget target
     ) {

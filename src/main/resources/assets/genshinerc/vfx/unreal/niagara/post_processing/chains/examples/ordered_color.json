@@ -1,0 +1,30 @@
+{
+  "version": 1,
+  "enabled": true,
+  "passes": [
+    {
+      "type": "exposure",
+      "value": -0.5
+    },
+    {
+      "type": "hue",
+      "value": 38
+    },
+    {
+      "type": "contrast",
+      "value": 1.12
+    },
+    {
+      "type": "bloom",
+      "parameters": {
+        "intensity": 0.8,
+        "threshold": 0.65,
+        "radius": 1.2
+      }
+    },
+    {
+      "type": "exposure",
+      "value": -0.25
+    }
+  ]
+}

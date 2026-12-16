@@ -1,0 +1,206 @@
+正式 UE 特效制作与导出操作手册
+
+Step 1：在 UE5.5 制作 Niagara
+工程：
+
+E:\CZone\ABN\AN\AN.2\UE5\project\Effects\MyProject.uproject
+例如制作：
+
+NS_SlashTrail_Water_MC
+或者：
+
+NS_GERC_PostTest_01
+先保存 Niagara System、关联的材质实例、纹理和其他依赖资源。
+
+Step 2：使用已经修改的 LumenFX Exporter
+插件路径：
+
+E:\CZone\ABN\AN\AN.2\UE5\project\Effects\
+Plugins\LumenFxExporter
+根据你的实际插件源码，现在已有以下工作模式：
+
+Validate
+Bake
+BakePublish
+以及原有普通导出路径。
+
+插件设置中，已经存在：
+
+Project Settings
+    → Plugins
+        → LumenFX Exporter
+其中 GERC Integration 的默认入口是：
+
+E:/CZone/ABN/AN/AN.2/UE5/asset/
+LumenFX-ShaderBake/Invoke-GercEditorExport.ps1
+对应配置：
+
+E:/CZone/ABN/AN/AN.2/UE5/asset/
+LumenFX-ShaderBake/gerc-profiles/libraries.json
+PowerShell：
+
+pwsh.exe
+这些是插件源码已经定义的默认值，实际编辑器设置仍以你本机保存的配置为准。
+
+Step 3：导出到预览资源包
+当前资源库对应：
+
+E:\CZone\ABN\AN\AN.2\UE5\asset\mcue_preview
+这个目录是资源包根目录，内部应当包含：
+
+mcue_preview/
+├── pack.mcmeta
+└── assets/
+    └── genshinerc/
+        ├── lumenfx/
+        ├── shaders/
+        └── ...
+目前 electric 的实际原始资源文件是：
+
+assets/genshinerc/lumenfx/effects/effects/
+ns_slashtrail_electric_mc.json
+注意这里存在两个 effects：
+
+lumenfx/effects/effects/
+这是符合当前注册 ID 的。
+
+因为：
+
+lumenfx/effects/
+是加载器的固定目录。
+
+后面的：
+
+effects/ns_slashtrail_electric_mc
+才是你的资源 ID 路径。
+
+不要擅自删掉其中一个 effects。
+
+Step 4：检查资源库
+直接在 PowerShell 运行：
+
+pwsh -NoProfile -File "E:\CZone\ABN\AN\AN.2\UE5\asset\LumenFX-ShaderBake\Invoke-GercNiagaraLibrary.ps1" -Mode List
+检查：
+
+effects
+Enabled
+Source
+Vulkan
+Last bake
+Baked pack
+这个步骤不会执行正式发布。
+
+Step 5：检查烘焙计划
+pwsh -NoProfile -File "E:\CZone\ABN\AN\AN.2\UE5\asset\LumenFX-ShaderBake\Invoke-GercNiagaraLibrary.ps1" -Mode Plan -Library effects -JavaExe "C:\Users\ShiHaomiao\.jdks\temurin-17.0.20.1\bin\java.exe"
+这个步骤将调用：
+
+Bake-GercNiagara.ps1
+    -PlanOnly
+适合刚从 UE 导出完，还不确定资源是否适合烘焙的时候先检查。
+
+Step 6：执行烘焙
+pwsh -NoProfile -File "E:\CZone\ABN\AN\AN.2\UE5\asset\LumenFX-ShaderBake\Invoke-GercNiagaraLibrary.ps1" -Mode Bake -Library effects -JavaExe "C:\Users\ShiHaomiao\.jdks\temurin-17.0.20.1\bin\java.exe"
+这一步执行实际 GPU Shader 烘焙。
+
+底层会调用：
+
+Bake-GercNiagara.ps1
+并要求本次烘焙生成新的结果记录，然后验证烘焙产物。
+
+它不会继续执行正式 Publisher。
+
+结果目录受到限制：
+
+LumenFX-ShaderBake/
+└── stage/
+    └── effects/
+现在的统一工作流还检查了：
+
+输入资源路径。
+资源库 ID。
+原始特效数量。
+烘焙产物目录。
+Compute Shader 程序。
+Artifact 哈希。
+固定的烘焙引擎标识。
+不是简单地从预览目录复制文件。
+
+Step 7：执行发布前审核
+pwsh -NoProfile -File "E:\CZone\ABN\AN\AN.2\UE5\asset\LumenFX-ShaderBake\Invoke-GercNiagaraLibrary.ps1" -Mode Audit -Library effects
+这个命令先获取已成功烘焙的资源库，再调用：
+
+Publish-GercNiagara.ps1
+    -PlanOnly
+完成发布前检查。
+
+如果提示：
+
+No successful bake result for effects
+说明当前没有可接受的成功烘焙记录，需要检查上一步的 Bake 是否成功以及正式成功标记是否生成。
+
+如果提示 source changed、hash mismatch 等，则应重新进行 Bake，而不是跳过验证。
+
+Step 8：发布正式资源
+确认需要更新 Minecraft 正式工程时，再执行：
+
+pwsh -NoProfile -File "E:\CZone\ABN\AN\AN.2\UE5\asset\LumenFX-ShaderBake\Invoke-GercNiagaraLibrary.ps1" -Mode Publish -Library effects -WriteCandidates
+这个步骤会实际修改 Minecraft 项目的正式资源。
+
+而不是只修改预览资源包。
+
+Step 9：日常最常用的一键命令
+以后从 UE 完成普通导出，并确定要进行正式烘焙及发布时，可以直接用：
+
+pwsh -NoProfile -File "E:\CZone\ABN\AN\AN.2\UE5\asset\LumenFX-ShaderBake\Invoke-GercNiagaraLibrary.ps1" -Mode BakePublish -Library effects -JavaExe "C:\Users\ShiHaomiao\.jdks\temurin-17.0.20.1\bin\java.exe" -WriteCandidates
+这才是你现在应该优先记住的组合命令。
+
+实际执行顺序：
+
+读取 libraries.json
+    ↓
+定位 effects 资源库
+    ↓
+读取 mcue_preview
+    ↓
+Bake-GercNiagara.ps1
+    ↓
+生成本次烘焙结果
+    ↓
+校验源文件及产物
+    ↓
+Publisher -PlanOnly
+    ↓
+正式 Publisher
+    ↓
+写入 GERC 工程
+    ↓
+生成必要的候选记录
+注意
+-WriteCandidates 不等于批准所有新 ABI。
+
+你插件源代码中的正式提示已经明确写了：
+
+Unknown ABI candidates will not be approved automatically.
+所以遇到新 UE 特效产生新的未知 Pipeline 时，还需要审核候选并确认兼容，不能为了消除报错直接放行所有 ABI。
+
+九、UE 编辑器按钮和命令行是什么关系
+根据 temp3.txt 中插件的实际代码：
+
+FReply SLumenFxExportDialog::OnGercPublishClicked()
+{
+    return StartExport(TEXT("BakePublish"));
+}
+并且当请求模式为 BakePublish 时：
+
+GercArgs += TEXT(" -WriteCandidates");
+说明你之前实际上已经把部分统一工作流接到了 UE 编辑器界面上。
+
+操作	预期职责
+普通 Export	原始资产导出
+Export + Check	导出并检查
+Export + Bake	导出并烘焙
+Export + Publish	导出、烘焙、发布
+命令行 BakePublish	对已经导出的资源包执行烘焙及发布
+因此如果 UE 编辑器的 Export + Publish 按钮已经完整执行成功，就没有必要再额外执行一次 BakePublish。
+
+不过本次附件没有 Invoke-GercEditorExport.ps1 的完整正文，所以编辑器入口如何处理选中的单个 Effect ID、增量导出以及 Library 参数，仍需下一步核实，不能把它当成已经验收通过。

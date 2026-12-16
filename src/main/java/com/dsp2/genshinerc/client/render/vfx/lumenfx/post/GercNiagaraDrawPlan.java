@@ -183,6 +183,8 @@ public final class GercNiagaraDrawPlan {
         Map<GercNiagaraDrawProfile, List<Entry>> grouped =
                 new LinkedHashMap<>();
 
+        java.util.Set<ResourceLocation> ambiguousSources =
+                new java.util.HashSet<>();
         for (var instance : GercNiagaraRuntime.instances()) {
             if (!instance.alive()) {
                 continue;
@@ -195,18 +197,23 @@ public final class GercNiagaraDrawPlan {
                 continue;
             }
 
-            GercNiagaraDrawProfile profile = sources.get(source);
+            GercNiagaraDrawProfile profile =
+                    GercNiagaraDrawProfile.resolve(
+                            instance.definition().id(),
+                            source,
+                            bloomEnabled,
+                            manual
+                    );
 
-            if (profile == null) {
-                profile = GercNiagaraDrawProfile.resolve(
-                        source,
-                        bloomEnabled,
-                        manual
-                );
+            if (!ambiguousSources.contains(source)) {
+                GercNiagaraDrawProfile known =
+                        sources.putIfAbsent(source, profile);
 
-                sources.put(source, profile);
+                if (known != null && !known.equals(profile)) {
+                    sources.remove(source);
+                    ambiguousSources.add(source);
+                }
             }
-
             Entry entry = new Entry(
                     instance.id(),
                     source,

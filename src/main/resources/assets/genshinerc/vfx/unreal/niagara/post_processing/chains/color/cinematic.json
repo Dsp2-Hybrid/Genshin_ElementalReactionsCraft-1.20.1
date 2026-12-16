@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "enabled": true,
+  "passes": [
+    {
+      "type": "style",
+      "parameters": {
+        "exposure": -0.25,
+        "contrast": 1.1,
+        "vibrance": 0.12,
+        "temperature": 0.05
+      }
+    },
+    {
+      "type": "bloom",
+      "parameters": {
+        "intensity": 0.85,
+        "threshold": 0.65,
+        "radius": 1.35,
+        "scatter": 0.9,
+        "limit": 4.5
+      }
+    }
+  ]
+}
