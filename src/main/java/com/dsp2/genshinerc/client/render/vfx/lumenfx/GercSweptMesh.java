@@ -4,6 +4,7 @@ import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterial;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterialRegistry;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptRenderType;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSlashSheet;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -50,7 +51,8 @@ public final class GercSweptMesh {
         CHECKER,
         WIRE,
         RIBBON,
-        RIBBON_ALT
+        RIBBON_ALT,
+        SHEET
     }
 
     private static final Logger LOGGER = LogUtils.getLogger();
@@ -109,6 +111,7 @@ public final class GercSweptMesh {
         private final TrailInfo info;
         private final List<TrailEdge> edges;
 
+        private GercSlashTrails.Sheet sheet;
         private long updated;
         private float correction;
 
@@ -169,7 +172,13 @@ public final class GercSweptMesh {
             currentLevel = minecraft.level;
         }
 
+        var binding = mode == Mode.SHEET ? GercSlashTrails.resolve(owner.getItemInHand(hand)) : null;
+        if (mode == Mode.SHEET && (binding == null || GercSlashTrails.nativeRibbon())) return;
         Track track = TRACKS.get(key);
+        if (track != null && (track.owner != owner || track.edges != edges || track.info != info)) {
+            TRACKS.remove(key);
+            track = null;
+        }
 
         if (track == null) {
             if (TRACKS.size() >= MAX_TRACKS) {
@@ -178,6 +187,7 @@ public final class GercSweptMesh {
 
             track = new Track(owner, info, edges);
 
+            track.sheet = binding;
             TRACKS.put(key, track);
         }
 
@@ -204,6 +214,7 @@ public final class GercSweptMesh {
             TRACKS.clear();
             currentLevel = minecraft.level;
         }
+        if (previewLevel != null && previewLevel != minecraft.level) previewSheet(null);
 
         if (minecraft.isPaused()) {
             return;
@@ -245,6 +256,7 @@ public final class GercSweptMesh {
         lastQuads = 0;
         lastTracks = 0;
 
+        if (preview != null) renderPreview(event);
         if (mode == Mode.OFF || TRACKS.isEmpty()) {
             return;
         }
@@ -254,6 +266,12 @@ public final class GercSweptMesh {
         if (minecraft.level == null
                 || minecraft.player == null
                 || minecraft.level != currentLevel) {
+            return;
+        }
+
+        if (mode == Mode.SHEET) {
+            renderSheet(event, TRACKS.values());
+            renderedQuads += lastQuads;
             return;
         }
 
@@ -410,6 +428,60 @@ public final class GercSweptMesh {
         }
     }
 
+    private static GercSlashTrails.Sheet preview;
+    private static long previewStart;
+    private static ClientLevel previewLevel;
+
+    public static void previewSheet(GercSlashTrails.Sheet style) {
+        preview = style;
+        previewStart = clock;
+        previewLevel = style == null ? null : Minecraft.getInstance().level;
+    }
+
+    private static void renderPreview(RenderLevelStageEvent event) {
+        var mc = Minecraft.getInstance();
+        double age = clock - previewStart + event.getPartialTick();
+        if (mc.level != previewLevel || mc.player == null || age >= 60) {
+            previewSheet(null);
+            return;
+        }
+        var camera = event.getCamera();
+        Vec3 center = camera.getPosition().add(new Vec3(camera.getLookVector()).scale(3)).add(0, -0.65, 0);
+        Vec3 right = new Vec3(camera.getLeftVector()).scale(-1);
+        Vec3 up = new Vec3(camera.getUpVector());
+        double progress = age % 20 / 14.0;
+        double start = Math.max(0, progress - 0.62);
+        double end = Math.min(1, progress);
+        List<TrailEdge> edges = new ArrayList<>(49);
+        for (int i = 0; i <= 48; i++) {
+            double angle = -1.32 + 2.64 * (start + (end - start) * i / 48.0);
+            Vec3 axis = right.scale(Math.sin(angle)).add(up.scale(Math.cos(angle)));
+            edges.add(new TrailEdge(center.add(axis.scale(0.52)), center.add(axis.scale(1.63)), 2));
+        }
+        Track track = new Track(mc.player, null, edges);
+        track.sheet = preview;
+        track.updated = clock;
+        renderSheet(event, List.of(track));
+    }
+
+    private static void renderSheet(RenderLevelStageEvent event, Iterable<Track> tracks) {
+        float partial = Mth.clamp(event.getPartialTick(), 0f, 1f);
+        RenderType type = GercSlashSheet.prepare(partial);
+        if (type == null) return;
+        var pose = event.getPoseStack().last();
+        var camera = event.getCamera().getPosition();
+        try {
+            drawBatch(tracks, pose, camera, partial, type);
+            if (lastQuads > 0 && GercSweptGlow.enabled()) {
+                GercSweptGlow.render(() -> drawEmissionBatch(tracks, pose, camera, partial, type));
+            }
+        } catch (RuntimeException | LinkageError error) {
+            LOGGER.error("[GERC] Slash sheet failed", error);
+            previewSheet(null);
+            if (mode == Mode.SHEET) setMode(Mode.OFF);
+        }
+    }
+
     private static boolean visible(
             Track track,
             Minecraft minecraft
@@ -506,12 +578,12 @@ public final class GercSweptMesh {
 
         int interpolation = Math.max(
                 1,
-                track.info.interpolateCount()
+                track.info == null ? 1 : track.info.interpolateCount()
         );
 
         int lifetime = Math.max(
                 1,
-                track.info.trailLifetime()
+                track.info == null ? 3 : track.info.trailLifetime()
         );
 
         boolean fadingStart =
@@ -551,7 +623,7 @@ public final class GercSweptMesh {
 
         int interval = Math.max(
                 1,
-                track.info.updateInterval()
+                track.info == null ? 1 : track.info.updateInterval()
         );
 
         if (sinceUpdate > interval) {
@@ -573,7 +645,10 @@ public final class GercSweptMesh {
                         || mode == Mode.CHECKER
                         || mode == Mode.WIRE;
 
-        int rgb = diagnostic
+        float baseFraction = track.sheet == null ? GercSweptMesh.baseFraction : track.sheet.base();
+        float tipFraction = track.sheet == null ? GercSweptMesh.tipFraction : track.sheet.tip();
+        float opacity = track.sheet == null ? GercSweptMesh.opacity : 1f;
+        int rgb = track.sheet != null ? track.sheet.tint() : diagnostic
                 ? 0xFFFFFF
                 : tint;
 
@@ -593,7 +668,7 @@ public final class GercSweptMesh {
 
             TrailEdge next = iterator.next();
 
-            if (!valid(previous, next)) {
+            if (!valid(previous, next) || (track.sheet != null && !continuous(previous, next))) {
                 rejectedSegments++;
                 previous = next;
                 continue;
@@ -669,12 +744,12 @@ public final class GercSweptMesh {
             float alpha0 = opacity * fade;
             float alpha1 = opacity * fade;
 
-            if (!diagnostic) {
+            if (track.sheet == null && !diagnostic) {
                 alpha0 *= smooth(u0);
                 alpha1 *= smooth(u1);
             }
 
-            if (mode == Mode.WIRE) {
+            if (track.sheet == null && mode == Mode.WIRE) {
                 u0 = 0.0F;
                 u1 = 1.0F;
             }
@@ -714,6 +789,14 @@ public final class GercSweptMesh {
         float x = Mth.clamp(value, 0.0F, 1.0F);
 
         return x * x * (3.0F - 2.0F * x);
+    }
+
+    private static boolean continuous(TrailEdge a, TrailEdge b) {
+        Vec3 x = a.end.subtract(a.start);
+        Vec3 y = b.end.subtract(b.start);
+        double length = Math.max(x.lengthSqr(), y.lengthSqr());
+        return x.dot(y) > 0 && a.start.distanceToSqr(b.start) < 1.0 + length
+                && a.end.distanceToSqr(b.end) < 1.0 + 2.0 * length;
     }
 
     private static boolean valid(
@@ -769,6 +852,7 @@ public final class GercSweptMesh {
     }
 
     public static void setMode(Mode value) {
+        if (mode == Mode.SHEET || value == Mode.SHEET) GercNiagaraTrails.clear();
         TRACKS.clear();
         mode = value;
     }
@@ -812,5 +896,6 @@ public final class GercSweptMesh {
     ) {
         TRACKS.clear();
         currentLevel = null;
+        previewSheet(null);
     }
 }

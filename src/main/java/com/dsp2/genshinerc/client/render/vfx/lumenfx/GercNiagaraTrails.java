@@ -145,6 +145,11 @@ public final class GercNiagaraTrails {
                     profile.tipFraction()
             );
 
+            if (profile.trail() == GercNiagaraRegistry.AURIC_ACCENTS) {
+                instance.setPosition(adjustedBase.lerp(adjustedTip, 0.81D));
+                return;
+            }
+
             instance.setBladeSegment(
                     adjustedBase,
                     adjustedTip
@@ -276,6 +281,7 @@ public final class GercNiagaraTrails {
 
         if (track != null
                 && (!track.instance.alive()
+                || (firstCurve && GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET)
                 || track.owner != owner
                 || track.hand != hand
                 || !track.profile.equals(profile))) {

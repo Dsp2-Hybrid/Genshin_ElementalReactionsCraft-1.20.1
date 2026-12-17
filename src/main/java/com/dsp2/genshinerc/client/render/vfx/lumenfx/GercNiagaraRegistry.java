@@ -185,6 +185,14 @@ public final class GercNiagaraRegistry {
             )
     );
 
+    public static final Effect AURIC_ACCENTS = register(new Effect(
+            id("auric_rift_accents"), id("effects/ns_gerc_auricrift_accents_mc"),
+            Kind.WEAPON_TRAIL, 0, LightProfile.disabled()));
+
+    public static final Effect AURIC_NATIVE = register(new Effect(
+            id("auric_rift_native"), id("effects/ns_gerc_auricrift_mc"),
+            Kind.WEAPON_TRAIL, 0, LightProfile.disabled()));
+
     private static WeaponProfile debugProfile =
             WeaponProfile.of(ELECTRIC_TRAIL);
 
@@ -272,6 +280,12 @@ public final class GercNiagaraRegistry {
 
         if (stack == null || stack.isEmpty()) {
             return null;
+        }
+
+        if (GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) {
+            var sheet = GercSlashTrails.resolve(stack);
+            if (sheet != null) return GercSlashTrails.companion(sheet);
+            if (trailMode == TrailMode.DEBUG) return null;
         }
 
         if (trailMode == TrailMode.DEBUG) {
