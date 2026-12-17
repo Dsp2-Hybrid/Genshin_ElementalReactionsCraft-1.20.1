@@ -1,5 +1,9 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSlashSheet;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterial;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection;
+import com.dsp2.genshinerc.client.render.vfx.manager.layer.GercVfxLayers;
 import com.mojang.brigadier.arguments.FloatArgumentType;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.pipeline.api.GercNiagaraPostApi;
 import net.minecraft.client.Minecraft;
@@ -20,8 +24,25 @@ import java.util.Objects;
 
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class GercSlashTrails {
-    public record Sheet(float base, float tip, int tint) {
+    public enum Palette {
+        ASTRAL, ICE, FIRE, VOID, JADE, BLOOD, SPECTRAL, MOON;
+
+        String id() {
+            return name().toLowerCase(java.util.Locale.ROOT);
+        }
+
+        GercSweptMaterial.Profile material() {
+            return this == ASTRAL ? null : GercSweptMaterial.find(id());
+        }
+    }
+
+    public record Sheet(float base, float tip, int tint, Palette palette) {
+        public Sheet(float base, float tip, int tint) {
+            this(base, tip, tint, Palette.ASTRAL);
+        }
+
         public Sheet {
+            Objects.requireNonNull(palette);
             if (!Float.isFinite(base) || !Float.isFinite(tip) || base < -1f || tip > 3f || tip <= base) {
                 throw new IllegalArgumentException("Invalid blade range");
             }
@@ -35,9 +56,9 @@ public final class GercSlashTrails {
 
     static boolean nativeRibbon() {
         return nativeRibbon && accents && GercNiagaraRegistry.trailMode() != GercNiagaraRegistry.TrailMode.OFF
-                && ready(GercNiagaraRegistry.AURIC_NATIVE);
+                && ready(GercNiagaraRegistry.ELECTRIC_TRAIL);
     }
-    private static boolean accents = true;
+    private static boolean accents;
     private static GercSweptMesh.Mode previous = GercSweptMesh.Mode.OFF;
 
     private GercSlashTrails() {}
@@ -48,7 +69,7 @@ public final class GercSlashTrails {
 
     public static Sheet resolve(ItemStack stack) {
         if (stack.isEmpty()) return null;
-        return all ? DEFAULT : WEAPONS.get(ForgeRegistries.ITEMS.getKey(stack.getItem()));
+        return all ? selected : WEAPONS.get(ForgeRegistries.ITEMS.getKey(stack.getItem()));
     }
 
     static boolean ready(GercNiagaraRegistry.Effect effect) {
@@ -58,75 +79,148 @@ public final class GercSlashTrails {
     }
 
     static GercNiagaraRegistry.WeaponProfile companion(Sheet sheet) {
-        var effect = nativeRibbon() ? GercNiagaraRegistry.AURIC_NATIVE : GercNiagaraRegistry.AURIC_ACCENTS;
-        return accents && ready(effect)
+        if ((!accents && !nativeRibbon) || sheet.palette() != Palette.ASTRAL) return null;
+        var effect = GercNiagaraRegistry.ELECTRIC_TRAIL;
+        return ready(effect)
                 ? new GercNiagaraRegistry.WeaponProfile(effect, sheet.base(), sheet.tip()) : null;
     }
 
-    private static int status() {
-        var player = Minecraft.getInstance().player;
-        if (player != null) player.displayClientMessage(Component.literal("Auric Rift | " + GercSweptMesh.status()
-                + " all=" + all + " items=" + WEAPONS.size() + " accents=" + accents
-                + " approved+loaded=" + ready(GercNiagaraRegistry.AURIC_ACCENTS)
-                + " native=" + ready(GercNiagaraRegistry.AURIC_NATIVE)), false);
-        return 1;
+    private record State(boolean ef, boolean aaa, GercSweptMesh.Mode mesh,
+                         GercNiagaraRegistry.TrailMode ue, GercNiagaraRegistry.WeaponProfile debug,
+                         boolean every, boolean useAccents, boolean useNative, Sheet sheet,
+                         GercSweptMesh.Mode previousMesh) {
+        static State capture() {
+            return new State(GercVfxLayers.nativeEnabled(), GercVfxLayers.aaaEnabled(), GercSweptMesh.mode(),
+                    GercNiagaraRegistry.trailMode(), GercNiagaraRegistry.debugProfile(), all, accents,
+                    nativeRibbon, selected, previous);
+        }
+
+        void apply() {
+            GercSweptMesh.previewSheet(null);
+            GercNiagaraTrails.clear();
+            GercVfxLayers.set(GercVfxLayers.Layer.NATIVE, ef);
+            GercVfxLayers.set(GercVfxLayers.Layer.AAA, aaa);
+            GercNiagaraRegistry.setDebugProfile(debug);
+            GercNiagaraRegistry.setTrailMode(ue);
+            all = every;
+            accents = useAccents;
+            nativeRibbon = useNative;
+            selected = sheet;
+            previous = previousMesh;
+            GercSweptMesh.setMode(mesh);
+        }
     }
 
-    private static int enable(boolean debug) {
-        if (GercSweptMesh.mode() != GercSweptMesh.Mode.SHEET) previous = GercSweptMesh.mode();
-        nativeRibbon = false;
-        all = debug;
-        GercSweptMesh.setMode(GercSweptMesh.Mode.SHEET);
-        return status();
+    private static Sheet selected = DEFAULT;
+    private static State saved;
+
+    private static int tell(String text, int result) {
+        var player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(Component.literal("[GERC] " + text), false);
+        return result;
+    }
+
+    private static int select(String id, Palette palette) {
+        boolean full = id.equals("full");
+        boolean niagara = id.equals("niagara") || palette == Palette.ASTRAL || full;
+        boolean electric = id.equals("electric");
+        boolean registered = id.equals("registered");
+        boolean sheet = palette != null || full || niagara || registered;
+        var effect = GercNiagaraRegistry.ELECTRIC_TRAIL;
+        if ((electric || full || niagara) && !ready(effect)) {
+            return tell(effect.source() + " 未加载或 ABI 未通过，保留当前样式。请检查 electric 资源", 0);
+        }
+        if (sheet && !niagara && !GercSlashSheet.available()) {
+            return tell("连续面 Shader 未就绪，保留当前样式。请检查资源重载日志。", 0);
+        }
+        if (palette != null && palette != Palette.ASTRAL && palette.material() == null) {
+            return tell("缺少材质预设：" + id, 0);
+        }
+        if (saved == null) saved = State.capture();
+        var ue = electric || full || niagara || registered ? GercNiagaraRegistry.TrailMode.DEBUG : GercNiagaraRegistry.TrailMode.OFF;
+        var mesh = sheet ? GercSweptMesh.Mode.SHEET : GercSweptMesh.Mode.OFF;
+        var debug = electric ? GercNiagaraRegistry.WeaponProfile.of(effect) : saved.debug();
+        var surface = palette == null ? DEFAULT : new Sheet(0f, 1f, 0xFFFFFF, palette);
+        new State(id.equals("ef"), id.equals("aaa"), mesh, ue, debug, !registered, full || niagara || registered,
+                niagara, surface, saved.mesh()).apply();
+        return tell("刀光：" + id + " | /gerctrail restore 恢复切换前的图层", 1);
+    }
+
+    private static int restore() {
+        if (saved == null) return tell("没有待恢复的刀光设置。", 0);
+        saved.apply();
+        saved = null;
+        return tell("已恢复刀光图层。", 1);
+    }
+
+    private static int bind(ResourceLocation item, Palette palette, float base, float tip) {
+        if (!ForgeRegistries.ITEMS.containsKey(item) || tip <= base) {
+            return tell("请使用已注册物品，刀尖比例须大于刀根。", 0);
+        }
+        if (palette == Palette.ASTRAL && !ready(GercNiagaraRegistry.ELECTRIC_TRAIL)) return tell("electric 未就绪", 0);
+        register(item, new Sheet(base, tip, 0xFFFFFF, palette));
+        select("registered", null);
+        return tell(item + " → " + palette.id() + " [" + base + ", " + tip + "]", 1);
+    }
+
+    private static void registerStyles(RegisterClientCommandsEvent event) {
+        var root = Commands.literal("gerctrail").executes(c -> status());
+        var preview = Commands.literal("preview").executes(c -> preview(Palette.ASTRAL));
+        var item = Commands.argument("item", ResourceLocationArgument.id());
+        for (Palette palette : Palette.values()) {
+            root.then(Commands.literal(palette.id()).executes(c -> select(palette.id(), palette)));
+            preview.then(Commands.literal(palette.id()).executes(c -> preview(palette)));
+            item.then(Commands.literal(palette.id())
+                    .executes(c -> bind(ResourceLocationArgument.getId(c, "item"), palette, 0f, 1f))
+                    .then(Commands.argument("base", FloatArgumentType.floatArg(-1, 2))
+                            .then(Commands.argument("tip", FloatArgumentType.floatArg(0, 3))
+                                    .executes(c -> bind(ResourceLocationArgument.getId(c, "item"), palette,
+                                            FloatArgumentType.getFloat(c, "base"), FloatArgumentType.getFloat(c, "tip"))))));
+        }
+        for (String id : new String[]{"ef", "aaa", "electric", "full", "niagara", "registered", "off"}) {
+            root.then(Commands.literal(id).executes(c -> select(id, null)));
+        }
+        root.then(preview);
+        root.then(Commands.literal("bind").then(item));
+        root.then(Commands.literal("unbind").then(Commands.argument("item", ResourceLocationArgument.id()).executes(c -> {
+            var key = ResourceLocationArgument.getId(c, "item");
+            if (WEAPONS.remove(key) == null) return tell("没有该物品绑定：" + key, 0);
+            if (!all && GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) GercSweptMesh.setMode(GercSweptMesh.Mode.SHEET);
+            return tell("已解除绑定：" + key, 1);
+        })));
+        root.then(Commands.literal("status").executes(c -> status()));
+        root.then(Commands.literal("restore").executes(c -> restore()));
+        event.getDispatcher().register(root);
+    }
+
+    private static int preview(Palette palette) {
+        if (!GercSlashSheet.available()) return tell("连续面 Shader 未就绪。", 0);
+        GercSweptMesh.previewSheet(new Sheet(0f, 1f, 0xFFFFFF, palette));
+        return tell("独立预览：" + palette.id() + "（3 秒）", 1);
+    }
+
+    @SubscribeEvent
+    public static void onLogout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        if (saved != null) saved.apply();
+        saved = null;
+    }
+
+    private static int status() {
+        GercShaderpackDetection.inspect();
+        tell(GercVfxLayers.status() + " | " + GercShaderpackDetection.status(), 1);
+        String palette = GercSweptMesh.mode() != GercSweptMesh.Mode.SHEET ? "-"
+                : all ? selected.palette().id() : "registered";
+        var player = Minecraft.getInstance().player;
+        if (player != null) player.displayClientMessage(Component.literal("palette=" + palette + " shader=" + GercSlashSheet.available()
+                + " nativeActive=" + nativeRibbon() + " | " + GercSweptMesh.status()
+                + " all=" + all + " items=" + WEAPONS.size() + " accents=" + accents
+                + " approved+loaded=" + ready(GercNiagaraRegistry.ELECTRIC_TRAIL)
+               ), false);
+        return 1;
     }
 
     @SubscribeEvent
     public static void commands(RegisterClientCommandsEvent event) {
-        var chain = GercNiagaraPostApi.chain().exposure(-0.25f).contrast(1.08f)
-                .bloom(0.85f, 0.65f, 1.2f).build();
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.AURIC_ACCENTS, chain);
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.AURIC_NATIVE, chain);
-        var root = Commands.literal("gercauric").executes(c -> status());
-        root.then(Commands.literal("all").executes(c -> enable(true)));
-        root.then(Commands.literal("native").executes(c -> {
-            if (!ready(GercNiagaraRegistry.AURIC_NATIVE)
-                    || GercNiagaraRegistry.trailMode() == GercNiagaraRegistry.TrailMode.OFF) {
-                status();
-                return 0;
-            }
-            enable(true);
-            accents = true;
-            nativeRibbon = true;
-            return status();
-        }));
-        root.then(Commands.literal("registered").executes(c -> enable(false)));
-        root.then(Commands.literal("preview").executes(c -> {
-            GercSweptMesh.previewSheet(DEFAULT);
-            return status();
-        }));
-        root.then(Commands.literal("bind").then(Commands.argument("item", ResourceLocationArgument.id())
-                .then(Commands.argument("base", FloatArgumentType.floatArg(-1, 2))
-                .then(Commands.argument("tip", FloatArgumentType.floatArg(0, 3)).executes(c -> {
-                    var item = ResourceLocationArgument.getId(c, "item");
-                    float base = FloatArgumentType.getFloat(c, "base");
-                    float tip = FloatArgumentType.getFloat(c, "tip");
-                    if (!ForgeRegistries.ITEMS.containsKey(item) || tip <= base) return 0;
-                    register(item, new Sheet(base, tip, 0xFFFFFF));
-                    return enable(false);
-                })))));
-        root.then(Commands.literal("accents").then(Commands.argument("enabled",
-                com.mojang.brigadier.arguments.BoolArgumentType.bool()).executes(c -> {
-            accents = com.mojang.brigadier.arguments.BoolArgumentType.getBool(c, "enabled");
-            if (!accents) nativeRibbon = false;
-            if (GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) GercNiagaraTrails.clear();
-            return status();
-        })));
-        root.then(Commands.literal("off").executes(c -> {
-            nativeRibbon = false;
-            GercSweptMesh.previewSheet(null);
-            if (GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) GercSweptMesh.setMode(previous);
-            return status();
-        }));
-        event.getDispatcher().register(root);
+        registerStyles(event);
     }
 }

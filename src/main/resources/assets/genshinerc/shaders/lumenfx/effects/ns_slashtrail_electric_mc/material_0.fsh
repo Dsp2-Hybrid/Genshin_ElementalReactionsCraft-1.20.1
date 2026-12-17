@@ -75,9 +75,13 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
+    bool astral = MaterialParameters.w == -72.0;
+    bool tuned = astral || MaterialParameters.w == -71.0;
     float m = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y).r;
     vec3 emission = max(effectColor.rgb, vec3(0.0)) * m * 1.25;
     float rawOpacity = effectColor.a * m;
+    if (astral) emission = vec3(0.64,0.79,1.0) * max(emission.r, max(emission.g,emission.b));
+    if (tuned) rawOpacity *= MaterialParameters.x;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
 #if LFX_PARTICLE_MOTION
 #if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY

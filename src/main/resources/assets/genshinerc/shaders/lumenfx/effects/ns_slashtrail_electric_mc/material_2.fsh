@@ -74,6 +74,8 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
+    bool astral = MaterialParameters.w == -72.0;
+    bool tuned = astral || MaterialParameters.w == -71.0;
     vec2 uv = lfx_material_coordinate(0);
     float a = texture(Sampler0, uv, EffectClock.y).r;
     float b = texture(Sampler1, uv, EffectClock.y).r;
@@ -83,6 +85,25 @@ void main() {
     float peak = max(max(emission.r, emission.g), emission.b);
     emission /= 1.0 + peak * 0.09;
     float rawOpacity = effectColor.a * sqrt(max(b, 0.0)) * 3.2;
+    if (astral) {
+        float u = clamp(uv.x,0.0,1.0);
+        float t = EffectClock.w;
+        float veil = texture(Sampler1, vec2(fract(u*1.7-t*.54),uv.y),EffectClock.y).r;
+        float mist = texture(Sampler0, vec2(fract(u*.87+t*.24),uv.y),EffectClock.y).r;
+        float taper = smoothstep(0.0,.32,u) * (1.0-smoothstep(.88,1.0,u));
+        float v = (uv.y-.23) / (.16+.84*sqrt(taper));
+        float d = v + .033*(veil-mist) + .012*sin(u*23.0-t*4.0);
+        float blade = exp(-abs(d)*54.0);
+        float silk = exp(-abs(d-.09)*7.8) * (.48+.52*veil);
+        float rose = exp(-abs(d-.21-.04*mist)*16.0);
+        float thread = exp(-abs(v+.075+.03*sin(u*13.0+t))*105.0);
+        vec2 g = vec2(fract(u*8.0)-.5,(v+.075+.03*sin(u*13.0+t))*5.0);
+        float star = exp(-length(g)*20.0) * (.55+.45*cos(floor(u*8.0)*7.7+t*6.0));
+        emission = vec3(.24,.42,1.28)*silk + vec3(.88,.29,.47)*rose
+                 + vec3(3.6,3.9,5.1)*blade + vec3(1.55,1.45,1.9)*(thread+star*5.0);
+        rawOpacity = effectColor.a*taper*min(1.0,blade+silk*1.6+rose*.43+thread+star*2.0);
+    }
+    if (tuned) rawOpacity *= MaterialParameters.z;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
 #if LFX_PARTICLE_MOTION
 #if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY

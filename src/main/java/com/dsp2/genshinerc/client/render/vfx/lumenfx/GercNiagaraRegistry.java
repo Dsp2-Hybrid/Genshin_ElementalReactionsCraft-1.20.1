@@ -185,14 +185,6 @@ public final class GercNiagaraRegistry {
             )
     );
 
-    public static final Effect AURIC_ACCENTS = register(new Effect(
-            id("auric_rift_accents"), id("effects/ns_gerc_auricrift_accents_mc"),
-            Kind.WEAPON_TRAIL, 0, LightProfile.disabled()));
-
-    public static final Effect AURIC_NATIVE = register(new Effect(
-            id("auric_rift_native"), id("effects/ns_gerc_auricrift_mc"),
-            Kind.WEAPON_TRAIL, 0, LightProfile.disabled()));
-
     private static WeaponProfile debugProfile =
             WeaponProfile.of(ELECTRIC_TRAIL);
 
@@ -267,6 +259,10 @@ public final class GercNiagaraRegistry {
 
     public static TrailMode trailMode() {
         return trailMode;
+    }
+
+    static WeaponProfile debugProfile() {
+        return debugProfile;
     }
 
     public static void setDebugProfile(WeaponProfile profile) {

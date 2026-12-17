@@ -77,23 +77,30 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
+    bool astral = MaterialParameters.w == -72.0;
+    bool tuned = astral || MaterialParameters.w == -71.0;
     vec2 uv = lfx_material_coordinate(0);
     float n = texture(Sampler1, uv * 2.0 + EffectClock.w * vec2(0.1, 1.0), EffectClock.y).r;
     float m = texture(Sampler0, uv + vec2(n * 0.1), EffectClock.y).r;
     float d = (int(effectDynamicValid) & 1) != 0 ? effectCustom.r : 1.0;
     float rawOpacity = m * effectColor.a * (n + d);
+    if (tuned) rawOpacity *= MaterialParameters.y;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
     vec3 c = max(effectColor.rgb, vec3(0.0));
     float peak = max(max(c.r, c.g), c.b);
-    c *= 1.0 / (1.0 + peak * 0.12);
-    vec3 emission = c * m * vec3(1.12, 0.72, 0.38);
+    // Preserve highlight energy for the host HDR pass. Roll toward ivory, not saturated yellow.
+    float energy = peak * m;
+    float hot = smoothstep(0.45, 3.5, energy);
+    vec3 hue = c / max(peak, 0.0001);
+    vec3 warm = mix(hue * vec3(1.0,0.57,0.48), vec3(1.0,0.69,0.46), hot * 0.88);
+    vec3 emission = warm * (energy * 1.45 / (1.0 + 0.085 * energy));
 #if LFX_PARTICLE_POINT_SHADOW || LFX_PARTICLE_CUSTOM_DEPTH
     if (rawOpacity < 0.3333) discard;
 #else
     float edge = max(fwidth(rawOpacity), 0.025);
     float coverage = smoothstep(0.3333 - edge, 0.3333 + edge, rawOpacity);
     if (coverage < 0.01) discard;
-    emission *= coverage;
+    emission *= mix(0.44, 1.0, coverage);
 #endif
     opacity = 1.0;
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));

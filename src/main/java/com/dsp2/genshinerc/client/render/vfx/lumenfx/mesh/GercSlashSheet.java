@@ -18,6 +18,49 @@ import java.io.IOException;
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GercSlashSheet extends RenderType {
     private static ShaderInstance shader;
+    private static final String[] KEYS = {"Root", "Tip", "Core", "Intensity", "Speed", "Edge", "Detail"};
+    private static final float[][] DEFAULTS = new float[KEYS.length][];
+    private static GercSweptMaterial.Profile applied;
+
+    private static void loaded(ShaderInstance instance) {
+        applied = null;
+        for (int i = 0; i < KEYS.length; i++) {
+            var uniform = instance.getUniform(KEYS[i]);
+            if (uniform == null || uniform.getFloatBuffer() == null || uniform.getCount() != (i < 3 ? 3 : 1)) {
+                LogUtils.getLogger().error("[GERC] Invalid slash sheet uniform: {}", KEYS[i]);
+                shader = null;
+                return;
+            }
+            float[] data = new float[uniform.getCount()];
+            uniform.getFloatBuffer().get(0, data);
+            DEFAULTS[i] = data;
+        }
+        shader = instance;
+    }
+
+    public static boolean available() {
+        return shader != null;
+    }
+
+    private static void color(String key, int rgb) {
+        shader.getUniform(key).set(((rgb >>> 16) & 255) / 255f, ((rgb >>> 8) & 255) / 255f, (rgb & 255) / 255f);
+    }
+
+    public static void palette(GercSweptMaterial.Profile profile) {
+        if (shader == null || applied == profile) return;
+        if (profile == null) {
+            for (int i = 0; i < KEYS.length; i++) shader.getUniform(KEYS[i]).set(DEFAULTS[i]);
+        } else {
+            color("Root", profile.root());
+            color("Tip", profile.tip());
+            color("Core", profile.core());
+            shader.getUniform("Intensity").set(profile.get(GercSweptMaterial.Param.INTENSITY));
+            shader.getUniform("Speed").set(profile.get(GercSweptMaterial.Param.FLOW_A));
+            shader.getUniform("Edge").set(profile.get(GercSweptMaterial.Param.EDGE));
+            shader.getUniform("Detail").set(profile.get(GercSweptMaterial.Param.DETAIL));
+        }
+        applied = profile;
+    }
     private static final RenderType TYPE = RenderType.create(
             "gerc_slash_sheet", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS,
             262144, false, true, CompositeState.builder()
@@ -37,7 +80,7 @@ public final class GercSlashSheet extends RenderType {
     }
 
     private static ResourceLocation texture(String name) {
-        return new ResourceLocation("genshinerc", "textures/vfx/slashtrail/auric_rift/" + name + ".png");
+        return new ResourceLocation("genshinerc", "textures/vfx/slashtrail/astral/" + name + ".png");
     }
 
     @SubscribeEvent
@@ -46,7 +89,7 @@ public final class GercSlashSheet extends RenderType {
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),
                     new ResourceLocation("genshinerc", "gerc_slash_sheet"), DefaultVertexFormat.NEW_ENTITY),
-                    loaded -> shader = loaded);
+                    GercSlashSheet::loaded);
         } catch (IOException | RuntimeException error) {
             LogUtils.getLogger().error("[GERC] Slash sheet unavailable", error);
         }
@@ -60,3 +103,4 @@ public final class GercSlashSheet extends RenderType {
         return TYPE;
     }
 }
+

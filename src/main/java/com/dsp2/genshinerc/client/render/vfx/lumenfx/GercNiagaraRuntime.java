@@ -232,6 +232,13 @@ public final class GercNiagaraRuntime {
             }
         }
 
+        /** Replaces all four material lanes for this instance, never a global preset. */
+        public void setTrailLook(GercTrailLook look) {
+            if (definition() != GercNiagaraRegistry.ELECTRIC_TRAIL)
+                throw new IllegalArgumentException("Unsupported emitter layout");
+            setMaterialParameters(look.sparks(), look.arcs(), look.ribbon(), look.astral() ? -72f : -71f);
+        }
+
         public void setMaterialParameters(
                 float x,
                 float y,
