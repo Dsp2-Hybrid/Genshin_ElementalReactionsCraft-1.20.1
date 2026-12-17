@@ -5,6 +5,7 @@ import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterial;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterialRegistry;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptRenderType;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSlashSheet;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import com.mojang.blaze3d.vertex.BufferBuilder;
@@ -173,9 +174,13 @@ public final class GercSweptMesh {
         }
 
         var binding = mode == Mode.SHEET ? GercSlashTrails.resolve(owner.getItemInHand(hand)) : null;
-        if (mode == Mode.SHEET && (binding == null || GercSlashTrails.nativeRibbon())) return;
+        if (mode == Mode.SHEET && (binding == null || GercSlashTrails.nativeRibbon())) {
+            TRACKS.remove(key);
+            return;
+        }
         Track track = TRACKS.get(key);
-        if (track != null && (track.owner != owner || track.edges != edges || track.info != info)) {
+        if (track != null && (track.owner != owner || track.edges != edges || track.info != info
+                || !java.util.Objects.equals(track.sheet, binding))) {
             TRACKS.remove(key);
             track = null;
         }
@@ -252,6 +257,8 @@ public final class GercSweptMesh {
                 != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             return;
         }
+
+        if (GercShaderpackDetection.shadowPass()) return;
 
         lastQuads = 0;
         lastTracks = 0;
@@ -470,15 +477,35 @@ public final class GercSweptMesh {
         if (type == null) return;
         var pose = event.getPoseStack().last();
         var camera = event.getCamera().getPosition();
+        int before = lastQuads;
+        Map<GercSlashTrails.Palette, List<Track>> groups = new LinkedHashMap<>();
+        for (Track track : tracks) {
+            groups.computeIfAbsent(track.sheet.palette(), ignored -> new ArrayList<>()).add(track);
+        }
         try {
-            drawBatch(tracks, pose, camera, partial, type);
-            if (lastQuads > 0 && GercSweptGlow.enabled()) {
-                GercSweptGlow.render(() -> drawEmissionBatch(tracks, pose, camera, partial, type));
+            for (var entry : groups.entrySet()) {
+                GercSlashSheet.palette(entry.getKey().material());
+                drawBatch(entry.getValue(), pose, camera, partial, type);
+            }
+            if (lastQuads > before && GercSweptGlow.enabled()) {
+                GercSweptGlow.render(() -> {
+                    long savedRejected = rejectedSegments;
+                    try {
+                        for (var entry : groups.entrySet()) {
+                            GercSlashSheet.palette(entry.getKey().material());
+                            drawEmissionBatch(entry.getValue(), pose, camera, partial, type);
+                        }
+                    } finally {
+                        rejectedSegments = savedRejected;
+                    }
+                });
             }
         } catch (RuntimeException | LinkageError error) {
             LOGGER.error("[GERC] Slash sheet failed", error);
             previewSheet(null);
             if (mode == Mode.SHEET) setMode(Mode.OFF);
+        } finally {
+            GercSlashSheet.palette(null);
         }
     }
 

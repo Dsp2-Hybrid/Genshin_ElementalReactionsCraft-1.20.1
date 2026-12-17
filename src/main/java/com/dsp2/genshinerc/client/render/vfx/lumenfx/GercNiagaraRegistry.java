@@ -269,6 +269,10 @@ public final class GercNiagaraRegistry {
         return trailMode;
     }
 
+    static WeaponProfile debugProfile() {
+        return debugProfile;
+    }
+
     public static void setDebugProfile(WeaponProfile profile) {
         debugProfile = Objects.requireNonNull(profile);
     }
