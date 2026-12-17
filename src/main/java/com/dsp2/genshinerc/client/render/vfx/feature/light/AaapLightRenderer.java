@@ -457,21 +457,39 @@ public final class AaapLightRenderer {
         return right > left && top > bottom ? new int[]{left, bottom, right, top} : null;
     }
 
-    private static void drawLights(MemoryStack stack, ClientLevel level, List<Sample> lights, int width, int height) {
+    private static void drawLights(
+            MemoryStack stack,
+            ClientLevel level,
+            List<Sample> lights,
+            int width,
+            int height
+    ) {
         var bounds = stack.mallocFloat(BATCH * 4);
         var positions = stack.mallocFloat(BATCH * 4);
         var powers = stack.mallocFloat(BATCH * 4);
         var cores = stack.mallocFloat(BATCH);
         var grids = stack.mallocFloat(BATCH * 4);
         var field = stack.malloc(FIELD_WIDTH * FIELD_HEIGHT);
+
         var block = new BlockPos.MutableBlockPos();
+
         BLOCK_CACHE.clear();
         BLOCK_CACHE.defaultReturnValue((byte) -1);
 
+        GercPointLightOcclusion.beginFrame();
+
+        GL13.glActiveTexture(GL13.GL_TEXTURE1);
+        GL11.glBindTexture(GL11.GL_TEXTURE_2D, blockLightTex);
+
         float pixelX = 2f / width;
         float pixelY = 2f / height;
+
         for (int start = 0; start < lights.size(); start += BATCH) {
-            int count = Math.min(BATCH, lights.size() - start);
+            int count = Math.min(
+                    BATCH,
+                    lights.size() - start
+            );
+
             bounds.clear();
             positions.clear();
             powers.clear();
@@ -481,37 +499,88 @@ public final class AaapLightRenderer {
 
             for (int i = 0; i < count; i++) {
                 Sample sample = lights.get(start + i);
+
                 int[] box = sample.bounds();
-                bounds.put(box[0] * pixelX - 1f).put(box[1] * pixelY - 1f)
-                        .put(box[2] * pixelX - 1f).put(box[3] * pixelY - 1f);
-                positions.put(sample.at().x).put(sample.at().y).put(sample.at().z).put(sample.radius());
+
+                bounds.put(box[0] * pixelX - 1f)
+                        .put(box[1] * pixelY - 1f)
+                        .put(box[2] * pixelX - 1f)
+                        .put(box[3] * pixelY - 1f);
+
+                positions.put(sample.at().x)
+                        .put(sample.at().y)
+                        .put(sample.at().z)
+                        .put(sample.radius());
+
                 powers.put(sample.r())
                         .put(sample.g())
                         .put(sample.b())
                         .put(sample.scattering());
+
                 cores.put(sample.inner());
 
                 Vec3 at = sample.worldAt();
-                int step = Math.max(1, Mth.ceil((sample.radius() + 0.5f) / GRID_HALF));
+
+                int step = Math.max(
+                        1,
+                        Mth.ceil(
+                                (sample.radius() + 0.5f) / GRID_HALF
+                        )
+                );
+
                 int baseX = Mth.floor(at.x) - GRID_HALF * step;
                 int baseY = Mth.floor(at.y) - GRID_HALF * step;
                 int baseZ = Mth.floor(at.z) - GRID_HALF * step;
-                boolean lit = writeBlockField(level, field, block, baseX, baseY, baseZ, step);
+
+                writeBlockField(
+                        level,
+                        field,
+                        block,
+                        baseX,
+                        baseY,
+                        baseZ,
+                        step
+                );
+
                 float inverseStep = 1f / step;
+
                 grids.put((float) (at.x - baseX - 0.5) * inverseStep)
                         .put((float) (at.y - baseY - 0.5) * inverseStep)
                         .put((float) (at.z - baseZ - 0.5) * inverseStep)
-                        .put(lit ? inverseStep : 0f);
+                        .put(inverseStep);
+
+                GercPointLightOcclusion.upload(
+                        level,
+                        at,
+                        sample.radius(),
+                        i
+                );
             }
 
-            GL11.glTexSubImage2D(GL11.GL_TEXTURE_2D, 0, 0, 0, FIELD_WIDTH, count * GRID_EDGE,
-                    GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, field.flip());
+            GL11.glTexSubImage2D(
+                    GL11.GL_TEXTURE_2D,
+                    0,
+                    0,
+                    0,
+                    FIELD_WIDTH,
+                    count * GRID_EDGE,
+                    GL11.GL_RED,
+                    GL11.GL_UNSIGNED_BYTE,
+                    field.flip()
+            );
+
             GL20.glUniform4fv(light.bounds(), bounds.flip());
             GL20.glUniform4fv(light.position(), positions.flip());
             GL20.glUniform4fv(light.power(), powers.flip());
             GL20.glUniform1fv(light.core(), cores.flip());
             GL20.glUniform4fv(light.grid(), grids.flip());
-            GL31.glDrawArraysInstanced(GL11.GL_TRIANGLE_STRIP, 0, 4, count);
+
+            GL31.glDrawArraysInstanced(
+                    GL11.GL_TRIANGLE_STRIP,
+                    0,
+                    4,
+                    count
+            );
         }
     }
 
@@ -564,9 +633,23 @@ public final class AaapLightRenderer {
         GL13.glActiveTexture(GL13.GL_TEXTURE0);
         if (blockLightTex == 0) {
             blockLightTex = GL11.glGenTextures();
-            bindTextureForAllocation(blockLightTex, GL11.GL_LINEAR);
-            GL11.glTexImage2D(GL11.GL_TEXTURE_2D, 0, GL30.GL_R8, FIELD_WIDTH, FIELD_HEIGHT, 0,
-                    GL11.GL_RED, GL11.GL_UNSIGNED_BYTE, (ByteBuffer) null);
+
+            bindTextureForAllocation(
+                    blockLightTex,
+                    GL11.GL_LINEAR
+            );
+
+            GL11.glTexImage2D(
+                    GL11.GL_TEXTURE_2D,
+                    0,
+                    GL30.GL_R8,
+                    GercPointLightOcclusion.WIDTH,
+                    GercPointLightOcclusion.HEIGHT,
+                    0,
+                    GL11.GL_RED,
+                    GL11.GL_UNSIGNED_BYTE,
+                    (ByteBuffer) null
+            );
         }
         if (width == bufferWidth && height == bufferHeight) return;
 

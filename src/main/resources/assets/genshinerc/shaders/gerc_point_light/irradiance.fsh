@@ -82,6 +82,174 @@ float receiverBlockLight(vec3 delta) {
     return mix(lo, hi, at.z - lower);
 }
 
+const int GERC_OCC_OFFSET = 448;
+const int GERC_OCC_EDGE = 49;
+const int GERC_OCC_STEPS = 96;
+
+bool gercSolid(
+    ivec3 cell,
+    int edge
+) {
+    if (any(lessThan(cell, ivec3(0)))
+        || any(greaterThanEqual(cell, ivec3(edge)))) {
+        return false;
+    }
+
+    ivec2 p = ivec2(
+        cell.x + cell.z * edge,
+        GERC_OCC_OFFSET
+            + lightIndex * GERC_OCC_EDGE
+            + cell.y
+    );
+
+    return texelFetch(
+        BlockLightField,
+        p,
+        0
+    ).r > 0.5;
+}
+
+vec3 gercLightLocal(
+    int halfEdge
+) {
+    vec4 grid = BlockGrid[lightIndex];
+
+    float inverseStep = max(
+        grid.w,
+        0.00001
+    );
+
+    float stepSize = round(
+        1.0 / inverseStep
+    );
+
+    vec3 fractional = clamp(
+        (grid.xyz - vec3(3.0)) * stepSize
+            + vec3(0.5),
+        vec3(0.0),
+        vec3(0.999999)
+    );
+
+    return vec3(float(halfEdge))
+        + fractional;
+}
+
+bool gercVisible(
+    vec3 viewDelta,
+    float radius
+) {
+    int halfEdge = clamp(
+        int(ceil(radius)),
+        1,
+        24
+    );
+
+    int edge = halfEdge * 2 + 1;
+
+    vec3 origin = gercLightLocal(
+        halfEdge
+    );
+
+    vec3 delta = (
+        InverseView * vec4(
+            viewDelta,
+            0.0
+        )
+    ).xyz;
+
+    if (any(isnan(delta))
+        || any(isinf(delta))) {
+        return false;
+    }
+
+    float realDistance = length(delta);
+
+    if (realDistance < 0.002) {
+        return true;
+    }
+
+    vec3 destination = origin + delta;
+
+    ivec3 cell = ivec3(floor(origin));
+    ivec3 target = ivec3(floor(destination));
+
+    if (gercSolid(cell, edge)) {
+        return false;
+    }
+
+    if (all(equal(cell, target))) {
+        return true;
+    }
+
+    ivec3 stepDirection = ivec3(sign(delta));
+
+    vec3 directionAbs = abs(delta);
+
+    vec3 tDelta = vec3(1.0)
+        / max(
+            directionAbs,
+            vec3(0.0000001)
+        );
+
+    vec3 nextBoundary = vec3(cell)
+        + max(
+            vec3(stepDirection),
+            vec3(0.0)
+        );
+
+    vec3 tMax = abs(
+        nextBoundary - origin
+    ) * tDelta;
+
+    if (directionAbs.x < 0.0000001) {
+        tMax.x = 1e20;
+    }
+
+    if (directionAbs.y < 0.0000001) {
+        tMax.y = 1e20;
+    }
+
+    if (directionAbs.z < 0.0000001) {
+        tMax.z = 1e20;
+    }
+
+    for (int i = 0; i < GERC_OCC_STEPS; i++) {
+        float nextT = min(
+            tMax.x,
+            min(tMax.y, tMax.z)
+        );
+
+        if (nextT > 1.000001) {
+            return true;
+        }
+
+        if (tMax.x <= nextT + 0.000001) {
+            cell.x += stepDirection.x;
+            tMax.x += tDelta.x;
+        }
+
+        if (tMax.y <= nextT + 0.000001) {
+            cell.y += stepDirection.y;
+            tMax.y += tDelta.y;
+        }
+
+        if (tMax.z <= nextT + 0.000001) {
+            cell.z += stepDirection.z;
+            tMax.z += tDelta.z;
+        }
+
+        if (gercSolid(cell, edge)) {
+            return false;
+        }
+
+        if (all(equal(cell, target))) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
 float airPrimitive(float x, float h) {
     float x2 = x * x;
 
@@ -190,26 +358,48 @@ vec3 localAirEnergy(
 }
 
 void main() {
-    ivec2 size = textureSize(DepthSampler, 0);
+    ivec2 size = textureSize(
+        DepthSampler,
+        0
+    );
+
     ivec2 pixel = ivec2(gl_FragCoord.xy);
 
-    if (any(greaterThanEqual(pixel, size))) discard;
+    if (any(greaterThanEqual(pixel, size))) {
+        discard;
+    }
 
     vec4 source = LightPosition[lightIndex];
     vec4 light = LightPower[lightIndex];
 
-    vec3 power = max(light.rgb, vec3(0.0));
+    vec3 power = max(
+        light.rgb,
+        vec3(0.0)
+    );
 
     float magnitude = peak(power);
-    float density = max(light.w, 0.0);
 
-    if (source.w <= 0.0 || magnitude <= 0.0) discard;
+    float density = max(
+        light.w,
+        0.0
+    );
 
-    float depth = texelFetch(DepthSampler, pixel, 0).r;
+    if (source.w <= 0.0
+        || magnitude <= 0.0) {
+        discard;
+    }
+
+    float depth = texelFetch(
+        DepthSampler,
+        pixel,
+        0
+    ).r;
 
     bool surface = validDepth(depth);
 
-    if (!surface && density <= 0.0) discard;
+    if (!surface && density <= 0.0) {
+        discard;
+    }
 
     vec3 point = viewPosition(
         pixel,
@@ -217,46 +407,85 @@ void main() {
         surface ? depth : 0.5
     );
 
-    if (any(isnan(point)) || any(isinf(point))) discard;
+    if (any(isnan(point))
+        || any(isinf(point))) {
+        discard;
+    }
 
     vec3 energy = vec3(0.0);
 
     if (surface) {
         vec3 ray = source.xyz - point;
+
         float distanceToLight = length(ray);
 
         if (distanceToLight < source.w) {
-            float inner = InnerRadius[lightIndex];
-
-            float q = clamp(
-                (distanceToLight - inner)
-                    / max(0.01, source.w - inner),
-                0.0,
-                1.0
+            vec3 normal = surfaceNormal(
+                pixel,
+                size,
+                point
             );
 
-            float radial =
-                (1.0 - smoothstep(0.06, 1.0, q))
-                / (1.0 + 1.60 * q * q);
+            vec3 receiver = point;
 
-            vec3 normal = surfaceNormal(pixel, size, point);
+            if (dot(normal, normal) > 0.5) {
+                receiver += normal * 0.025;
+            } else {
+                receiver -= normalize(
+                    point + vec3(0.0000001)
+                ) * 0.018;
+            }
 
-            float attenuation =
-                radial * diffuse(normal, ray, distanceToLight);
+            if (gercVisible(
+                receiver - source.xyz,
+                source.w
+            )) {
+                float inner = InnerRadius[lightIndex];
 
-            float block = receiverBlockLight(
-                -ray + normal * 0.48
-            );
+                float q = clamp(
+                    (distanceToLight - inner)
+                        / max(
+                            0.01,
+                            source.w - inner
+                        ),
+                    0.0,
+                    1.0
+                );
 
-            float reception = mix(
-                1.0,
-                0.28,
-                smoothstep(0.15, 0.96, block)
-            );
+                float radial =
+                    (1.0 - smoothstep(
+                        0.06,
+                        1.0,
+                        q
+                    ))
+                    / (1.0 + 1.60 * q * q);
 
-            energy =
-                (power / (2.60 + magnitude))
-                * (attenuation * reception);
+                float attenuation =
+                    radial
+                    * diffuse(
+                        normal,
+                        ray,
+                        distanceToLight
+                    );
+
+                float block = receiverBlockLight(
+                    -ray + normal * 0.48
+                );
+
+                float reception = mix(
+                    1.0,
+                    0.28,
+                    smoothstep(
+                        0.15,
+                        0.96,
+                        block
+                    )
+                );
+
+                energy =
+                    (power / (2.60 + magnitude))
+                    * (attenuation * reception);
+            }
         }
     }
 
@@ -267,17 +496,98 @@ void main() {
             vec3 direction = point / pointLength;
 
             float sceneDistance = surface
-                ? pointLength
+                ? max(0.0, pointLength - 0.018)
                 : length(source.xyz) + source.w;
 
-            energy += localAirEnergy(
+            float projected = dot(
                 direction,
-                source.xyz,
-                source.w,
-                power,
-                sceneDistance,
-                density
+                source.xyz
             );
+
+            float perpendicularSquared = max(
+                dot(source.xyz, source.xyz)
+                    - projected * projected,
+                0.0
+            );
+
+            float radiusSquared = source.w * source.w;
+
+            if (perpendicularSquared < radiusSquared) {
+                float chord = sqrt(
+                    max(
+                        radiusSquared - perpendicularSquared,
+                        0.0
+                    )
+                );
+
+                float lower = max(
+                    projected - chord,
+                    0.0
+                );
+
+                float upper = min(
+                    projected + chord,
+                    sceneDistance
+                );
+
+                if (upper > lower) {
+                    float centerT = clamp(
+                        projected,
+                        lower,
+                        upper
+                    );
+
+                    vec3 centerPoint =
+                        direction * centerT;
+
+                    bool centerVisible = gercVisible(
+                        centerPoint - source.xyz,
+                        source.w
+                    );
+
+                    float visibility = 0.0;
+
+                    if (centerVisible) {
+                        float nearT = mix(
+                            lower,
+                            centerT,
+                            0.55
+                        );
+
+                        float farT = mix(
+                            centerT,
+                            upper,
+                            0.45
+                        );
+
+                        float visibleNear = gercVisible(
+                            direction * nearT - source.xyz,
+                            source.w
+                        ) ? 1.0 : 0.0;
+
+                        float visibleFar = gercVisible(
+                            direction * farT - source.xyz,
+                            source.w
+                        ) ? 1.0 : 0.0;
+
+                        visibility =
+                            0.50
+                            + visibleNear * 0.25
+                            + visibleFar * 0.25;
+                    }
+
+                    if (visibility > 0.0) {
+                        energy += localAirEnergy(
+                            direction,
+                            source.xyz,
+                            source.w,
+                            power,
+                            sceneDistance,
+                            density
+                        ) * visibility;
+                    }
+                }
+            }
         }
     }
 
