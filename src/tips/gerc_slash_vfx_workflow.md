@@ -95,8 +95,3 @@ UE 主体实拍：关闭 Bloom 和离面发射器，40 步 × 1/120 s，末帧 3
 未获发布许可停在这里。**不要把隔离成功标记移入共享库**。若明确获准发布，先读 ue2mc.txt 与当前 libraries.json；ExpectedEffects 只用于检查，effects 的合入、Bake、Audit、Publish 都按整库处理。核查旧 electric 文件哈希与差异，备选为单独经确认的测试库。正式发布与 ABI 是两道独立授权：只有用户确认发布才可写候选，再逐 Source Review，核对候选 SHA、版本与 Pipeline 后单独征求批准。绝不能用改白名单、改引擎头、直接复制 compute 资源等手段绕过。
 
 每轮结束把新的可复现缺陷、修复和一条验收证据追加在这里。个人 Skill 只负责导航；本文件是长期经验的唯一主版本。
-
-## Astral / 2026-12-18
-正式仓库以 /gerctrail astral 替代 auric。/gerctrail electric 独立保留；preview astral 为独立材质预览，不验收 EF 或 Comp。新效果优先复用 electric 的 setBladeSegment → LumenFX 场景策略，外部合成时不要强绑主 FBO。原独立 Glow 对外部 FBO 会跳过，不能作为兼容性证据。
-现有 ns_slashtrail_electric_mc.json 对应 fire001 → material_0、electric → material_1（opaque/masked）、empty003 → material_2。实例调用 instance.setTrailLook(new GercTrailLook(.24f,0f,1f,true))；依次为火星透明度、电弧遮罩、Ribbon 透明度、星轨分支。占用 MaterialParameters.xyzw，后写覆盖。掩码不等于停发。重导时核对映射，保留三处着色器修改。新 UE Astral 是独立主题，尚未替换 MC 仿真包。
-验收：同一动作与机位，先关泛光看连续性，再分别在原版、Complementary 开关下对比电弧亮部和轮廓，检查快速转身、主副手、尾部断开和阴影阶段。独立 GLSL 编译或 UE 重开不能替代游戏实测。
