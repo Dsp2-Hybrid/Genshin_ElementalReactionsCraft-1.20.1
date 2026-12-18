@@ -25,20 +25,20 @@ import java.util.Objects;
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.FORGE)
 public final class GercSlashTrails {
     public enum Palette {
-        AURIC, ICE, FIRE, VOID, JADE, BLOOD, SPECTRAL, MOON;
+        ASTRAL, ICE, FIRE, VOID, JADE, BLOOD, SPECTRAL, MOON;
 
         String id() {
             return name().toLowerCase(java.util.Locale.ROOT);
         }
 
         GercSweptMaterial.Profile material() {
-            return this == AURIC ? null : GercSweptMaterial.find(id());
+            return this == ASTRAL ? null : GercSweptMaterial.find(id());
         }
     }
 
     public record Sheet(float base, float tip, int tint, Palette palette) {
         public Sheet(float base, float tip, int tint) {
-            this(base, tip, tint, Palette.AURIC);
+            this(base, tip, tint, Palette.ASTRAL);
         }
 
         public Sheet {
@@ -56,7 +56,7 @@ public final class GercSlashTrails {
 
     static boolean nativeRibbon() {
         return nativeRibbon && accents && GercNiagaraRegistry.trailMode() != GercNiagaraRegistry.TrailMode.OFF
-                && ready(GercNiagaraRegistry.AURIC_NATIVE);
+                && ready(GercNiagaraRegistry.ASTRAL_NATIVE);
     }
     private static boolean accents = true;
     private static GercSweptMesh.Mode previous = GercSweptMesh.Mode.OFF;
@@ -79,8 +79,8 @@ public final class GercSlashTrails {
     }
 
     static GercNiagaraRegistry.WeaponProfile companion(Sheet sheet) {
-        if (!accents || sheet.palette() != Palette.AURIC) return null;
-        var effect = nativeRibbon() ? GercNiagaraRegistry.AURIC_NATIVE : GercNiagaraRegistry.AURIC_ACCENTS;
+        if (!accents || sheet.palette() != Palette.ASTRAL) return null;
+        var effect = nativeRibbon() ? GercNiagaraRegistry.ASTRAL_NATIVE : GercNiagaraRegistry.ASTRAL_ACCENTS;
         return ready(effect)
                 ? new GercNiagaraRegistry.WeaponProfile(effect, sheet.base(), sheet.tip()) : null;
     }
@@ -121,28 +121,28 @@ public final class GercSlashTrails {
     }
 
     private static int select(String id, Palette palette) {
-        boolean full = id.equals("full");
+        boolean full = id.equals("full") || palette == Palette.ASTRAL;
         boolean niagara = id.equals("niagara");
         boolean electric = id.equals("electric");
         boolean registered = id.equals("registered");
         boolean sheet = palette != null || full || niagara || registered;
         var effect = electric ? GercNiagaraRegistry.ELECTRIC_TRAIL
-                : niagara ? GercNiagaraRegistry.AURIC_NATIVE : GercNiagaraRegistry.AURIC_ACCENTS;
-        if ((electric || full || niagara) && !ready(effect)) {
-            return tell(effect.source() + " 未加载或 ABI 未通过，保留当前样式。可用 /gerctrail auric", 0);
+                : niagara ? GercNiagaraRegistry.ASTRAL_NATIVE : GercNiagaraRegistry.ASTRAL_ACCENTS;
+        if ((electric || niagara || id.equals("full")) && !ready(effect)) {
+            return tell(effect.source() + " loaded=" + GercNiagaraRuntime.registered(effect) + " bundle=" + GercNiagaraAbiRegistry.bundles().containsKey(effect.source()) + " ABI=" + GercNiagaraAbiRegistry.lastAudit().reason() + "，保留当前样式", 0);
         }
         if (sheet && !niagara && !GercSlashSheet.available()) {
             return tell("连续面 Shader 未就绪，保留当前样式。请检查资源重载日志。", 0);
         }
-        if (palette != null && palette != Palette.AURIC && palette.material() == null) {
+        if (palette != null && palette != Palette.ASTRAL && palette.material() == null) {
             return tell("缺少材质预设：" + id, 0);
         }
         if (saved == null) saved = State.capture();
-        var ue = electric || full || niagara ? GercNiagaraRegistry.TrailMode.DEBUG : GercNiagaraRegistry.TrailMode.OFF;
+        var ue = electric || full || niagara || registered ? GercNiagaraRegistry.TrailMode.DEBUG : GercNiagaraRegistry.TrailMode.OFF;
         var mesh = sheet ? GercSweptMesh.Mode.SHEET : GercSweptMesh.Mode.OFF;
         var debug = electric ? GercNiagaraRegistry.WeaponProfile.of(effect) : saved.debug();
         var surface = palette == null ? DEFAULT : new Sheet(0f, 1f, 0xFFFFFF, palette);
-        new State(id.equals("ef"), id.equals("aaa"), mesh, ue, debug, !registered, full || niagara,
+        new State(id.equals("ef"), id.equals("aaa"), mesh, ue, debug, !registered, full || niagara || registered,
                 niagara, surface, saved.mesh()).apply();
         return tell("刀光：" + id + " | /gerctrail restore 恢复切换前的图层", 1);
     }
@@ -166,7 +166,7 @@ public final class GercSlashTrails {
 
     private static void registerStyles(RegisterClientCommandsEvent event) {
         var root = Commands.literal("gerctrail").executes(c -> status());
-        var preview = Commands.literal("preview").executes(c -> preview(Palette.AURIC));
+        var preview = Commands.literal("preview").executes(c -> preview(Palette.ASTRAL));
         var item = Commands.argument("item", ResourceLocationArgument.id());
         for (Palette palette : Palette.values()) {
             root.then(Commands.literal(palette.id()).executes(c -> select(palette.id(), palette)));
@@ -215,8 +215,8 @@ public final class GercSlashTrails {
         if (player != null) player.displayClientMessage(Component.literal("palette=" + palette + " shader=" + GercSlashSheet.available()
                 + " nativeActive=" + nativeRibbon() + " | " + GercSweptMesh.status()
                 + " all=" + all + " items=" + WEAPONS.size() + " accents=" + accents
-                + " approved+loaded=" + ready(GercNiagaraRegistry.AURIC_ACCENTS)
-                + " native=" + ready(GercNiagaraRegistry.AURIC_NATIVE)), false);
+                + " approved+loaded=" + ready(GercNiagaraRegistry.ASTRAL_ACCENTS)
+                + " native=" + ready(GercNiagaraRegistry.ASTRAL_NATIVE)), false);
         return 1;
     }
 
@@ -238,12 +238,12 @@ public final class GercSlashTrails {
         registerStyles(event);
         var chain = GercNiagaraPostApi.chain().exposure(-0.25f).contrast(1.08f)
                 .bloom(0.85f, 0.65f, 1.2f).build();
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.AURIC_ACCENTS, chain);
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.AURIC_NATIVE, chain);
-        var root = Commands.literal("gercauric").executes(c -> status());
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_ACCENTS, chain);
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_NATIVE, chain);
+        var root = Commands.literal("gercastral").executes(c -> status());
         root.then(Commands.literal("all").executes(c -> enable(true)));
         root.then(Commands.literal("native").executes(c -> {
-            if (!ready(GercNiagaraRegistry.AURIC_NATIVE)
+            if (!ready(GercNiagaraRegistry.ASTRAL_NATIVE)
                     || GercNiagaraRegistry.trailMode() == GercNiagaraRegistry.TrailMode.OFF) {
                 status();
                 return 0;

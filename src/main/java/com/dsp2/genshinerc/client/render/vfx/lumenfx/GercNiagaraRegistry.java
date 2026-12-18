@@ -185,6 +185,11 @@ public final class GercNiagaraRegistry {
             )
     );
 
+    public static final Effect ASTRAL_NATIVE = register(new Effect(
+            id("astral_native"), id("effects/ns_gerc_astral_mc"), Kind.WEAPON_TRAIL, 0, new LightProfile(true, 0x91ADFF, 0.54F, 1.85F, 0.70F, 0.18F)));
+    public static final Effect ASTRAL_ACCENTS = register(new Effect(
+            id("astral_accents"), id("effects/ns_gerc_astral_accents_mc"), Kind.WEAPON_TRAIL, 0, new LightProfile(true, 0x91ADFF, 0.54F, 1.85F, 0.70F, 0.18F)));
+
     private static WeaponProfile debugProfile =
             WeaponProfile.of(ELECTRIC_TRAIL);
 

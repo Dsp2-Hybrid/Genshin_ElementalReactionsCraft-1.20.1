@@ -174,7 +174,7 @@ public final class GercSweptMesh {
         }
 
         var binding = mode == Mode.SHEET ? GercSlashTrails.resolve(owner.getItemInHand(hand)) : null;
-        if (mode == Mode.SHEET && (binding == null || GercSlashTrails.nativeRibbon())) {
+        if (mode == Mode.SHEET && (binding == null || (binding.palette() == GercSlashTrails.Palette.ASTRAL && GercSlashTrails.nativeRibbon()))) {
             TRACKS.remove(key);
             return;
         }

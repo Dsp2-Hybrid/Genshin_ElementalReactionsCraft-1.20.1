@@ -153,7 +153,9 @@ public final class LumenFxShaderImports {
         }
 
         if ("genshinerc".equals(namespace)) {
-            return path.startsWith(MATERIAL_ROOT);
+            return path.startsWith(MATERIAL_ROOT)
+                    || path.startsWith("lumenfx/effects/ns_gerc_astral_mc/")
+                    || path.startsWith("lumenfx/effects/ns_gerc_astral_accents_mc/");
         }
 
         if (!"lumenfx".equals(namespace)) {

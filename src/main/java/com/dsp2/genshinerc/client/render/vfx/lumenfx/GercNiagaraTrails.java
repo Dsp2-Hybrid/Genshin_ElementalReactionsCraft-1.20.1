@@ -145,6 +145,10 @@ public final class GercNiagaraTrails {
                     profile.tipFraction()
             );
 
+            if (profile.trail() == GercNiagaraRegistry.ASTRAL_ACCENTS) {
+                instance.setPosition(adjustedBase.lerp(adjustedTip, .81D));
+                return;
+            }
             instance.setBladeSegment(
                     adjustedBase,
                     adjustedTip
@@ -319,11 +323,6 @@ public final class GercNiagaraTrails {
                     return;
                 }
 
-                if (GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET
-                        && profile.trail() == GercNiagaraRegistry.ELECTRIC_TRAIL
-                        && GercSlashTrails.resolve(stack) != null) {
-                    instance.setTrailLook(GercTrailLook.ASTRAL);
-                }
                 track = new Track(
                         particle,
                         owner,
