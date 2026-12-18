@@ -174,7 +174,7 @@ public final class GercSweptMesh {
         }
 
         var binding = mode == Mode.SHEET ? GercSlashTrails.resolve(owner.getItemInHand(hand)) : null;
-        if (mode == Mode.SHEET && (binding == null || (binding.palette() == GercSlashTrails.Palette.ASTRAL && GercSlashTrails.nativeRibbon()))) {
+        if (mode == Mode.SHEET && (binding == null || (binding.palette() == GercSlashTrails.Palette.ASTRAL && GercSlashTrails.nativeRibbon() && !GercShaderpackDetection.inspect().shaderpack()))) {
             TRACKS.remove(key);
             return;
         }
@@ -253,13 +253,26 @@ public final class GercSweptMesh {
     public static void render(
             RenderLevelStageEvent event
     ) {
-        if (event.getStage()
-                != RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
-            return;
-        }
-
         if (GercShaderpackDetection.shadowPass()) return;
+        boolean late = (mode == Mode.SHEET || preview != null) && GercShaderpackDetection.inspect().shaderpack();
+        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+            worldFrame = null;
+            if (late) {
+                var snapshot = new PoseStack();
+                snapshot.last().pose().set(event.getPoseStack().last().pose());
+                snapshot.last().normal().set(event.getPoseStack().last().normal());
+                worldFrame = new WorldFrame(snapshot.last(),event.getCamera().getPosition(),
+                        new org.joml.Matrix4f(event.getProjectionMatrix()),
+                        new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()));
+                return;
+            }
+        } else if (!late || event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL || worldFrame==null) return;
+        try { drawFrame(event); } finally { worldFrame=null; }
+    }
 
+    private record WorldFrame(PoseStack.Pose pose,Vec3 camera,org.joml.Matrix4f projection,org.joml.Matrix4f modelView) {}
+    private static WorldFrame worldFrame;
+    private static void drawFrame(RenderLevelStageEvent event) {
         lastQuads = 0;
         lastTracks = 0;
 
@@ -475,25 +488,39 @@ public final class GercSweptMesh {
         float partial = Mth.clamp(event.getPartialTick(), 0f, 1f);
         RenderType type = GercSlashSheet.prepare(partial);
         if (type == null) return;
-        var pose = event.getPoseStack().last();
-        var camera = event.getCamera().getPosition();
+        var pose = worldFrame == null ? event.getPoseStack().last() : worldFrame.pose();
+        var camera = worldFrame == null ? event.getCamera().getPosition() : worldFrame.camera();
         int before = lastQuads;
         Map<GercSlashTrails.Palette, List<Track>> groups = new LinkedHashMap<>();
         for (Track track : tracks) {
             groups.computeIfAbsent(track.sheet.palette(), ignored -> new ArrayList<>()).add(track);
         }
+        var mv = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
+        var sort = com.mojang.blaze3d.systems.RenderSystem.getVertexSorting();
+        var projection = new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix());
+        if (worldFrame != null) {
+            mv.pushPose();
+            mv.last().pose().set(worldFrame.modelView());
+            com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+            com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(worldFrame.projection(),sort);
+        }
+        boolean autoHalo = !GercSweptGlow.enabled() && worldFrame == null
+                && groups.containsKey(GercSlashTrails.Palette.ASTRAL);
+        var savedHalo = GercSweptGlow.current();
         try {
             for (var entry : groups.entrySet()) {
                 GercSlashSheet.palette(entry.getKey().material());
                 drawBatch(entry.getValue(), pose, camera, partial, type);
             }
+            if (autoHalo) GercSweptGlow.use(GercSweptGlow.builder().intensity(.56f).radius(1.45f).threshold(.46f));
             if (lastQuads > before && GercSweptGlow.enabled()) {
                 GercSweptGlow.render(() -> {
                     long savedRejected = rejectedSegments;
                     try {
                         for (var entry : groups.entrySet()) {
                             GercSlashSheet.palette(entry.getKey().material());
-                            drawEmissionBatch(entry.getValue(), pose, camera, partial, type);
+                            if (!autoHalo || entry.getKey() == GercSlashTrails.Palette.ASTRAL)
+                                drawEmissionBatch(entry.getValue(), pose, camera, partial, type);
                         }
                     } finally {
                         rejectedSegments = savedRejected;
@@ -505,6 +532,12 @@ public final class GercSweptMesh {
             previewSheet(null);
             if (mode == Mode.SHEET) setMode(Mode.OFF);
         } finally {
+            if (worldFrame != null) {
+                mv.popPose();
+                com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
+                com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(projection,sort);
+            }
+            if (autoHalo) { GercSweptGlow.use(savedHalo); GercSweptGlow.setEnabled(false); }
             GercSlashSheet.palette(null);
         }
     }
@@ -781,6 +814,27 @@ public final class GercSweptMesh {
                 u1 = 1.0F;
             }
 
+            // A long twisted quad interpolates UVs across a single visible diagonal.
+            // Split the ruled surface on BOTH axes; shared boundaries use identical samples.
+            if (track.sheet != null && track.sheet.palette() == GercSlashTrails.Palette.ASTRAL) {
+                int steps = Mth.clamp((int)Math.ceil(14 * Math.max(p0.distanceTo(p3), p1.distanceTo(p2))), 2, 8);
+                int lanes = 10;
+                for (int step = 0; step < steps; step++) {
+                    float l = (float)step / steps, h = (float)(step+1) / steps;
+                    Vec3 innerL = p0.lerp(p3,l), innerR = p0.lerp(p3,h);
+                    Vec3 outerL = p1.lerp(p2,l), outerR = p1.lerp(p2,h);
+                    float ul=Mth.lerp(l,u0,u1), ur=Mth.lerp(h,u0,u1);
+                    float al=Mth.lerp(l,alpha0,alpha1), ar=Mth.lerp(h,alpha0,alpha1);
+                    for (int lane=0;lane<lanes;lane++) {
+                        float lo=(float)lane/lanes, hi=(float)(lane+1)/lanes;
+                        vertex(consumer,pose,camera,outerL.lerp(innerL,hi),ul,hi,red,green,blue,al);
+                        vertex(consumer,pose,camera,outerL.lerp(innerL,lo),ul,lo,red,green,blue,al);
+                        vertex(consumer,pose,camera,outerR.lerp(innerR,lo),ur,lo,red,green,blue,ar);
+                        vertex(consumer,pose,camera,outerR.lerp(innerR,hi),ur,hi,red,green,blue,ar);
+                        count++;
+                    }
+                }
+            } else {
             vertex(
                     consumer, pose, camera,
                     p0, u0, 1.0F,
@@ -806,6 +860,7 @@ public final class GercSweptMesh {
             );
 
             count++;
+            }
             previous = next;
         }
 

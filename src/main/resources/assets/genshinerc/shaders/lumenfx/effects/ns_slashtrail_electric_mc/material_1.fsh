@@ -88,19 +88,22 @@ void main() {
     float opacity = clamp(rawOpacity, 0.0, 1.0);
     vec3 c = max(effectColor.rgb, vec3(0.0));
     float peak = max(max(c.r, c.g), c.b);
-    // Preserve highlight energy for the host HDR pass. Roll toward ivory, not saturated yellow.
-    float energy = peak * m;
-    float hot = smoothstep(0.45, 3.5, energy);
-    vec3 hue = c / max(peak, 0.0001);
-    vec3 warm = mix(hue * vec3(1.0,0.57,0.48), vec3(1.0,0.69,0.46), hot * 0.88);
-    vec3 emission = warm * (energy * 1.45 / (1.0 + 0.085 * energy));
+    // Keep the masked draw pass; bound the output even when the particle color spikes.
+    float energy=max(0.0,peak*m);
+    float hot=energy/(energy+2.4);
+    float tail=smoothstep(.31,.93,rawOpacity);
+    vec3 emission=mix(vec3(.72,.115,.026),vec3(1.86,.55,.095),hot)*mix(.58,1.0,tail);
 #if LFX_PARTICLE_POINT_SHADOW || LFX_PARTICLE_CUSTOM_DEPTH
     if (rawOpacity < 0.3333) discard;
 #else
-    float edge = max(fwidth(rawOpacity), 0.025);
-    float coverage = smoothstep(0.3333 - edge, 0.3333 + edge, rawOpacity);
-    if (coverage < 0.01) discard;
-    emission *= mix(0.44, 1.0, coverage);
+    // The masked pass cannot fade through alpha. Use a narrow emissive skirt and
+    // keep the core above the bloom knee as the last atlas frames thin out.
+    float edge=clamp(fwidth(rawOpacity),.025,.19);
+    float coreMask=smoothstep(.3333-edge,.3333+edge,rawOpacity);
+    float skirt=smoothstep(.085,.335,rawOpacity);
+    if(skirt<.025) discard;
+    vec3 hotCore=mix(vec3(1.47,.395,.055),vec3(1.78,.50,.077),hot);
+    emission=mix(vec3(.83,.155,.018)*skirt,hotCore,coreMask);
 #endif
     opacity = 1.0;
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));

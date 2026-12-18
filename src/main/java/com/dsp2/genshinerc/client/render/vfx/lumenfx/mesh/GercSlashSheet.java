@@ -48,6 +48,7 @@ public final class GercSlashSheet extends RenderType {
 
     public static void palette(GercSweptMaterial.Profile profile) {
         if (shader == null || applied == profile) return;
+        shader.safeGetUniform("AstralMode").set(profile == null ? 1f : 0f);
         if (profile == null) {
             for (int i = 0; i < KEYS.length; i++) shader.getUniform(KEYS[i]).set(DEFAULTS[i]);
         } else {

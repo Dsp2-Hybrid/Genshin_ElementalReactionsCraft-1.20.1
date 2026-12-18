@@ -236,10 +236,12 @@ public final class GercSlashTrails {
     @SubscribeEvent
     public static void commands(RegisterClientCommandsEvent event) {
         registerStyles(event);
-        var chain = GercNiagaraPostApi.chain().exposure(-0.25f).contrast(1.08f)
-                .bloom(0.85f, 0.65f, 1.2f).build();
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_ACCENTS, chain);
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_NATIVE, chain);
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_NATIVE, GercNiagaraPostApi.chain()
+                .exposure(-.22f).contrast(1.04f).chromaticAberration(.48f).bloom(.78f,.56f,1.32f).build());
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_ACCENTS, GercNiagaraPostApi.chain()
+                .exposure(-.45f).chromaticAberration(.26f).bloom(.54f,.68f,1.05f).build());
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ELECTRIC_TRAIL, GercNiagaraPostApi.chain()
+                .exposure(-.18f).bloom(.68f,.33f,1.40f).build());
         var root = Commands.literal("gercastral").executes(c -> status());
         root.then(Commands.literal("all").executes(c -> enable(true)));
         root.then(Commands.literal("native").executes(c -> {
