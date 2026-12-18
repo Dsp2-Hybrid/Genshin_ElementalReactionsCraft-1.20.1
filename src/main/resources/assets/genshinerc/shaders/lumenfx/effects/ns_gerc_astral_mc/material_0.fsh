@@ -105,43 +105,28 @@ void main() {
     vec2 coords=lfx_material_coordinate(0);
     float clockTime=EffectClock.w;
     float u=clamp(coords.x,0.0,1.0), v=coords.y;
-    float cut=smoothstep(.01,.39,u)*(1.0-smoothstep(.84,.999,u));
-    float noiseA=texture(Sampler1,vec2(fract(u*.91-clockTime*.19),v*.75+.07)).g;
-    float noiseB=texture(Sampler1,vec2(fract(u*2.4+clockTime*.27),v*.53+.14)).g;
-    // Soft veil and a dense, asymmetric leading edge; noise advects independently.
-    float ridge=.247+.015*sin(u*8.0-clockTime*1.4);
-    float d=(v-ridge)/(.22+1.19*sqrt(cut));
-    float n=0.0;
-    vec2 pos=vec2(u*5.7-clockTime*.85,d*9.0+noiseA*1.3);
-    for(int octave=0;octave<3;octave++) {
-        vec2 ip=floor(pos), q=fract(pos);q=q*q*(3.0-2.0*q);
-        vec4 h=fract(sin(dot(ip,vec2(37.1,137.7))+vec4(0.,37.1,137.7,174.8))*12441.37);
-        n+=mix(mix(h.x,h.y,q.x),mix(h.z,h.w,q.x),q.y)*(.57*exp2(-float(octave)));
-        pos=pos*2.13+vec2(.31,clockTime*.13);
-    }
-    float fogD=d+.101*(n-.5)+.043*(noiseB-.5);
-    float spine=exp(-abs(d)*102.0);
-    float aura=exp(-abs(d)*17.0);
-    float fog=exp(-abs(fogD-.13)*5.7)*smoothstep(.14,.83,n+.12*noiseB);
-    float rose=exp(-abs(fogD-.19)*10.0)*smoothstep(.28,.8,noiseA+.22*n);
-    float stream=0.;
-    for(int i=0;i<3;i++) {
-        float k=float(i);
-        float lane=fogD-.055-.071*k-.034*sin(9.*u+2.8*k-clockTime*1.6);
-        stream+=exp(-abs(lane)*92.)*smoothstep(.41,.94,n+.37*sin(13.*u+3.*k-clockTime*2.));
-    }
-    vec2 grid=vec2(u*46.-clockTime*.75,fogD*27.);
-    vec2 cell=floor(grid);float seed=fract(sin(dot(cell,vec2(41.31,17.53)))*3718.52);
-    vec2 point=fract(grid)-.5+.35*vec2(sin(seed*24.),cos(seed*19.));
-    float dust=exp(-length(point*vec2(.63,1.))*13.)*smoothstep(.64,.94,seed)*exp(-abs(fogD-.10)*5.);
-    float idx=floor(u*5.);
-    vec2 g=vec2((fract(u*5.)-.5-.19*sin(idx*21.))*.71,d+.067+.068*sin(idx*8.6));
-    float star=(.62+.38*cos(clockTime*4.4+idx*3.4))*(exp(-length(g)*51.)+exp(-abs(g.x)*355.-abs(g.y)*38.)+exp(-abs(g.y)*340.-abs(g.x)*39.));
-    emission=vec3(.22,.31,.88)*fog+vec3(.88,.31,.46)*rose+vec3(.33,.53,.97)*aura
-            +vec3(1.27,1.26,1.39)*spine+vec3(.59,.49,.92)*stream+vec3(1.9,1.64,1.34)*(star+dust);
-    float coverage=cut*clamp(.78*spine+.42*aura+.72*fog+.33*rose+.42*stream+star+1.5*dust,0.,1.);
-    float opacity=coverage;
-    if(opacity<.012) discard;
+    // Coverage from the UE authoring mask, independent of animated light and bloom.
+    vec3 mask=lfx_value_2.rgb;
+    float t=clockTime*.395;
+    vec3 flow=texture(Sampler1,vec2(fract(u-t),v),EffectClock.y).rgb;
+    vec3 back=texture(Sampler1,vec2(fract(u*1.63+t*.57),v*.81+.055),EffectClock.y).rgb;
+    float life=smoothstep(.002,.19,u)*(1.-smoothstep(.85,.999,u));
+    float y=(v-.345)/(.33+.67*sqrt(life));
+    float border=smoothstep(.006,.16,v)*(1.-smoothstep(.62,.974,v));
+    float body=exp(-pow(abs(y-.033)*4.3,2.));
+    float mist=exp(-abs(y-.19+.115*(back.g-.5))*6.)*(.44+.56*flow.g);
+    float strand=clamp(flow.r+.52*back.r,0.,1.);
+    float pearl=pow(max(0.,cos(9.*u-3.1*clockTime)),8.);
+    float peak=mask.g*(.68+.26*pearl);
+    vec3 ice=mix(vec3(.26,.26,.63),vec3(.31,.67,.91),mask.b);
+    vec3 palette=mix(ice,vec3(.88,.37,.56),smoothstep(.025,.31,y+.07*(back.g-.5)));
+    float gain=(MaterialParameters.w==-81.0 || MaterialParameters.w==-80.0)?MaterialParameters.x:.91;
+    emission=gain*(palette*(.68+.24*flow.g)+vec3(.81,.85,.96)*peak
+           +vec3(.89,.64,.59)*mist*.36+vec3(.38,.57,.88)*strand
+           +vec3(.97,.84,.69)*(flow.b+.21*pearl*body));
+    emission=emission/(1.+.17*max(emission.r,max(emission.g,emission.b)));
+    float opacity=border*min(.83,max(mask.r*.65,life*body*.58)+life*(mist*.19+strand*.15+flow.b*.14));
+    if(opacity<.003) discard;
 #if LFX_PARTICLE_MOTION
 #if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY
     lfxMotionVelocityEligible = (opacity - 1.0 / 255.0 - 0.3333) >= 0.0;

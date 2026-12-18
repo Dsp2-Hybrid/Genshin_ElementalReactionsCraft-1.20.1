@@ -3,7 +3,7 @@
   "source": "unity-texture2d-png",
   "build_backend": "unreal_native",
   "asset": "/Game/GERC/VFX/Weapons/SlashTrail/Astral/Textures/T_Astral_Base.T_Astral_Base",
-  "png_sha256": "38645ec2db52bb41ea30c605e6a154978f25b0a6ec706db44aa33916109aad0e",
+  "png_sha256": "38347a8efb560bcbbbb0c13bda2e3e3df1d492ecf8df9b9f855257f3641ccade",
   "width": 1024,
   "height": 256,
   "srgb": false,

@@ -95,3 +95,14 @@ UE 主体实拍：关闭 Bloom 和离面发射器，40 步 × 1/120 s，末帧 3
 未获发布许可停在这里。**不要把隔离成功标记移入共享库**。若明确获准发布，先读 ue2mc.txt 与当前 libraries.json；ExpectedEffects 只用于检查，effects 的合入、Bake、Audit、Publish 都按整库处理。核查旧 electric 文件哈希与差异，备选为单独经确认的测试库。正式发布与 ABI 是两道独立授权：只有用户确认发布才可写候选，再逐 Source Review，核对候选 SHA、版本与 Pipeline 后单独征求批准。绝不能用改白名单、改引擎头、直接复制 compute 资源等手段绕过。
 
 每轮结束把新的可复现缺陷、修复和一条验收证据追加在这里。个人 Skill 只负责导航；本文件是长期经验的唯一主版本。
+
+## 2026-12-19 · Lyra → Opal：星轨制作与兼容基线
+
+**先读再动。** 后续 GERC 刀光、UE Niagara、EF 或 LumenFX 任务先读本节，再按任务读个人 `gerc-slash-vfx`、`unreal-vfx`（core/layers、fx-trail、fx-orbit、ue-compatibility）及 `vfx-concept-to-niagara`。同时核对本目录 ue2mc.txt、ue5.5auto_workflow.txt 和 bb_blender_ef_workflow.txt。用 UE MCP 核对当前项目 / 资产，不把查询当编辑。用户确认 Lyra 的开关光影路径能显示；Opal 仍需同机实测。
+
+1. 设计：银白仅留给锋刃与局部星光，雾蓝→暖粉用半透明中间色承托。连续底色与侵蚀细节分开；旧主材质计算了 Base 但没用进最终输出，独立 GL 编译时 Sampler0 被优化掉。别把发光阈值当透明度。细分整张扫掠面只会加密折纹，禁止用来替代原生 Ribbon。参考雷电的分工，不给星辰绑定 ELECTRIC_SOURCE。
+2. 工程：隔离 UE 5.5.4 同包名 /Game/GERC/VFX/Weapons/SlashTrail/Astral；不要把同名包直接盖到用户工程。Opal 新遮罩、材质与 Ribbon（Width 82、Lifetime .208、Rate 195），重开 valid=1，VerifySweep 41 粒子、width 82。仅迁移比对后的 CPU spawn 常量及 Base/Flow PNG，保持生产的常量槽和 PNG 元数据读取方式，重算 sha256。新导出 GPU USH 有差异，不混用未重新烘焙审核的版本。禁止盲目替换整个 JSON、跳过 ABI 或将孤立 SPV 合入。
+3. MC：GercNiagaraTrails 双实例由 EF 主副手刀根刀尖驱动，独立 accents 漂移，主实例 -81 禁止重复 Sprite，-80 无装饰回退。GercSlashTrails.configureAstralPost 使用 GercNiagaraStyle 注册 source 及 GercNiagaraPostApi.bind 绑定 effect。主层轻 pulse，星点快 pulse；分开设置曝光、色散、Bloom。实际执行还受开关、manual profile、ScenePolicy 影响；不能把 bind 或 GLSL READY 等同于泛光已生效。
+4. 兼容：保留 GercSweptMesh 的 AFTER_PARTICLES 同帧矩阵快照、AFTER_LEVEL 延迟回放、阴影跳过、深度与状态恢复，不强绑外部 FBO。星座链接 u=3、星点 4..5、光影辅助丝 6..7（沿带流动）、离面棱晶 8；Java 和 core Shader 必须成对修改。不动雷电、全局 HDR 或独立 Glow 保护。
+5. 验证：UE 重开/粒子回读 → 导出比对 → 独立编译与同机位材质前后帧 → Java 17 `gradlew.bat --offline build` → 比较 JAR 条目及旧生产包哈希；仅在当次获准、游戏退出后备份替换并复核。测试 `/gerctrail astral` + `/gerctrail status`，同动作开关 Comp、明暗背景、镜头转向、短长武器、主副手、连击/停发、F3+T、F11。验收看中心覆盖、星点前后遮挡、是否过曝、是否拖影或串色。独立预览不包含实际后处理，不代替游戏验收。
+

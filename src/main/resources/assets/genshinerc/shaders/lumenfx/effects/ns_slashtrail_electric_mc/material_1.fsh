@@ -106,5 +106,10 @@ void main() {
     emission=mix(vec3(.83,.155,.018)*skirt,hotCore,coreMask);
 #endif
     opacity = 1.0;
+    if(MaterialParameters.w == -83.) {
+        if(rawOpacity<.46) discard;
+        float knot=smoothstep(.43,.88,rawOpacity);
+        emission=mix(vec3(.26,.32,.73),vec3(1.4,1.23,1.15),knot)*MaterialParameters.x;
+    }
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));
 }

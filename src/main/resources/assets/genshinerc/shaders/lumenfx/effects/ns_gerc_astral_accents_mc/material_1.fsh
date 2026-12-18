@@ -80,7 +80,7 @@ void main() {
     vec4 lfx_value_2 = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y);
     float lfx_value_3 = (lfx_value_2).r;
     float lfx_value_4 = (lfx_value_3 * 0.910000026226044);
-    vec3 emission = lfx_value_1;
+    vec3 emission = vec3(.39,.43,.91) * 0.59;
     float rawOpacity = lfx_value_4;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
 #if LFX_PARTICLE_MOTION

@@ -3,7 +3,7 @@
   "source": "unity-texture2d-png",
   "build_backend": "unreal_native",
   "asset": "/Game/GERC/VFX/Weapons/SlashTrail/Astral/Textures/T_Astral_Flow.T_Astral_Flow",
-  "png_sha256": "81777b756f889339a273e13e95f6992db15efec6643cbc4a2d94dd7c609df001",
+  "png_sha256": "69e497dc026d2f9bbd95b81c96f5896990842da9aa293646cefd5b50bf38787d",
   "width": 1024,
   "height": 256,
   "srgb": false,

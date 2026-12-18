@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSlashSheet;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraStyle;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptMaterial;
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection;
 import com.dsp2.genshinerc.client.render.vfx.manager.layer.GercVfxLayers;
@@ -120,9 +121,27 @@ public final class GercSlashTrails {
         return result;
     }
 
+    private static Boolean externalPost;
+    static void configureAstralPost(boolean pack) {
+        if (externalPost != null && externalPost == pack) return;
+        var pearl = GercNiagaraStyle.builder().exposure(pack ? .12f : -.39f)
+                .contrast(1.035f).vibrance(.18f).chromatic(.17f).pulse(.036f, 2.3f);
+        var glints = GercNiagaraStyle.builder().exposure(pack ? .17f : -.16f)
+                .contrast(1.09f).vibrance(.24f).chromatic(.42f).pulse(.115f, 4.1f);
+        GercNiagaraStyle.register(GercNiagaraRegistry.ASTRAL_NATIVE.source(), pearl);
+        GercNiagaraStyle.register(GercNiagaraRegistry.ASTRAL_ACCENTS.source(), glints);
+        var blade = GercNiagaraPostApi.chain().style(pearl)
+                .bloom(pack ? .39f : .34f, .73f, 1.36f).build();
+        var stars = GercNiagaraPostApi.chain().style(glints)
+                .bloom(pack ? .55f : .67f, .58f, 1.61f).build();
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_NATIVE,blade);
+        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_ACCENTS,stars);
+        externalPost = pack;
+    }
+
     private static int select(String id, Palette palette) {
-        boolean full = id.equals("full") || palette == Palette.ASTRAL;
-        boolean niagara = id.equals("niagara");
+        boolean full = id.equals("full");
+        boolean niagara = id.equals("niagara") || palette == Palette.ASTRAL;
         boolean electric = id.equals("electric");
         boolean registered = id.equals("registered");
         boolean sheet = palette != null || full || niagara || registered;
@@ -143,7 +162,7 @@ public final class GercSlashTrails {
         var debug = electric ? GercNiagaraRegistry.WeaponProfile.of(effect) : saved.debug();
         var surface = palette == null ? DEFAULT : new Sheet(0f, 1f, 0xFFFFFF, palette);
         new State(id.equals("ef"), id.equals("aaa"), mesh, ue, debug, !registered, full || niagara || registered,
-                niagara, surface, saved.mesh()).apply();
+                niagara || registered, surface, saved.mesh()).apply();
         return tell("刀光：" + id + " | /gerctrail restore 恢复切换前的图层", 1);
     }
 
@@ -209,6 +228,7 @@ public final class GercSlashTrails {
     private static int status() {
         GercShaderpackDetection.inspect();
         tell(GercVfxLayers.status() + " | " + GercShaderpackDetection.status(), 1);
+        tell("Lyra | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.particleLayerStatus(), 1);
         String palette = GercSweptMesh.mode() != GercSweptMesh.Mode.SHEET ? "-"
                 : all ? selected.palette().id() : "registered";
         var player = Minecraft.getInstance().player;
@@ -236,10 +256,7 @@ public final class GercSlashTrails {
     @SubscribeEvent
     public static void commands(RegisterClientCommandsEvent event) {
         registerStyles(event);
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_NATIVE, GercNiagaraPostApi.chain()
-                .exposure(-.22f).contrast(1.04f).chromaticAberration(.48f).bloom(.78f,.56f,1.32f).build());
-        GercNiagaraPostApi.bind(GercNiagaraRegistry.ASTRAL_ACCENTS, GercNiagaraPostApi.chain()
-                .exposure(-.45f).chromaticAberration(.26f).bloom(.54f,.68f,1.05f).build());
+        configureAstralPost(GercShaderpackDetection.inspect().shaderpack());
         GercNiagaraPostApi.bind(GercNiagaraRegistry.ELECTRIC_TRAIL, GercNiagaraPostApi.chain()
                 .exposure(-.18f).bloom(.68f,.33f,1.40f).build());
         var root = Commands.literal("gercastral").executes(c -> status());

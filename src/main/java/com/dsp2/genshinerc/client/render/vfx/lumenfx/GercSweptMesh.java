@@ -174,7 +174,7 @@ public final class GercSweptMesh {
         }
 
         var binding = mode == Mode.SHEET ? GercSlashTrails.resolve(owner.getItemInHand(hand)) : null;
-        if (mode == Mode.SHEET && (binding == null || (binding.palette() == GercSlashTrails.Palette.ASTRAL && GercSlashTrails.nativeRibbon() && !GercShaderpackDetection.inspect().shaderpack()))) {
+        if (mode == Mode.SHEET && (binding == null)) {
             TRACKS.remove(key);
             return;
         }
@@ -619,6 +619,94 @@ public final class GercSweptMesh {
         }
     }
 
+    // Independent world-space links and flares. Never span the blade root and tip with a quad.
+    private static int constellation(List<TrailEdge> edges, float start, float end, float fade,
+                                     GercSlashTrails.Sheet sheet, PoseStack.Pose pose, VertexConsumer out, Vec3 eye) {
+        var path = new java.util.ArrayList<>(edges);
+        var camera = Minecraft.getInstance().gameRenderer.getMainCamera();
+        Vec3 right = new Vec3(camera.getLeftVector()).scale(-1);
+        Vec3 up = new Vec3(camera.getUpVector());
+        Vec3 previous=null, star=null, oldSide=null;
+        int count=0;
+        double arc=0, next=.12;
+        int node=0;
+        int steps=Mth.clamp((int)Math.ceil((end-start)*3),10,144);
+        for(int i=0;i<=steps;i++) {
+            float u=(float)i/steps;
+            double x=start+(end-start)*u;
+            int l=Math.min(path.size()-2,(int)x);
+            TrailEdge a=path.get(l), b=path.get(l+1);
+            if(!valid(a,b)||!continuous(a,b)) { previous=null; star=null; oldSide=null; continue; }
+            Vec3 root=a.start.lerp(b.start,x-l), tip=a.end.lerp(b.end,x-l);
+            Vec3 shaft=tip.subtract(root).scale(sheet.tip()-sheet.base());
+            double length=shaft.length();
+            if(length<.01) continue;
+            Vec3 center=root.lerp(tip,sheet.base()).add(shaft.scale(.79+.026*Math.sin(6*u)));
+            if(previous!=null) {
+                Vec3 velocity=center.subtract(previous);
+                double distance=velocity.length();
+                if(distance<.0001) continue;
+                if(distance>.48*length+.15) { previous=center; oldSide=null; star=null; continue; }
+                arc+=distance/length;
+                Vec3 side=velocity.cross(eye.subtract(center)).normalize();
+                if(oldSide!=null && oldSide.dot(side)<0) side=side.scale(-1);
+                double w=Math.min(.194,length*.112);
+                Vec3 r=side.scale(w),q=oldSide==null?r:oldSide.scale(w);
+                float alpha=fade*(float)Math.sin(Math.PI*u);
+                if(worldFrame!=null) {
+                    float a0=fade*(float)Math.sin(Math.PI*(i-1)/steps);
+                    float along=6f+(float)(i-1)/steps;
+                    vertex(out,pose,eye,previous.subtract(q),along,0,1,1,1,a0);
+                    vertex(out,pose,eye,previous.add(q),along,1,1,1,1,a0);
+                    vertex(out,pose,eye,center.add(r),6f+u,1,1,1,1,alpha);
+                    vertex(out,pose,eye,center.subtract(r),6f+u,0,1,1,1,alpha);
+                    count++;
+                }
+                oldSide=side;
+                if(arc>=next && node<14) {
+                    Vec3 normal=shaft.cross(velocity).normalize();
+                    Vec3 p=center.add(shaft.scale(.11+.07*Math.sin(node*4.1)))
+                              .add(normal.scale(Math.min(.24,length*.14)*Math.cos(node*2.15)));
+                    if(star!=null && node%4!=0 && star.distanceTo(p)<length*.72) {
+                        Vec3 v=p.subtract(star).cross(eye.subtract(p)).normalize().scale(.011);
+                        vertex(out,pose,eye,star.subtract(v),3,0,1,1,1,alpha);
+                        vertex(out,pose,eye,star.add(v),3,1,1,1,1,alpha);
+                        vertex(out,pose,eye,p.add(v),3,1,1,1,1,alpha);
+                        vertex(out,pose,eye,p.subtract(v),3,0,1,1,1,alpha);
+                        count++;
+                    }
+                    // Faceted satellites revolve in the local swing frame, not in UV space.
+                    if (node%3==1 && normal.lengthSqr()>.2) {
+                        double angle=clock*.16+u*3.2+node*2.4;
+                        Vec3 radial=normal.scale(Math.cos(angle)).add(velocity.normalize().scale(Math.sin(angle)));
+                        Vec3 gem=p.add(radial.scale(Math.min(.22,length*.125)));
+                        Vec3 pole=shaft.normalize().scale(Math.min(.073,length*.043));
+                        Vec3 axis=velocity.normalize().scale(.019), wing=normal.scale(.017);
+                        Vec3[] ring={axis,wing,axis.scale(-1),wing.scale(-1)};
+                        for (int face=0;face<4;face++) {
+                            Vec3 lobe=gem.add(ring[face]), other=gem.add(ring[(face+1)%4]);
+                            float light=(float)(.65+.3*Math.cos(angle+face*1.57));
+                            vertex(out,pose,eye,gem.add(pole),8,0,1,.92f,.85f,alpha);
+                            vertex(out,pose,eye,lobe,8,.5f,light,.72f,1,alpha);
+                            vertex(out,pose,eye,gem.subtract(pole),8,1,.46f,.48f,.94f,alpha);
+                            vertex(out,pose,eye,other,8,.5f,.77f,light,1,alpha);
+                            count++;
+                        }
+                    }
+                    double size=Math.min(.14,length*.085)*(.72+.28*Math.sin(node*2.7+clock*.31));
+                    Vec3 h=right.scale(size),v=up.scale(size);
+                    vertex(out,pose,eye,p.subtract(h).subtract(v),4,0,1,1,1,alpha);
+                    vertex(out,pose,eye,p.subtract(h).add(v),4,1,1,1,1,alpha);
+                    vertex(out,pose,eye,p.add(h).add(v),5,1,1,1,1,alpha);
+                    vertex(out,pose,eye,p.add(h).subtract(v),5,0,1,1,1,alpha);
+                    count++;star=p;next=arc+.23+.115*Math.sin(node*3.86);node++;
+                }
+            }
+            previous=center;
+        }
+        return count;
+    }
+
     private static int drawTrack(
             Track track,
             PoseStack.Pose pose,
@@ -700,6 +788,8 @@ public final class GercSweptMesh {
             return 0;
         }
 
+        if (track.sheet != null && track.sheet.palette()==GercSlashTrails.Palette.ASTRAL && GercSlashTrails.nativeRibbon())
+            return constellation(edges,start,end,fade,track.sheet,pose,consumer,camera);
         boolean diagnostic =
                 mode == Mode.SOLID
                         || mode == Mode.CHECKER

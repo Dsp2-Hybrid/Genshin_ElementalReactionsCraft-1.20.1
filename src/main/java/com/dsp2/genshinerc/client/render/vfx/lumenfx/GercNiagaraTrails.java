@@ -54,6 +54,10 @@ public final class GercNiagaraTrails {
         private final InteractionHand hand;
         private final GercNiagaraRegistry.WeaponProfile profile;
         private final GercNiagaraRuntime.Instance instance;
+        private GercNiagaraRuntime.Instance stars;
+        private Vec3 orbitNormal;
+        private double phase;
+        private Vec3 lastTip;
 
         private Vec3[] starts = new Vec3[0];
         private Vec3[] ends = new Vec3[0];
@@ -149,6 +153,31 @@ public final class GercNiagaraTrails {
                 instance.setPosition(adjustedBase.lerp(adjustedTip, .81D));
                 return;
             }
+            if (profile.trail() == GercNiagaraRegistry.ASTRAL_NATIVE) {
+                Vec3 blade=adjustedTip.subtract(adjustedBase);
+                double len=blade.length();
+                if (len < .001) return;
+                Vec3 axis=blade.scale(1.0/len);
+                Vec3 velocity=lastTip==null ? ends[right].subtract(ends[left]) : adjustedTip.subtract(lastTip);
+                Vec3 candidate=axis.cross(velocity);
+                if (candidate.lengthSqr()>.000001) {
+                    candidate=candidate.normalize();
+                    if (orbitNormal!=null && candidate.dot(orbitNormal)<0) candidate=candidate.scale(-1);
+                    orbitNormal=orbitNormal==null ? candidate : orbitNormal.lerp(candidate,.4).normalize();
+                }
+                if (orbitNormal==null) orbitNormal=axis.cross(Math.abs(axis.y)<.9 ? new Vec3(0,1,0) : new Vec3(1,0,0)).normalize();
+                Vec3 tangent=axis.cross(orbitNormal).normalize();
+                Vec3 normal=tangent.cross(axis).normalize();
+                if (lastTip!=null) phase+=Math.min(.85,velocity.length()/len*3.1);
+                lastTip=adjustedTip;
+                double radius=Math.min(.28,len*.135);
+                Vec3 drift=normal.scale(radius*Math.cos(phase)).add(tangent.scale(radius*.68*Math.sin(phase)));
+                if (stars != null && stars.alive()) {
+                    stars.setPosition(adjustedBase.lerp(adjustedTip,.82+.105*Math.sin(phase)).add(drift));
+                }
+                instance.setBladeSegment(adjustedBase,adjustedTip);
+                return;
+            }
             instance.setBladeSegment(
                     adjustedBase,
                     adjustedTip
@@ -186,6 +215,7 @@ public final class GercNiagaraTrails {
         }
 
         private void stop() {
+            if (stars != null) stars.stop(GercNiagaraRuntime.EndReason.ATTACK_FINISHED);
             instance.stop(
                     GercNiagaraRuntime.EndReason.ATTACK_FINISHED
             );
@@ -330,6 +360,15 @@ public final class GercNiagaraTrails {
                         profile,
                         instance
                 );
+                if (profile.trail() == GercNiagaraRegistry.ASTRAL_NATIVE) {
+                    boolean pack = com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection.inspect().shaderpack();
+                    GercSlashTrails.configureAstralPost(pack);
+                    if (GercSlashTrails.ready(GercNiagaraRegistry.ASTRAL_ACCENTS)) {
+                        track.stars = GercNiagaraRuntime.spawn(GercNiagaraRegistry.ASTRAL_ACCENTS,
+                                level,origin,GercNiagaraRuntime.Channel.COMBAT);
+                    }
+                    instance.setMaterialParameters(pack ? 1.15f : .91f,0f,0f,track.stars==null ? -80f : -81f);
+                }
 
                 TRACKS.put(particle, track);
 
@@ -378,6 +417,7 @@ public final class GercNiagaraTrails {
             } catch (RuntimeException | LinkageError error) {
                 failedTrails++;
 
+                if (track.stars != null) track.stars.stop(GercNiagaraRuntime.EndReason.UPDATE_FAILED);
                 track.instance.stop(
                         GercNiagaraRuntime.EndReason.UPDATE_FAILED
                 );

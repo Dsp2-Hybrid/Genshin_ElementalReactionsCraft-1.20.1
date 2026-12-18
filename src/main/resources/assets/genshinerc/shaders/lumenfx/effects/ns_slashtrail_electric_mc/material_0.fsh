@@ -90,5 +90,9 @@ void main() {
     if (opacity - 1.0 / 255.0 - 0.3333 < 0.0) discard;
 #endif
 #endif
+    if(MaterialParameters.w == -83.) {
+        emission=vec3(.69,.85,1.44)*m*MaterialParameters.x;
+        opacity*=.46;
+    }
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));
 }

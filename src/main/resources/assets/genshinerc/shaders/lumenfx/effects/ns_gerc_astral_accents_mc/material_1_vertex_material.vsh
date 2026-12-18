@@ -64,7 +64,7 @@ vec4 lfx_fast_atan2(vec4 y, vec4 x) { return vec4(lfx_fast_atan2(y.x, x.x), lfx_
 vec4 lfx_sample_Sampler0(vec2 uv) { return textureLod(Sampler0, uv, 0.0); }
 vec3 lfx_material_vertex_current(vec3 position, vec3 particleCenter) {
 lfxVertexMaterialPosition = position; lfxVertexMaterialParticleCenter = particleCenter;
-vec3 offset = vec3(0.0);
+vec3 offset = vec3(-7.0,-4.0,8.5)*(.72+.48*sin(dot(particleCenter,vec3(.021,.015,.029))+1.0));
 return offset.xzy * 0.01;
 }
 float lfx_first_person_alpha_current() {
@@ -78,7 +78,7 @@ return mix(translated, firstPerson, lfx_first_person_alpha_current()).xzy * 0.01
 #if LFX_PARTICLE_MOTION
 vec3 lfx_material_vertex_previous(vec3 position, vec3 particleCenter) {
 lfxVertexMaterialPosition = position; lfxVertexMaterialParticleCenter = particleCenter;
-vec3 offset = vec3(0.0);
+vec3 offset = vec3(-7.0,-4.0,8.5)*(.72+.48*sin(dot(particleCenter,vec3(.021,.015,.029))+1.0));
 return offset.xzy * 0.01;
 }
 float lfx_first_person_alpha_previous() {

@@ -112,5 +112,15 @@ void main() {
     if (opacity - 1.0 / 255.0 - 0.3333 < 0.0) discard;
 #endif
 #endif
+    if(MaterialParameters.w == -83.) {
+        float u=uv.x, v=uv.y;
+        float veil=pow(max(b,.0),1.25);
+        float edge=pow(max(a,.0),2.);
+        float flow=.5+.5*sin(u*15.-EffectClock.w*4.);
+        emission=(vec3(.28,.39,.86)*veil+vec3(1.38,1.42,1.65)*edge
+            +vec3(.56,.16,.27)*flow*veil)*MaterialParameters.x;
+        opacity=clamp(effectColor.a*(.66*veil+.74*edge),0.,.85);
+        if(opacity<.012) discard;
+    }
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));
 }

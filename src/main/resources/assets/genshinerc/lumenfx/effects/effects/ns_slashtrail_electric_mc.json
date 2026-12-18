@@ -238,6 +238,86 @@
         "per_pixel": false,
         "sky": false
       }
+    },
+    "arc_corona": {
+      "fragment_shader": "genshinerc:lumenfx/effects/ns_slashtrail_electric_mc/arc_corona",
+      "vertex_material": "genshinerc:lumenfx/effects/ns_slashtrail_electric_mc/material_1_vertex_material",
+      "nanite_vertex_material": null,
+      "nanite_interpolator_widths": [],
+      "nanite_material_source": null,
+      "maximum_vertex_displacement": 0.0,
+      "customized_uv_mask": 0,
+      "world_position_offset": false,
+      "vertex_basis": false,
+      "spherical_particle_normals": false,
+      "previous_view": false,
+      "previous_matrices": false,
+      "primitive_matrices": false,
+      "previous_first_person": false,
+      "first_person_inputs": 2176,
+      "previous_clock": false,
+      "source_object": "/Game/SlashTrailElemental/Material/M_Electric.M_Electric",
+      "light_function": false,
+      "light_function_atlas_compatible": false,
+      "translucency_lighting_volume": "none",
+      "high_quality_forward_reflections": false,
+      "runtime_virtual_texture_outputs": 0,
+      "virtual_texture_feedback": false,
+      "virtual_texture_reads": [],
+      "decal": null,
+      "write_translucent_velocity": false,
+      "velocity_from_depth": false,
+      "textures": {
+        "Sampler0": "genshinerc:textures/lumenfx/effects/ns_slashtrail_electric_mc/t_electric_4x4_m.png",
+        "Sampler1": "genshinerc:textures/lumenfx/effects/ns_slashtrail_electric_mc/t_cloud_blur_m.png"
+      },
+      "blend": "additive",
+      "depth_test": true,
+      "cull": false,
+      "automatic_sprite_coverage_channels": 0,
+      "texture_sampler_sources": null,
+      "depth_compare": "less_equal",
+      "depth_write": false,
+      "translucency_pass": "after_dof",
+      "dynamic_slots": 1,
+      "ribbon_particle_data": false,
+      "depth_projection": false,
+      "scene_depth": false,
+      "scene_color": false,
+      "default_lit_surface": false,
+      "particle_lighting_features": 0,
+      "subsurface_profile": null,
+      "slab_subsurface_profiles": [],
+      "specular_profiles": [],
+      "toon_profiles": [],
+      "adaptive_substrate_words": 0,
+      "point_shadow_coverage": "none",
+      "translucent_custom_depth": false,
+      "custom_scene_textures": 0,
+      "deferred_scene_textures": 0,
+      "anisotropic_surface": false,
+      "custom_surface_data": false,
+      "material_view": 0,
+      "material_collections": [],
+      "runtime_parameters": [],
+      "runtime_textures": [],
+      "font_samplers": [],
+      "texture_parameter_samplers": [
+        {
+          "name": "T_UVnoise",
+          "association": "GlobalParameter",
+          "parameter_index": -1,
+          "sampler": "Sampler1"
+        }
+      ],
+      "dbuffer_textures": 0,
+      "receives_decals": true,
+      "macro_uv": false,
+      "fog": {
+        "enabled": false,
+        "per_pixel": false,
+        "sky": false
+      }
     }
   },
   "emitters": [
@@ -772,6 +852,164 @@
       "pixel_coverage": {
         "channels": 0,
         "blend": 0
+      }
+    },
+    {
+      "name": "electric_corona",
+      "renderer": "sprite",
+      "material": "arc_corona",
+      "integrator": "niagara",
+      "macro_uv_radius": 0.0,
+      "local_space": false,
+      "max_particles": 1000000,
+      "attach_head": false,
+      "scale_size_with_owner": false,
+      "width_segments": 1,
+      "sub_image_columns": 2.0,
+      "sub_image_rows": 2.0,
+      "sub_image_blend": false,
+      "sub_image_binding": "Particles.SubImageIndex",
+      "sub_image_particle_binding": true,
+      "uv_scale_binding": "Particles.UVScale",
+      "uv_scale_particle_binding": true,
+      "dynamic_parameter_binding": "Particles.DynamicMaterialParameter",
+      "dynamic_parameter_particle_binding": true,
+      "sort_only_when_translucent": true,
+      "custom_sort_binding": "Particles.NormalizedAge",
+      "custom_sort_particle_binding": true,
+      "sort_precision": "Default",
+      "gpu_translucent_latency": "ProjectDefault",
+      "distance_culling": false,
+      "min_camera_distance": 0.0,
+      "max_camera_distance": 1000.0,
+      "renderer_visibility": 0,
+      "allow_in_cull_proxies": true,
+      "visibility_binding": "Particles.VisibilityTag",
+      "visibility_particle_binding": true,
+      "enabled_binding": "None",
+      "source_mode": "Particles",
+      "motion_vector_setting": "AutoDetect",
+      "motion_vector_default": "Precise",
+      "attribute_bindings": {
+        "Position": {
+          "name": "Particles.Position",
+          "particle": true
+        },
+        "Color": {
+          "name": "Particles.Color",
+          "particle": true
+        },
+        "Velocity": {
+          "name": "Particles.Velocity",
+          "particle": true
+        },
+        "SpriteRotation": {
+          "name": "Particles.SpriteRotation",
+          "particle": true
+        },
+        "SpriteSize": {
+          "name": "Particles.SpriteSize",
+          "particle": true
+        },
+        "SpriteFacing": {
+          "name": "Particles.SpriteFacing",
+          "particle": true
+        },
+        "SpriteAlignment": {
+          "name": "Particles.SpriteAlignment",
+          "particle": true
+        },
+        "CameraOffset": {
+          "name": "Particles.CameraOffset",
+          "particle": true
+        },
+        "PivotOffset": {
+          "name": "Particles.PivotOffset",
+          "particle": true
+        },
+        "MaterialRandom": {
+          "name": "Particles.MaterialRandom",
+          "particle": true
+        },
+        "NormalizedAge": {
+          "name": "Particles.NormalizedAge",
+          "particle": true
+        },
+        "DynamicMaterial1": {
+          "name": "Particles.DynamicMaterialParameter1",
+          "particle": true
+        },
+        "DynamicMaterial2": {
+          "name": "Particles.DynamicMaterialParameter2",
+          "particle": true
+        },
+        "DynamicMaterial3": {
+          "name": "Particles.DynamicMaterialParameter3",
+          "particle": true
+        },
+        "RendererVisibilityTag": {
+          "name": "Particles.VisibilityTag",
+          "particle": true
+        },
+        "PreviousPosition": {
+          "name": "Particles.Previous.Position",
+          "particle": true
+        },
+        "PreviousVelocity": {
+          "name": "Particles.Previous.Velocity",
+          "particle": true
+        },
+        "PreviousSpriteRotation": {
+          "name": "Particles.Previous.SpriteRotation",
+          "particle": true
+        },
+        "PreviousSpriteSize": {
+          "name": "Particles.Previous.SpriteSize",
+          "particle": true
+        },
+        "PreviousSpriteFacing": {
+          "name": "Particles.Previous.SpriteFacing",
+          "particle": true
+        },
+        "PreviousSpriteAlignment": {
+          "name": "Particles.Previous.SpriteAlignment",
+          "particle": true
+        },
+        "PreviousCameraOffset": {
+          "name": "Particles.Previous.CameraOffset",
+          "particle": true
+        },
+        "PreviousPivotOffset": {
+          "name": "Particles.Previous.PivotOffset",
+          "particle": true
+        }
+      },
+      "alignment": "Unaligned",
+      "facing_mode": "FaceCamera",
+      "pivot_x": 0.5,
+      "pivot_y": 0.5,
+      "facing_blend_min": 0.0,
+      "facing_blend_max": 0.0,
+      "ribbon_link_binding": null,
+      "ribbon_id_binding": null,
+      "ribbon_unique_fallback": false,
+      "sub_image_default": 0.0,
+      "sort_order": 1,
+      "sort_mode": "none",
+      "ribbon": null,
+      "cast_shadows": false,
+      "sprite_cutout": null,
+      "custom_data": [
+        1.0,
+        1.0,
+        1.0,
+        1.0
+      ],
+      "pixel_coverage": {
+        "channels": 0,
+        "enabled": false,
+        "automatic": true,
+        "blend": 1.0
       }
     }
   ],
@@ -17000,6 +17238,150 @@
         "renderers": [
           {
             "name": "electric",
+            "pixel_coverage": {
+              "channels": 0,
+              "enabled": false,
+              "automatic": true,
+              "blend": 1.0
+            },
+            "sub_image_columns": 2.0,
+            "sub_image_rows": 2.0,
+            "sub_image_blend": false,
+            "sub_image_binding": "Particles.SubImageIndex",
+            "sub_image_default": 0.0,
+            "sub_image_particle_binding": true,
+            "uv_scale_binding": null,
+            "uv_scale_particle_binding": true,
+            "dynamic_parameter_binding": "Particles.DynamicMaterialParameter",
+            "dynamic_parameter_particle_binding": true,
+            "dynamic_parameter_channel_mask": 15,
+            "sort_only_when_translucent": true,
+            "custom_sort_binding": "Particles.NormalizedAge",
+            "custom_sort_particle_binding": true,
+            "sort_precision": "Default",
+            "gpu_translucent_latency": "ProjectDefault",
+            "distance_culling": false,
+            "min_camera_distance": 0.0,
+            "max_camera_distance": 1000.0,
+            "renderer_visibility": 0,
+            "allow_in_cull_proxies": true,
+            "visibility_binding": "Particles.VisibilityTag",
+            "visibility_particle_binding": true,
+            "enabled_binding": "None",
+            "source_mode": "Particles",
+            "motion_vector_setting": "AutoDetect",
+            "motion_vector_default": "Precise",
+            "component": null,
+            "surface_material_binding": null,
+            "attribute_bindings": {
+              "Position": {
+                "name": "Particles.Position",
+                "particle": true
+              },
+              "Color": {
+                "name": "Particles.Color",
+                "particle": true
+              },
+              "Velocity": {
+                "name": "Particles.Velocity",
+                "particle": true
+              },
+              "SpriteRotation": {
+                "name": "Particles.SpriteRotation",
+                "particle": true
+              },
+              "SpriteSize": {
+                "name": "Particles.SpriteSize",
+                "particle": true
+              },
+              "SpriteFacing": {
+                "name": "Particles.SpriteFacing",
+                "particle": true
+              },
+              "SpriteAlignment": {
+                "name": "Particles.SpriteAlignment",
+                "particle": true
+              },
+              "CameraOffset": {
+                "name": "Particles.CameraOffset",
+                "particle": true
+              },
+              "PivotOffset": {
+                "name": "Particles.PivotOffset",
+                "particle": true
+              },
+              "MaterialRandom": {
+                "name": "Particles.MaterialRandom",
+                "particle": true
+              },
+              "NormalizedAge": {
+                "name": "Particles.NormalizedAge",
+                "particle": true
+              },
+              "DynamicMaterial1": {
+                "name": "Particles.DynamicMaterialParameter1",
+                "particle": true,
+                "channel_mask": 15
+              },
+              "DynamicMaterial2": {
+                "name": "Particles.DynamicMaterialParameter2",
+                "particle": true,
+                "channel_mask": 15
+              },
+              "DynamicMaterial3": {
+                "name": "Particles.DynamicMaterialParameter3",
+                "particle": true,
+                "channel_mask": 15
+              },
+              "RendererVisibilityTag": {
+                "name": "Particles.VisibilityTag",
+                "particle": true
+              },
+              "PreviousPosition": {
+                "name": "Particles.Previous.Position",
+                "particle": true
+              },
+              "PreviousVelocity": {
+                "name": "Particles.Previous.Velocity",
+                "particle": true
+              },
+              "PreviousSpriteRotation": {
+                "name": "Particles.Previous.SpriteRotation",
+                "particle": true
+              },
+              "PreviousSpriteSize": {
+                "name": "Particles.Previous.SpriteSize",
+                "particle": true
+              },
+              "PreviousSpriteFacing": {
+                "name": "Particles.Previous.SpriteFacing",
+                "particle": true
+              },
+              "PreviousSpriteAlignment": {
+                "name": "Particles.Previous.SpriteAlignment",
+                "particle": true
+              },
+              "PreviousCameraOffset": {
+                "name": "Particles.Previous.CameraOffset",
+                "particle": true
+              },
+              "PreviousPivotOffset": {
+                "name": "Particles.Previous.PivotOffset",
+                "particle": true
+              }
+            },
+            "alignment": "Unaligned",
+            "facing_mode": "FaceCamera",
+            "pivot_x": 0.5,
+            "pivot_y": 0.5,
+            "facing_blend_min": 0.0,
+            "facing_blend_max": 0.0,
+            "ribbon_link_binding": null,
+            "ribbon_id_binding": null,
+            "ribbon_unique_fallback": false
+          },
+          {
+            "name": "electric_corona",
             "pixel_coverage": {
               "channels": 0,
               "enabled": false,

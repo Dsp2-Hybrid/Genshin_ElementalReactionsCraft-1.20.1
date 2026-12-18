@@ -75,12 +75,14 @@ vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
 case 0: return effectUV;
 default: return vec2(0.0); } }
 void main() {
+    if (MaterialParameters.w == -81.0) discard;
     vec3 lfx_value_0 = (vec4(0.850000023841858, 0.910000026226044, 1.0, 1.0)).rgb;
     vec3 lfx_value_1 = ((lfx_value_0).rgb * vec3(1.22000002861023));
     vec4 lfx_value_2 = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y);
     float lfx_value_3 = (lfx_value_2).r;
     float lfx_value_4 = (lfx_value_3 * 0.910000026226044);
     vec3 emission = lfx_value_1;
+    if(MaterialParameters.w == -84.) emission=vec3(.89,.42,.54)*MaterialParameters.x;
     float rawOpacity = lfx_value_4;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
 #if LFX_PARTICLE_MOTION
