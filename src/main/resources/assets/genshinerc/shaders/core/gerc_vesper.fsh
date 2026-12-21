@@ -13,6 +13,8 @@ uniform vec4 VesperSpark;
 uniform vec4 VesperDust;
 uniform vec4 VesperStreak;
 uniform vec4 VesperHelix;
+uniform vec4 VesperCrescent;
+uniform vec4 VesperPrism;
 in vec2 meshUv;
 in vec4 meshColor;
 in float arcLength;
@@ -32,6 +34,43 @@ void finishLayer(vec3 rgb, float alpha, vec4 controls, float hot) {
 }
 
 void main() {
+    if (meshUv.x > 31.5) {
+        bool wake=meshUv.x>33.5;
+        float u=clamp(meshUv.x-(wake ? 34. : 32.),0.,1.);
+        float phi=meshUv.y*6.2831853;
+        float r=.5-.5*cos(phi);
+        float side=smoothstep(-.38,.38,(2.*meshColor.r-1.)*sin(phi));
+        float t=GercTime*1.06;
+        float haze=texture(Sampler2,vec2(arcLength*.64-t*.47,2.*meshUv.y)).r;
+        float life=smoothstep(0.,.22,u)*(1.-smoothstep(.78,1.,u));
+        float soft=smoothstep(.18,.76,r)*(1.-smoothstep(.83,.999,r));
+        float ridge=exp(-pow(abs(r-.827)/(.087+.02*haze),2.));
+        float a=life*soft*(.22+.19*haze+.28*ridge)*(.41+.56*side);
+        vec3 flame=mix(vec3(.76,.12,.035),vec3(1.69,.72,.16),.24*haze+.76*ridge);
+        finishLayer(flame,wake ? a*.46 : a,vec4(1.),wake ? .46 : .51+.69*ridge);
+        return;
+    }
+    if (meshUv.x > 29.5) {
+        vec2 q=abs(meshUv-vec2(30.5,.5))*2.;
+        float flash=exp(-dot(q,q)*17.)+.25*exp(-q.x*32.-q.y*4.);
+        finishLayer(vec3(1.92,1.43,.94),flash*(.84+.16*cos(GercTime*VesperStreak.z)),VesperStreak,2.1);
+        return;
+    }
+    if (meshUv.x > 27.5) {
+        float u=clamp(meshUv.x-28.,0.,1.);
+        float edge=sin(3.141593*u);
+        float pulse=.5+.5*cos(5.2*u-GercTime*VesperCrescent.z+6.2831853*meshUv.y);
+        vec3 light=mix(vec3(.45,.53,1.26),vec3(1.64,1.27,.88),pulse*pulse);
+        finishLayer(light,edge*(.46+.36*pulse),VesperCrescent,1.82);
+        return;
+    }
+    if (meshUv.x > 25.5) {
+        float u=meshUv.x-26.;
+        float facet=meshColor.r*(.83+.17*cos(4.*u+GercTime*VesperPrism.z));
+        vec3 light=mix(vec3(.23,.13,.61),vec3(1.36,1.49,1.86),facet);
+        finishLayer(light,.41+.36*facet,VesperPrism,1.96);
+        return;
+    }
     if (meshUv.x > 23.5) {
         // A dark terminator and a luminous crescent on actual half-sphere geometry.
         float rim = pow(meshUv.y, 3.);
@@ -40,28 +79,6 @@ void main() {
         vec3 light = vec3(.029,.033,.084) + hue*(.54*lit+rim*(.65+lit))
                    + vec3(1.22,1.09,.94)*pow(lit,4.)*(.46+.64*rim);
         finishLayer(light,1.25,VesperHelix,1.46);
-        return;
-    }
-    if (meshUv.x > 19.5) {
-        bool inner = meshUv.x > 21.5;
-        vec2 q = abs(meshUv - vec2(inner ? 22.5 : 20.5,.5))*2.;
-        float r = dot(q,q);
-        float core = exp(-r*148.) + .48*exp(-q.x*52.-q.y*5.) + .53*exp(-q.x*5.-q.y*52.);
-        finishLayer(mix(vec3(1.09,.52,.84),vec3(1.93,1.72,1.33),smoothstep(.0,.61,core)),
-                    core+.35*exp(-r*5.),inner ? VesperHelix : VesperStreak,2.06);
-        return;
-    }
-    if (meshUv.x > 15.5) {
-        bool inner = meshUv.x > 17.5;
-        vec4 control = inner ? VesperHelix : VesperStreak;
-        float u = meshUv.x - (inner ? 18. : 16.);
-        float v = meshUv.y * 6.2831853;
-        float pulse = .74 + .26*cos(7.2*u - GercTime*control.z);
-        float tail = pow(max(0.,sin(3.141593*u)),1.2)*(.16+.84*u);
-        float facet = .55 + .45*cos(v + 3.6*u-GercTime*control.z);
-        vec3 c = mix(inner ? vec3(1.19,.53,.81) : vec3(.52,.77,1.38),
-                     inner ? vec3(2.31,1.81,.98) : vec3(1.62,1.91,2.23), facet*pulse);
-        finishLayer(c, tail*(.34+.68*facet), control, 2.05);
         return;
     }
     if (meshUv.x > 13.5) {
@@ -83,7 +100,7 @@ void main() {
             finishLayer(mix(vec3(.45,.57,1.),vec3(1.82,1.54,1.29),smoothstep(.08,.78,star))*blink,
                         min(1.,star),VesperSpark,1.76);
         } else {
-            finishLayer(vec3(1.31,1.03,.91),.61*exp(-d*3.),VesperSpark,.68);
+            finishLayer(vec3(1.31,1.03,.91),.51*exp(-d*3.),VesperSpark,.68);
         }
         return;
     }
@@ -98,48 +115,39 @@ void main() {
     // A physical distance along the stroke and a periodic cross-section. The cross flow bends
     // around the blade instead of mapping one column through its entire thickness.
     float s = arcLength / (echo ? 1.17 : 1.68);
-    float wave = .065*sin(5.3*s-1.6*t+angle) + .045*cos(9.1*s+2.2*t-angle);
-    vec2 uv = vec2(s + .12*sin(angle+1.4*t), az*3. + wave);
-    float puff = texture(Sampler2,uv+vec2(-.37,-.11)*t).r;
-    float noise = texture(Sampler3,uv+vec2(.46,.25)*t).r;
-    float density = .67*puff + .33*noise;
-    vec2 drift = vec2(echo ? .67 : -.92,.17)*t;
-    vec3 whirl = texture(Sampler1,uv+drift+.085*vec2(noise,-puff)).rgb;
-    vec3 veil = texture(Sampler1,vec2(.69*s+.17*cos(angle),2.*az-.58*wave)+vec2(.28,-.16)*t).rgb;
-    float rolling = .56*whirl.g + .44*veil.g;
-    float v = clamp(az+.009*(rolling-.5)+.004*(noise-.25),.001,.999);
-    vec3 shape = echo ? texture(Sampler4,vec2(u,v)).rgb : texture(Sampler0,vec2(u,v)).rgb;
-    float life = smoothstep(0.,.24,u)*(1.-smoothstep(.82,1.,u));
-    float crest = shape.g;
-    float breath = .5+.5*cos(3.1*s-3.8*t+.44*sin(5.*t));
-    float depth = smoothstep(.17,.91,.77*rolling+.52*density);
-    float outer = (1.-smoothstep(.936,.999,radius))*smoothstep(.12,.45,radius);
-    float mist = life*exp(-abs(radius-.70)*5.3)*(.32+.68*depth)*outer;
-    float lip = life*exp(-abs(radius-(.877+.021*sin(3.9*u+.4)+.007*(puff-.22)))*23.)*outer;
-    // The highest value moves through the blade, rather than whitening the whole shell.
-    float focus = exp(-pow(abs((u-.71-.11*sin(t*3.))/.19),2.));
-    float ember = smoothstep(.76,.985,whirl.r+.48*veil.r)*life*outer;
-    vec3 core = mix(vec3(.23,.41,.92),vec3(.34,.69,1.18),depth);
-    vec3 nebula = mix(vec3(.20,.11,.44),vec3(.99,.33,.50),.15+.69*depth+.16*breath);
-    vec3 c = mix(nebula,core,shape.b);
-    float body = shape.r*(.28+.63*depth+.15*breath);
-    float silk = life*exp(-abs(radius-(.886+.012*sin(3.9*u+.4)))*17.)*outer;
-    float a = body+.149*mist+.22*lip+shape.r*.56*crest;
-    a = max(a,silk*(.52+.08*depth));
-    // Very different hue and opacity for the separated wake. No second white edge.
+    float wave=.045*sin(4.6*s-1.4*t+angle)+.039*cos(7.2*s+1.7*t-angle);
+    vec2 uv=vec2(s+.09*sin(angle+1.4*t),az*2.+wave);
+    float puff=texture(Sampler2,uv+vec2(-.33,-.08)*t).r;
+    float noise=texture(Sampler3,uv+vec2(.39,.17)*t).r;
+    vec3 whirl=texture(Sampler1,uv+vec2(echo ? .67 : -.92,.17)*t+.068*vec2(noise,-puff)).rgb;
+    float cloud=smoothstep(.06,.88,.44*whirl.g+.36*puff+.20*noise);
+    vec3 shape=echo ? texture(Sampler4,vec2(u,az)).rgb : texture(Sampler0,vec2(u,az)).rgb;
+    float life=smoothstep(0.,.26,u)*(1.-smoothstep(.78,1.,u));
+    float aa=min(.075,fwidth(radius)*.68);
+    float facing=smoothstep(-.36,.36,(2.*meshColor.r-1.)*sin(angle));
+    float grazing=1.-smoothstep(.04,.54,abs(2.*meshColor.r-1.));
+    float feather=smoothstep(.17,.62,radius)*(1.-smoothstep(.861-aa,.997,radius));
+    float breath=.5+.5*cos(2.45*s-3.2*t);
+    float fill=life*feather*(.23+.13*cloud+.046*breath);
+    float bed=fill+shape.r*(.17+.11*cloud);
     if (echo) {
-        c = mix(vec3(.17,.22,.71),vec3(.86,.43,1.1),.7*depth+.3*breath);
-        c += vec3(.78,.41,.33)*ember;
-        a = .73*body+.136*mist+.062*lip;
-    } else {
-        c += vec3(.88,.80,.99)*(1.08*crest+.19*whirl.r*(.25+density));
-        c += vec3(.53,.71,1.12)*(.24*mist+.35*lip+.26*silk);
-        c += vec3(.91,.42,.18)*focus*(.54*crest+.29*lip);
-        c += vec3(1.13,.78,.53)*(.54*ember+.91*veil.b+.73*whirl.b);
+        vec3 wake=mix(vec3(.17,.19,.53),vec3(.75,.34,.84),.27+.54*cloud);
+        finishLayer(wake,bed*(.17+.25*facing),control,.47);
+        return;
     }
-    // The two sides of a translucent section share one optical budget.
-    float facing = .86+.14*sin(angle);
-    float alpha = min(echo ? .25 : .69, a*facing*(.92+.08*breath));
-    float hot = echo ? .53 : .14+.79*crest+.31*lip+.13*silk+.12*focus+.37*ember;
-    finishLayer(c,alpha,control,hot);
+    // One broad, filtered luminous ridge. Only the near flank carries full energy.
+    // Turbulence modulates the translucent nebula, never cuts grooves into the ridge.
+    float width=.079+.012*breath+aa;
+    float x=(radius-(.849+.018*sin(4.*u+.34)+.008*(puff-.3)))/width;
+    float ridge=exp(-x*x)*life*feather;
+    float focus=exp(-pow(abs((u-.68-.095*sin(3.*t))/.23),2.));
+    float crest=ridge*(.11+.89*facing+.24*grazing);
+    vec3 dusk=mix(vec3(.25,.11,.48),vec3(.91,.32,.52),.15+.65*cloud);
+    vec3 blue=mix(vec3(.19,.34,.80),vec3(.43,.69,1.05),cloud);
+    vec3 color=mix(dusk,blue,smoothstep(.49,.89,radius)*.76+.23*shape.b);
+    color+=vec3(.19,.13,.25)*whirl.r*feather+vec3(.13,.052,.094)*cloud*feather;
+    color=mix(color,vec3(.48,.65,1.),crest*.80);
+    color+=vec3(.79,.76,.91)*crest+vec3(.36,.18,.05)*crest*focus;
+    float alpha=bed*(.49+.52*facing)+.33*crest;
+    finishLayer(color,min(.73,alpha),control,.23+.76*crest+.14*focus);
 }

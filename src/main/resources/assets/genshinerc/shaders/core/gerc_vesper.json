@@ -154,6 +154,28 @@
         0.64,
         1
       ]
+    },
+    {
+      "name": "VesperPrism",
+      "type": "float",
+      "count": 4,
+      "values": [
+        1.05,
+        0.95,
+        2.7,
+        1
+      ]
+    },
+    {
+      "name": "VesperCrescent",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0.98,
+        0.86,
+        3.1,
+        1
+      ]
     }
   ],
   "blend": {

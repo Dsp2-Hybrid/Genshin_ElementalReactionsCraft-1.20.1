@@ -44,6 +44,7 @@ public final class GercSweptGlow {
         PROTECTION(0.65f, 0f, 4f),
         LIMIT(5f, 0.1f, 32f),
         ITERATIONS(2f, 1f, 5f),
+        HALO(0f, 0f, 1f), // optional energy split between a tight core and a broader halo
         RED(1f, 0f, 3f),
         GREEN(1f, 0f, 3f),
         BLUE(1f, 0f, 3f);
@@ -496,9 +497,12 @@ public final class GercSweptGlow {
                     profile.get(Param.ITERATIONS)
             );
 
+            float halo = profile.get(Param.HALO);
+            float resolution = halo > 0 ? Math.min(2.25f,Math.max(.80f,height/830f)) : 1f;
+            if (halo > 0) passes = Math.max(passes, 2);
             for (int index = 0; index < passes; index++) {
-                float radius = profile.get(Param.RADIUS)
-                        * (1f + index * 0.55f);
+                float radius = profile.get(Param.RADIUS) * resolution
+                        * (halo > 0 && index > 0 ? 2.65f : 1f + index * .55f);
 
                 uniform1(
                         blurProgram,
@@ -543,73 +547,16 @@ public final class GercSweptGlow {
                 );
 
                 draw();
+                if (index == 0 && halo > 0 && halo < 1f) {
+                    // Reuse the floating point ping/pong targets; never recapture the world or the particles.
+                    compositeBand(destination, 1f-halo, false);
+                    glDisable(GL_BLEND);
+                    glViewport(0, 0, halfWidth, halfHeight);
+                    glUseProgram(blurProgram);
+                }
             }
 
-            glBindFramebuffer(
-                    GL_DRAW_FRAMEBUFFER,
-                    destination
-            );
-
-            glViewport(
-                    0,
-                    0,
-                    width,
-                    height
-            );
-
-            glUseProgram(compositeProgram);
-
-            bindSource(
-                    compositeProgram,
-                    pingTexture
-            );
-
-            uniform1(
-                    compositeProgram,
-                    "Intensity",
-                    profile.get(Param.INTENSITY)
-            );
-
-            uniform1(
-                    compositeProgram,
-                    "Saturation",
-                    profile.get(Param.SATURATION)
-            );
-
-            uniform1(
-                    compositeProgram,
-                    "Protection",
-                    profile.get(Param.PROTECTION)
-            );
-
-            int tint = glGetUniformLocation(
-                    compositeProgram,
-                    "Tint"
-            );
-
-            glUniform3f(
-                    tint,
-                    profile.get(Param.RED),
-                    profile.get(Param.GREEN),
-                    profile.get(Param.BLUE)
-            );
-
-            glEnable(GL_BLEND);
-
-            glBlendEquationSeparate(
-                    GL_FUNC_ADD,
-                    GL_FUNC_ADD
-            );
-
-            glBlendFuncSeparate(
-                    GL_ONE,
-                    GL_ONE,
-                    GL_ZERO,
-                    GL_ONE
-            );
-
-            draw();
-
+            compositeBand(destination, halo > 0 ? halo : 1f, halo > 0);
         } finally {
             glBindSampler(0, oldSampler);
 
@@ -642,6 +589,75 @@ public final class GercSweptGlow {
             restore(GL_DEPTH_TEST, oldDepth);
             restore(GL_CULL_FACE, oldCull);
         }
+    }
+
+    private static void compositeBand(int destination, float weight, boolean wide) {
+        glBindFramebuffer(
+                GL_DRAW_FRAMEBUFFER,
+                destination
+        );
+
+        glViewport(
+                0,
+                0,
+                width,
+                height
+        );
+
+        glUseProgram(compositeProgram);
+
+        bindSource(
+                compositeProgram,
+                pingTexture
+        );
+
+        uniform1(
+                compositeProgram,
+                "Intensity",
+                profile.get(Param.INTENSITY) * weight
+        );
+
+        uniform1(
+                compositeProgram,
+                "Saturation",
+                profile.get(Param.SATURATION)
+        );
+
+        uniform1(
+                compositeProgram,
+                "Protection",
+                profile.get(Param.PROTECTION)
+        );
+
+        uniform1(compositeProgram, "WideBand", wide ? 1f : 0f);
+
+        int tint = glGetUniformLocation(
+                compositeProgram,
+                "Tint"
+        );
+
+        glUniform3f(
+                tint,
+                profile.get(Param.RED),
+                profile.get(Param.GREEN),
+                profile.get(Param.BLUE)
+        );
+
+        glEnable(GL_BLEND);
+
+        glBlendEquationSeparate(
+                GL_FUNC_ADD,
+                GL_FUNC_ADD
+        );
+
+        glBlendFuncSeparate(
+                GL_ONE,
+                GL_ONE,
+                GL_ZERO,
+                GL_ONE
+        );
+
+        draw();
     }
 
     private static void restore(int capability, boolean value) {

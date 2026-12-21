@@ -150,3 +150,19 @@ GercNiagaraPostApi.bindRenderer(source, dust, GercNiagaraPostApi.chain().exposur
 - `GercVesperPath` 保留 EF 的时间窗口，先切断无效边和明显折返，再做共用向心节点的 Hermite 插值、刀长归一和按距离重采样。使用保留下来的 TrailEdge 身份锚定 UV 与星座；同一帧发光和着色复用同一条路径。不能只多切线段。单系统多个 renderer 若有实际分路，也要检查对应分段而非只看 plan.mixed()。`/gerctrail status` 比较挥刀前后的 EF `frames/skipped/lastPass`、Vesper GPU `styleFrames/bloomFrames`。后两个数只统计分组合成的成功回执，不是全局 Bloom 开关。`lastPass` 属于共享的网格泛光，单人单效果测试为准。
 - 用同一组 7 个非均匀合成采样点做对照，旧折线最大相邻方向变化 32.98°，新采样 2.50°。不同采样密度会影响这个量，它不是游戏 FPS 或动作流畅度测量。另测跳变、折返、静止、尾端移除、长短刀、竖斩与分层开关。8 个改动 Java 文件经 JDK 17 独立编译；未做 R2 Gradle build、生产替换或游戏验收。对照图和视频见工作区 `outputs/Vesper-R2`，仅实际 EF 绘制代码与网格 Glow 的离屏结果，无原生伴随粒子/真实 Comp。
 - 获准构建安装后，先 `/gerctrail vesper` → `/gerctrail trace` → 10 秒内本地挥一刀 → `/gerctrail status`。trace 仅按需记录这一条轨迹最多 12 渲染帧，相对起点按 4096 倍量化，日志关键字 `[VesperTrace]`。工作区 `work/vesper/r2/replay.py <latest.log>` 提取最近一次，使用同目录的探针重新生成几何；相机、遮挡、游戏后处理不在记录内。测试无光影和 Comp、换手和变向。实战没验收前不要把这节视为已发布版本。
+
+## Vesper R3 · 共享刀轨、独立粒子与双尺度泛光（2026-12-21，源码，非部署）
+
+**美术基准。** 反馈图 2/3 中主锋和内侧回声同时读成多条亮线，图 4 急弯附近有明暗斜块；图 1 的雷电胜在短动作也有离面元素。先检查几何，再改亮度。只保留一条能读出运动方向的主锋，低频有色刀腹、外侧淡雾、独立点缀；不是所有发射器都再画一道沿刀纵向的亮线。短收刀不靠把同一张图缩成一小块，按实际移动距离触发独立的离面小爆发，静止不反复发射。参考视频约 5.2–5.8 秒的主次和褪色顺序，不把固定弧形当成任意武器路径。
+
+**采样是共享渲染底层。** `GercBladePath` 替代原 `GercVesperPath`，不要把旧类一起恢复。`GercNiagaraTrails` 对所有 EF 武器的刀根刀尖用同一插值器；`GercSweptMesh` 的 SHEET 共有同一条历史路径构建器，普通面/原生 Astral 辅助/Vesper/Volt 共用；调试网格仍保留原始路径。没有动作名、武器 ID 分支，不修改 EF 碰撞、时间或第三方模组。连续性校验 → 分离明显折返/瞬移 → 成对向心 Hermite + 刀长约束 → 按刀长、弧长和切向转角配额重采样（单轨总上限 160 个区间）→ 重测距离 → 传递截面朝向并反向滤波。密集输入仍受上限约束；无效边不能跨接，真实折返不强行拟成圆。急弯优先保外刃，按内外轨速度收内侧宽度，双向限制宽度突变。体积带的 UV 随有效刀长缩放；贴图包络与流动频率分开。色彩与发光重复绘制必须共用同一帧采样，不能再生成一套宽 Ribbon。
+
+**元素与管线。** `/gerctrail vesper` 使用闭合主截面 + 弱回声，保留 UE `Accents_MC` 的 Spark/Dust/Streak/Helix，三种 GPU 材质由 `configureVesperPost` 分别设 Style/Bloom。`GercVesperEmitters` 是新增 MC Java 运行时发射器而非新增 `.uasset`：棱晶双锥体和弯月短管从历史刀轨脱离，独立出生位置、寿命、漂移与自转；短程加密首批、总上限 36/轨。`GercVesperMaterial.Layer.PRISM / CRESCENT` 是 EF 专属通道，不得传入未声明的 Niagara MI。`/gerctrail volt` 可选暖色连续立体带 + 原 Electric 系统；`/gerctrail electric` 保留纯雷电模式，星辰不挂雷电。`/gerctrail preview volt` 只看连续基底。
+
+**发光不要洗白整面。** 主截面正背两侧共享高光预算，着色器用单道平滑光脊、像素导数渐隐、低对比流动噪声；纵向彗线从刀面移除。`GercSweptGlow.Param.HALO` 是分给宽晕的能量份额，0 保留旧的单次合成。Vesper .63，Volt .51；一次 RGBA16F 提取、两轮可分离模糊分别合成近核与散射光，不为每粒子开 FBO。维持原光影矩阵/深度/阴影与外部目标保护和手动 Glow 优先级。`/gerctrail status` 观察 mesh lastPass 及 frames/skipped 增量；styleFrames/bloomFrames 仅代表 Niagara 的分组回执，非 EF 网格总发光量。
+
+**IDEA 与受管材质。** 查 `lfx_material_coordinate` 而非给 void main 随意加返回值。已将 Electric material_1/2 的 switch + default 写成等价的 if 与函数末尾 return；原逻辑已有返回，本机 GLSL4Idea 1.25 的红线未现场复验。LumenFX include 展开后原 20 份与等价改写的 20 份都通过 OpenGL 普通栅格片元编译。本次未改审批表或历史 library.json。vbr1 174 项中正好上述两份内置 Electric 文件与基线不同，后续正式发布前须核对并同步版本化预设/源，不能直接重发旧库、跳过冲突检查或手改哈希。其余 16 份是已批准资源，仅留等价候选 `outputs/Vesper-R3/Managed-16-return-review.patch`，进入后续版本化审核再合入，不要盲目 apply。
+
+**复查。** 同一组 7 个非均匀合成关键点，最大相邻刀尖方向改变量 R2 2.50° → R3 1.50°，指标受采样密度影响，不代表 FPS 或游戏实测。离屏检查 5 种刀长、短收刀、极短移动、主/副轨、转向、断段、静止、重复渲染不增粒子及寿命；不同切面需额外检查内侧自交、远近、多人与性能。工作区 `work/vesper/r3` 和 `outputs/Vesper-R3`。未做 R3 Gradle build 或替换；用户仓库持续更新，以当前 SHA 和日志为准。若实际姿态仍折叠，用 `/gerctrail trace` 后挥刀并读取 `[VesperTrace]`，按最新类适配回放，不要让用户逐武器配置。
+
+R3 离线轨迹回放入口：在本次任务目录运行 `work/vesper/r3/replay.py <latest.log>`；已用合成日志检查输入解析与几何重放。此次游戏日志没有 `[VesperTrace]` 实际坐标，不能将探针称为实战录像。

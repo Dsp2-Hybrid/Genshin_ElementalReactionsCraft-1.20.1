@@ -70,9 +70,10 @@ in vec4 effectCustom;
 in float effectDynamicValid;
 in vec3 effectParticleCenter;
 out vec4 fragColor;
-vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
-case 0: return effectUV;
-default: return vec2(0.0); } }
+vec2 lfx_material_coordinate(int coordinate) {
+    if (coordinate == 0) return effectUV;
+    return vec2(0.0);
+}
 void main() {
     bool astral = MaterialParameters.w == -72.0;
     bool tuned = astral || MaterialParameters.w == -71.0;

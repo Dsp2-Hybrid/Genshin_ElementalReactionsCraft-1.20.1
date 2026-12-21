@@ -61,7 +61,7 @@ public final class GercNiagaraTrails {
         private Vec3 lastTip;
         private long vesperRevision = -1;
         private boolean vesperPack;
-        private List<GercVesperPath.Point> orbitKeys = List.of();
+        private List<GercBladePath.Point> curveKeys = List.of();
         private final GercNiagaraLights bladeLight;
 
         private Vec3[] starts = new Vec3[0];
@@ -97,13 +97,11 @@ public final class GercNiagaraTrails {
             starts = startPositions.toArray(Vec3[]::new);
             ends = endPositions.toArray(Vec3[]::new);
 
-            if (bladeLight != null) {
-                var keys = new ArrayList<GercVesperPath.Point>(starts.length);
-                for (int i=0; i<starts.length; i++) {
-                    keys.add(new GercVesperPath.Point(starts[i],ends[i].subtract(starts[i]),0));
-                }
-                orbitKeys = keys;
+            var keys = new ArrayList<GercBladePath.Point>(starts.length);
+            for (int i=0; i<starts.length; i++) {
+                keys.add(new GercBladePath.Point(starts[i],ends[i].subtract(starts[i]),0));
             }
+            curveKeys = keys;
             lastSampleTick = clock;
             updateInterval = Math.max(1, interval);
 
@@ -144,21 +142,16 @@ public final class GercNiagaraTrails {
 
             double fraction = index - left;
 
-            Vec3 base = starts[left].lerp(
-                    starts[right],
-                    fraction
-            );
-
-            Vec3 tip = ends[left].lerp(
-                    ends[right],
-                    fraction
-            );
-
-            if (bladeLight != null && right > left) {
-                var curve = GercVesperPath.sample(orbitKeys,left,fraction);
-                base = curve.root();
-                tip = curve.at(1.);
+            if (left != right && !GercBladePath.continuous(starts[left], ends[left], starts[right], ends[right])) {
+                // A collapsed startup key is not the end of an attack. Reject a real jump instead.
+                if (starts[left].distanceToSqr(ends[left]) < 1.e-8
+                        || starts[right].distanceToSqr(ends[right]) < 1.e-8) return;
+                stop();
+                return;
             }
+            var sample = left==right ? curveKeys.get(left) : GercBladePath.sample(curveKeys,left,fraction);
+            Vec3 base=sample.root();
+            Vec3 tip=sample.at(1.);
 
             Vec3 adjustedBase = base.lerp(
                     tip,
@@ -251,8 +244,7 @@ public final class GercNiagaraTrails {
 
         private void configureVesper(boolean pack) {
             GercSlashTrails.configureVesperPost(pack);
-            for (var layer : GercVesperMaterial.Layer.values()) {
-                if (layer == GercVesperMaterial.Layer.BASE || layer == GercVesperMaterial.Layer.ECHO) continue;
+            for (var layer : GercVesperMaterial.ACCENT_LAYERS) {
                 var settings = GercVesperMaterial.get(layer);
                 float gain = settings.gain(pack);
                 instance.setRendererVector(layer.variable, gain, gain==0f ? 0f : settings.opacity(), settings.speed(), 1f);
@@ -462,9 +454,8 @@ public final class GercNiagaraTrails {
             try {
                 long elapsed = clock - track.lastSampleTick;
 
-                float progress = elapsed <= 1L
-                        ? partialTick
-                        : 1.0F;
+                // Sampling intervals > 1 tick must not traverse the entire curve then freeze.
+                float progress = Math.min(1f, (Math.max(0L, elapsed-1L)+partialTick)/track.updateInterval);
 
                 track.apply(progress);
             } catch (RuntimeException | LinkageError error) {

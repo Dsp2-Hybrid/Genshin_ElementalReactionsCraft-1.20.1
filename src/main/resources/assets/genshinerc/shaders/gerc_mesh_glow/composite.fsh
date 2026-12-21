@@ -7,6 +7,7 @@ uniform float Saturation;
 uniform float Protection;
 
 uniform vec3 Tint;
+uniform float WideBand;
 
 in vec2 screenUv;
 
@@ -33,6 +34,12 @@ void main() {
         glow * Tint * Intensity,
         vec3(0.0)
     );
+
+    // Cooler scattered light on the wide lobe, with the luminous centre kept neutral.
+    if (WideBand > .5) {
+        float cool = smoothstep(-.035,.12,glow.b-glow.r);
+        glow = mix(glow, glow * mix(vec3(1.09,.85,.96),vec3(.71,.91,1.17),cool).rgb, .69);
+    }
 
     float peak = max(
         glow.r,

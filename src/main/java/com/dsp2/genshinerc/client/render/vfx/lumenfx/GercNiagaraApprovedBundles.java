@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
+@SuppressWarnings({"deprecation", "removal"})
 public final class GercNiagaraApprovedBundles {
 
     public static final String GENERATOR = "GERC_APPROVED_BUNDLES_V1";
