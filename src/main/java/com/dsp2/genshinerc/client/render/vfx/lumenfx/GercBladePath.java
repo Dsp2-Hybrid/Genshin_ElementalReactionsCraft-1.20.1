@@ -211,6 +211,83 @@ final class GercBladePath {
         return result;
     }
 
+    // A long sweep can still form a roof after grip filtering: its two straight arms
+    // dwarf the blade-sized rounding window. Redistribute the TURN of the luminous
+    // shoulder over the sweep, not individual world positions or camera-space pixels.
+    private static List<Point> roundSweep(List<Point> points, double blade) {
+        int n=points.size()-1;
+        double length=points.get(n).distance;
+        if (n<5 || length<.01) return points;
+        double shoulder=.89;
+        double[][] v=new double[4][n];
+        Vec3 start=points.get(0).at(shoulder), prev=start, tangent=null;
+        double turn=0.;
+        for (int i=0;i<n;i++) {
+            Vec3 next=points.get(i+1).at(shoulder);
+            Vec3 d=next.subtract(prev);
+            prev=next;
+            double speed=d.length();
+            if (speed>1.e-7) {
+                if (tangent!=null) turn+=angle(tangent,d);
+                tangent=d;
+            }
+            v[0][i]=d.x; v[1][i]=d.y; v[2][i]=d.z; v[3][i]=speed;
+        }
+        // Use a fraction of visible travel. Limit support on multi-turn spirals so
+        // successive revolutions never average each other away.
+        double loops=turn/4.5, reach=length/(7.5*blade);
+        double width=.23*n/Math.sqrt(1.+loops*loops*loops*loops+reach*reach*reach*reach);
+        if (width<.5) return points;
+        diffuse(v,width);
+        Vec3[] rail=new Vec3[n+1];
+        rail[0]=start;
+        for (int i=0;i<n;i++) {
+            Vec3 d=new Vec3(v[0][i],v[1][i],v[2][i]);
+            // Retain arc speed for uniform rotation. Bound the gain near a reversal.
+            rail[i+1]=rail[i].add(d.scale(Math.min(1.6,v[3][i]/Math.max(1.e-8,d.length()))));
+        }
+        // Distribute endpoint error instead of snapping the last step. Smooth the
+        // blade direction on the same scale or the inner edge can retain a notch.
+        Vec3 drift=prev.subtract(rail[n]);
+        double[][] axis=new double[3][n+1];
+        for (int i=0;i<=n;i++) {
+            Vec3 direction=points.get(i).span.normalize();
+            axis[0][i]=direction.x; axis[1][i]=direction.y; axis[2][i]=direction.z;
+        }
+        diffuse(axis,width);
+        // One budget per stroke, not a per-vertex clamp that would create another
+        // kink. Fade out on ambiguous axes or when the curve would detach too far.
+        double weight=1., peak=0.;
+        for (int i=1;i<n;i++) {
+            Point p=points.get(i);
+            rail[i]=rail[i].add(drift.scale((double)i/n));
+            double offset=rail[i].distanceTo(p.at(shoulder));
+            peak=Math.max(peak,offset);
+            Vec3 dir=new Vec3(axis[0][i],axis[1][i],axis[2][i]);
+            weight=Math.min(weight,2.*dir.dot(p.span.normalize()));
+        }
+        // Leave established circular and helical motion alone. Blend in continuously
+        // when the proposed correction grows beyond a few percent of blade length.
+        double amount=Math.min(1.,Math.max(0.,(peak/blade-.035)/.075));
+        weight=Math.min(weight,.40*blade/Math.max(EPS,peak))*amount*amount*(3.-2.*amount);
+        if (weight<=0.) return points;
+        var result=new ArrayList<Point>(n+1);
+        result.add(points.get(0));
+        double distance=0.;
+        for (int i=1;i<=n;i++) {
+            Point p=points.get(i);
+            if (i<n) {
+                Vec3 centre=p.at(shoulder).lerp(rail[i],weight);
+                Vec3 dir=new Vec3(axis[0][i],axis[1][i],axis[2][i]);
+                Vec3 span=p.span.normalize().lerp(dir,weight).normalize().scale(p.span.length());
+                p=new Point(centre.subtract(span.scale(shoulder)),span,0);
+            }
+            distance+=metric(result.get(i-1),p);
+            result.add(new Point(p.root,p.span,distance));
+        }
+        return resample(result,distance,n);
+    }
+
     static List<Stroke> build(List<TrailEdge> edges, float start, float end, float base, float tip, Anchor anchor) {
         var result = new ArrayList<Stroke>();
         if (edges.size()<2 || edges.size()>512 || !(end>start) || !Float.isFinite(start)
@@ -277,7 +354,7 @@ final class GercBladePath {
             int reserve=Math.min(budget/3,remaining*6);
             int count=Math.min(budget-reserve,Math.max(20,target));
             budget-=count;
-            var smooth=fair(resample(dense,length,count),length,blade);
+            var smooth=roundSweep(fair(resample(dense,length,count),length,blade),blade);
             double measured=smooth.get(count).distance;
             if (measured>.01) result.add(new Stroke(smooth,origin));
         }

@@ -227,7 +227,7 @@ public final class GercSlashTrails {
                 niagara || registered, surface, saved.mesh()).apply();
         if (palette == Palette.VESPER) {
             configureVesperPost(GercShaderpackDetection.inspect().shaderpack());
-            return tell("Vesper | " + (vesperReady() ? "R4 | 平滑轨迹 + Niagara 环绕" : "EF · UE 截面回放，原生 Niagara 未启用")
+            return tell("Vesper | R6 | " + (vesperReady() ? "弧线重建 + Niagara 环绕" : "EF · UE 截面回放，原生 Niagara 未启用")
                     + " | /gerctrail restore 恢复", 1);
         }
         return tell("刀光：" + id + " | /gerctrail restore 恢复切换前的图层", 1);
@@ -283,13 +283,13 @@ public final class GercSlashTrails {
                 boolean reset=vesperView.accents()!=stage.accents();
                 vesperView=stage;
                 if (reset) GercNiagaraTrails.clearVesperOrbit();
-                return tell("Vesper R4 | " + stage + " | EF Bloom="+stage.bloom()+" | accents="+stage.accents(),1);
+                return tell("Vesper R6 | " + stage + " | EF Bloom="+stage.bloom()+" | accents="+stage.accents(),1);
             }));
         }
         root.then(view);
         root.then(Commands.literal("trace").executes(c -> {
             GercSweptMesh.armVesperTrace();
-            return tell("请在 10 秒内挥一次 Vesper。仅向本地日志记录最多 12 帧相对刀根/刀尖坐标。", 1);
+            return tell("请在 10 秒内挥一次 Vesper。仅在本地日志记录最多 12 帧相对刀轨、视角投影和窗口尺寸。", 1);
         }));
         root.then(Commands.literal("status").executes(c -> status()));
         root.then(Commands.literal("restore").executes(c -> restore()));
@@ -325,7 +325,7 @@ public final class GercSlashTrails {
                 + " approved+loaded=" + ready(GercNiagaraRegistry.ASTRAL_ACCENTS)
                 + " native=" + ready(GercNiagaraRegistry.ASTRAL_NATIVE)), false);
         if (palette.equals("vesper") || palette.equals("volt") || palette.equals("registered")) {
-            tell("R4 | " + vesperView + " | EF Glow | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow.status(), 1);
+            tell("R6 | " + vesperView + " | EF Glow | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow.status(), 1);
             if (!palette.equals("volt")) tell(com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.vesperStatus(), 1);
         }
         return 1;

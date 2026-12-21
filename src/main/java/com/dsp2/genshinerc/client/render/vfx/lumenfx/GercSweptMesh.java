@@ -103,6 +103,7 @@ public final class GercSweptMesh {
     // Opt-in: record one local swing for an exact replay of the EF edge window, not a circular stand-in.
     private static long traceUntil;
     private static int traceFrames;
+    private static double nextTraceSample;
     private static Track traced;
     private static Vec3 traceOrigin;
 
@@ -111,9 +112,14 @@ public final class GercSweptMesh {
         traceOrigin = null;
         traceUntil = clock + 200;
         traceFrames = 12;
+        nextTraceSample = Double.NEGATIVE_INFINITY;
     }
 
-    private static void trace(Track track, float start, float end, float fade, float partial) {
+    private static void trace(Track track, float start, float end, float fade, float partial,
+                              PoseStack.Pose pose, Vec3 camera) {
+        // Do not exhaust all 12 samples at the start of the swing on high-FPS clients.
+        double time=clock+(double)partial;
+        if (time<nextTraceSample) return;
         if (traceFrames == 0 || track.info == null || track.owner != Minecraft.getInstance().player
                 || track.edges.size() > 512 || (traced != null && traced != track)) return;
         if (traced == null) {
@@ -130,9 +136,21 @@ public final class GercSweptMesh {
                         .append(Math.round((p.z-traceOrigin.z)*4096)).append(',');
             }
         }
-        LOGGER.info("[VesperTrace] frame={} t={} start={} end={} fade={} range={},{} origin={} pack={} edges4096={}",
-                12-traceFrames,clock+partial,start,end,fade,track.sheet.base(),track.sheet.tip(),
-                track.anchor.offset(track.edges.get(0)),worldFrame!=null,data);
+        // Input to the vertex shader is pose * (position - camera). Fold the relative
+        // trace origin into the transform; no absolute camera or player position is logged.
+        Vec3 offset=traceOrigin.subtract(camera);
+        var clip=new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getProjectionMatrix())
+                .mul(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()).mul(pose.pose())
+                .translate((float)offset.x,(float)offset.y,(float)offset.z);
+        var matrix=new StringBuilder();
+        for (float value:clip.get(new float[16])) matrix.append(value).append(',');
+        var window=Minecraft.getInstance().getWindow();
+        LOGGER.info("[VesperTrace] frame={} t={} start={} end={} fade={} range={},{} origin={} pack={} "
+                        + "rev=R6 strokes={} viewport={},{} clip={} edges4096={}",
+                12-traceFrames,time,start,end,fade,track.sheet.base(),track.sheet.tip(),
+                track.anchor.offset(track.edges.get(0)),worldFrame!=null,track.geometry.size(),
+                window.getWidth(),window.getHeight(),matrix,data);
+        nextTraceSample=time+.5;
         traceFrames--;
     }
 
@@ -920,7 +938,7 @@ public final class GercSweptMesh {
                 if (track.sheet.palette()==GercSlashTrails.Palette.VESPER) {
                     if (track.emitters == null) track.emitters = new GercVesperEmitters();
                     track.emitters.advance(track.geometry,clock+partial);
-                    if (traceFrames>0) trace(track,start,end,fade,partial);
+                    if (traceFrames>0) trace(track,start,end,fade,partial,pose,camera);
                 }
             }
             if (track.sheet.palette().volume()) {
