@@ -82,7 +82,7 @@ public final class GercSlashTrails {
     static GercNiagaraRegistry.WeaponProfile companion(Sheet sheet) {
         if (sheet.palette() == Palette.VESPER) {
             return accents && vesperReady() ? new GercNiagaraRegistry.WeaponProfile(
-                    GercNiagaraRegistry.VESPER, sheet.base(), sheet.tip()) : null;
+                    GercNiagaraRegistry.VESPER_ORBIT, sheet.base(), sheet.tip()) : null;
         }
         if (!accents || sheet.palette() != Palette.ASTRAL) return null;
         var effect = nativeRibbon() ? GercNiagaraRegistry.ASTRAL_NATIVE : GercNiagaraRegistry.ASTRAL_ACCENTS;
@@ -211,7 +211,7 @@ public final class GercSlashTrails {
                 niagara || registered, surface, saved.mesh()).apply();
         if (vesper) {
             configureVesperPost(GercShaderpackDetection.inspect().shaderpack());
-            return tell("Vesper | " + (vesperReady() ? "Niagara + EF" : "EF · UE 截面回放，原生 Niagara 未启用")
+            return tell("Vesper | " + (vesperReady() ? "R2 | EF 弧线 + Niagara 环绕" : "EF · UE 截面回放，原生 Niagara 未启用")
                     + " | /gerctrail restore 恢复", 1);
         }
         return tell("刀光：" + id + " | /gerctrail restore 恢复切换前的图层", 1);
@@ -260,6 +260,10 @@ public final class GercSlashTrails {
             if (!all && GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) GercSweptMesh.setMode(GercSweptMesh.Mode.SHEET);
             return tell("已解除绑定：" + key, 1);
         })));
+        root.then(Commands.literal("trace").executes(c -> {
+            GercSweptMesh.armVesperTrace();
+            return tell("请在 10 秒内挥一次 Vesper。仅向本地日志记录最多 12 帧相对刀根/刀尖坐标。", 1);
+        }));
         root.then(Commands.literal("status").executes(c -> status()));
         root.then(Commands.literal("restore").executes(c -> restore()));
         event.getDispatcher().register(root);
@@ -292,8 +296,10 @@ public final class GercSlashTrails {
                 + " all=" + all + " items=" + WEAPONS.size() + " accents=" + accents
                 + " approved+loaded=" + ready(GercNiagaraRegistry.ASTRAL_ACCENTS)
                 + " native=" + ready(GercNiagaraRegistry.ASTRAL_NATIVE)), false);
-        if (palette.equals("vesper") || palette.equals("registered"))
-            tell("EF Glow | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow.status(), 1);
+        if (palette.equals("vesper") || palette.equals("registered")) {
+            tell("R2 | EF Glow | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow.status(), 1);
+            tell(com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.vesperStatus(), 1);
+        }
         return 1;
     }
 

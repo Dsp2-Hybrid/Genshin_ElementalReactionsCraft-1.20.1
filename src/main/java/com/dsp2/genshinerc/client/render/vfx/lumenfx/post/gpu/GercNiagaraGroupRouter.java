@@ -347,13 +347,19 @@ public final class GercNiagaraGroupRouter {
                         || sections.unmanaged() > 0
                         || sections.unsupported() > 0;
 
+        // One system can still need multiple passes. Inspect the *scheduled* material overrides,
+        // never override ScenePolicy, unsupported batches or the existing frame budget.
+        var single = plan.singleProfile();
+        boolean rendererSplit = single != null && sections.sections().stream()
+                .anyMatch(section -> section.process() && !single.equals(section.profile()));
+
         boolean waterRequested =
                 !linear
                         && !styleOnly
                         && com.dsp2.genshinerc.client.render.vfx.lumenfx.water.GercNiagaraWaterReflection.requested();
 
         if (!styleOnly
-                && !plan.mixed()
+                && !plan.mixed() && !rendererSplit
                 && !forceTransmission
                 && !(!linear
                 && com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercNiagaraScenePolicy.independentExternalPost(
@@ -366,7 +372,7 @@ public final class GercNiagaraGroupRouter {
         }
 
         if (linear
-                && !plan.mixed()
+                && !plan.mixed() && !rendererSplit
                 && sections.tailBatches() == 0
                 && !isolated) {
             return false;

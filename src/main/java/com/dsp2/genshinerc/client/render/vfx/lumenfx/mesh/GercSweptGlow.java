@@ -173,6 +173,7 @@ public final class GercSweptGlow {
     private static long skipped;
 
     private static String state = "DISABLED";
+    private static String lastPass = "NONE";
 
     private GercSweptGlow() {
     }
@@ -216,7 +217,7 @@ public final class GercSweptGlow {
 
     private static void skip(String reason) {
         skipped++;
-        state = reason;
+        lastPass = state = reason;
     }
 
     public static void render(Runnable emissionDraw) {
@@ -357,14 +358,14 @@ public final class GercSweptGlow {
 
             postProcess(currentFramebuffer);
 
-            state = "ACTIVE";
+            lastPass = state = "ACTIVE";
 
             frames++;
 
         } catch (IOException | RuntimeException | LinkageError error) {
             failed = true;
 
-            state = "FAILED";
+            lastPass = state = "FAILED";
 
             LOGGER.error(
                     "[GERC-MeshGlow] Render failed",
@@ -1195,7 +1196,7 @@ public final class GercSweptGlow {
 
     public static String status() {
         return "enabled=" + enabled
-                + " state=" + state
+                + " state=" + state + " lastPass=" + lastPass
                 + " failed=" + failed
                 + " size=" + width + "x" + height
                 + " frames=" + frames

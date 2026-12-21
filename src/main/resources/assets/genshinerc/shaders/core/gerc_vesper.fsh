@@ -32,6 +32,16 @@ void finishLayer(vec3 rgb, float alpha, vec4 controls, float hot) {
 }
 
 void main() {
+    if (meshUv.x > 23.5) {
+        // A dark terminator and a luminous crescent on actual half-sphere geometry.
+        float rim = pow(meshUv.y, 3.);
+        float lit = smoothstep(.04,.68,meshColor.r);
+        vec3 hue = mix(vec3(.21,.57,1.08),vec3(1.13,.54,.24),meshColor.g);
+        vec3 light = vec3(.029,.033,.084) + hue*(.54*lit+rim*(.65+lit))
+                   + vec3(1.22,1.09,.94)*pow(lit,4.)*(.46+.64*rim);
+        finishLayer(light,1.25,VesperHelix,1.46);
+        return;
+    }
     if (meshUv.x > 19.5) {
         bool inner = meshUv.x > 21.5;
         vec2 q = abs(meshUv - vec2(inner ? 22.5 : 20.5,.5))*2.;
@@ -71,9 +81,9 @@ void main() {
             float star = exp(-length(q)*4.8) + exp(-q.x*51.-q.y*3.4) + exp(-q.y*45.-q.x*3.9);
             float blink = .93+.07*cos(GercTime*VesperSpark.z);
             finishLayer(mix(vec3(.45,.57,1.),vec3(1.82,1.54,1.29),smoothstep(.08,.78,star))*blink,
-                        min(1.,star),VesperSpark,1.94);
+                        min(1.,star),VesperSpark,1.76);
         } else {
-            finishLayer(vec3(1.31,1.03,.91),.72*exp(-d*3.),VesperSpark,.68);
+            finishLayer(vec3(1.31,1.03,.91),.61*exp(-d*3.),VesperSpark,.68);
         }
         return;
     }
@@ -101,21 +111,35 @@ void main() {
     vec3 shape = echo ? texture(Sampler4,vec2(u,v)).rgb : texture(Sampler0,vec2(u,v)).rgb;
     float life = smoothstep(0.,.24,u)*(1.-smoothstep(.82,1.,u));
     float crest = shape.g;
-    float window = smoothstep(.15,.90,rolling+.44*density);
-    float fog = life*exp(-abs(radius-.73)*4.5)*(.38+.62*rolling);
-    float glint = life*exp(-abs(radius-(.875+.032*sin(3.9*u+.4)+.011*(puff-.22)))*18.);
-    float fringe = (1.-smoothstep(.932,.998,radius))*smoothstep(0.,.18,radius);
-    float optical = shape.r*(.26+.34*density+.55*window+.52*crest);
-    optical += (.17*fog+.22*glint)*fringe;
-    // The cool cutting lip stays legible even where the inner nebula has eroded.
-    float a = max(optical,shape.r*(.16+.61*crest));
-    vec3 dusk = mix(vec3(.25,.15,.49),vec3(1.02,.37,.53),smoothstep(.08,.76,density+rolling*.43));
-    vec3 ice = mix(vec3(.16,.31,.73),vec3(.41,.67,1.07),window);
-    vec3 c = mix(dusk,ice,shape.b);
-    if (echo) c = mix(vec3(.22,.18,.64),vec3(.78,.43,.90),window);
-    c += vec3(.90,.83,1.)*(1.04*crest + .44*whirl.r*(.24+density));
-    c += vec3(.43,.55,.91)*(.27*fog+.76*glint);
-    c += vec3(1.14,.83,.51)*(1.32*veil.b+whirl.b);
-    float alpha = min(echo ? .43 : .74, a*(echo ? .72 : 1.02));
-    finishLayer(c,alpha,control,echo ? .8 : .22+.79*crest+.31*glint);
+    float breath = .5+.5*cos(3.1*s-3.8*t+.44*sin(5.*t));
+    float depth = smoothstep(.17,.91,.77*rolling+.52*density);
+    float outer = (1.-smoothstep(.936,.999,radius))*smoothstep(.12,.45,radius);
+    float mist = life*exp(-abs(radius-.70)*5.3)*(.32+.68*depth)*outer;
+    float lip = life*exp(-abs(radius-(.877+.021*sin(3.9*u+.4)+.007*(puff-.22)))*23.)*outer;
+    // The highest value moves through the blade, rather than whitening the whole shell.
+    float focus = exp(-pow(abs((u-.71-.11*sin(t*3.))/.19),2.));
+    float ember = smoothstep(.76,.985,whirl.r+.48*veil.r)*life*outer;
+    vec3 core = mix(vec3(.23,.41,.92),vec3(.34,.69,1.18),depth);
+    vec3 nebula = mix(vec3(.20,.11,.44),vec3(.99,.33,.50),.15+.69*depth+.16*breath);
+    vec3 c = mix(nebula,core,shape.b);
+    float body = shape.r*(.28+.63*depth+.15*breath);
+    float silk = life*exp(-abs(radius-(.886+.012*sin(3.9*u+.4)))*17.)*outer;
+    float a = body+.149*mist+.22*lip+shape.r*.56*crest;
+    a = max(a,silk*(.52+.08*depth));
+    // Very different hue and opacity for the separated wake. No second white edge.
+    if (echo) {
+        c = mix(vec3(.17,.22,.71),vec3(.86,.43,1.1),.7*depth+.3*breath);
+        c += vec3(.78,.41,.33)*ember;
+        a = .73*body+.136*mist+.062*lip;
+    } else {
+        c += vec3(.88,.80,.99)*(1.08*crest+.19*whirl.r*(.25+density));
+        c += vec3(.53,.71,1.12)*(.24*mist+.35*lip+.26*silk);
+        c += vec3(.91,.42,.18)*focus*(.54*crest+.29*lip);
+        c += vec3(1.13,.78,.53)*(.54*ember+.91*veil.b+.73*whirl.b);
+    }
+    // The two sides of a translucent section share one optical budget.
+    float facing = .86+.14*sin(angle);
+    float alpha = min(echo ? .25 : .69, a*facing*(.92+.08*breath));
+    float hot = echo ? .53 : .14+.79*crest+.31*lip+.13*silk+.12*focus+.37*ember;
+    finishLayer(c,alpha,control,hot);
 }

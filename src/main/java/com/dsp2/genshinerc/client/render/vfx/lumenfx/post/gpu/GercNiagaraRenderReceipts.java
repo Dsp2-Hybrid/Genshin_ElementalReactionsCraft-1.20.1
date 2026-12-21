@@ -42,6 +42,13 @@ public final class GercNiagaraRenderReceipts {
     private static final Map<Long, Receipt> RECEIPTS =
             new HashMap<>();
 
+    private static long vesperStyles, vesperBlooms;
+    private static long lastVesperStyle = Long.MIN_VALUE, lastVesperBloom = Long.MIN_VALUE;
+
+    public static synchronized String vesperStatus() {
+        return "Vesper GPU | styleFrames=" + vesperStyles + " bloomFrames=" + vesperBlooms;
+    }
+
     private static long captures;
     private static long styleApplications;
     private static long bloomApplications;
@@ -89,10 +96,20 @@ public final class GercNiagaraRenderReceipts {
                             plan
                     );
 
-            if (entry == null
-                    || !entry.profile().equals(profile)) {
-                continue;
+            if (entry == null) continue;
+            if (entry.source().equals(com.dsp2.genshinerc.client.render.vfx.lumenfx.GercNiagaraRegistry.VESPER_ORBIT.source())
+                    && GercNiagaraBatchRuns.profile(entry, frame).equals(profile)) {
+                if (styleApplied && lastVesperStyle != frameSequence) {
+                    vesperStyles++;
+                    lastVesperStyle = frameSequence;
+                }
+                if (bloomApplied && lastVesperBloom != frameSequence) {
+                    vesperBlooms++;
+                    lastVesperBloom = frameSequence;
+                }
             }
+            // Renderer overrides must not replace the owner's light colour receipt.
+            if (!entry.profile().equals(profile)) continue;
 
             long id = entry.instanceId();
 

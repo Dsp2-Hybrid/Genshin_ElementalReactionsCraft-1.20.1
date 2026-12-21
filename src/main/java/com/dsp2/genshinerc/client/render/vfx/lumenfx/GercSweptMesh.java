@@ -100,6 +100,42 @@ public final class GercSweptMesh {
     private static long renderedQuads;
     private static long rejectedSegments;
 
+    // Opt-in: record one local swing for an exact replay of the EF edge window, not a circular stand-in.
+    private static long traceUntil;
+    private static int traceFrames;
+    private static Track traced;
+    private static Vec3 traceOrigin;
+
+    static void armVesperTrace() {
+        traced = null;
+        traceOrigin = null;
+        traceUntil = clock + 200;
+        traceFrames = 12;
+    }
+
+    private static void trace(Track track, float start, float end, float fade, float partial) {
+        if (traceFrames == 0 || track.info == null || track.owner != Minecraft.getInstance().player
+                || track.edges.size() > 512 || (traced != null && traced != track)) return;
+        if (traced == null) {
+            traced = track;
+            traceOrigin = track.edges.get(0).start;
+        }
+        if (traceOrigin == null) return;
+        var data = new StringBuilder();
+        for (var edge : track.edges) {
+            if (edge == null || !finite(edge.start) || !finite(edge.end)) return;
+            for (var p : new Vec3[]{edge.start,edge.end}) {
+                data.append(Math.round((p.x-traceOrigin.x)*4096)).append(',')
+                        .append(Math.round((p.y-traceOrigin.y)*4096)).append(',')
+                        .append(Math.round((p.z-traceOrigin.z)*4096)).append(',');
+            }
+        }
+        LOGGER.info("[VesperTrace] frame={} t={} start={} end={} fade={} range={},{} origin={} pack={} edges4096={}",
+                12-traceFrames,clock+partial,start,end,fade,track.sheet.base(),track.sheet.tip(),
+                track.anchor.offset(track.edges.get(0)),worldFrame!=null,data);
+        traceFrames--;
+    }
+
     private static int lastQuads;
     private static int lastTracks;
 
@@ -113,7 +149,8 @@ public final class GercSweptMesh {
         private final List<TrailEdge> edges;
 
         private GercSlashTrails.Sheet sheet;
-        private Object particle;
+        private GercVesperPath.Anchor anchor;
+        private List<GercVesperPath.Stroke> geometry;
         private long updated;
         private float correction;
 
@@ -194,10 +231,12 @@ public final class GercSweptMesh {
             track = new Track(owner, info, edges);
 
             track.sheet = binding;
-            track.particle = key;
+            if (binding != null && binding.palette() == GercSlashTrails.Palette.VESPER)
+                track.anchor = new GercVesperPath.Anchor();
             TRACKS.put(key, track);
         }
 
+        if (track.anchor != null) track.anchor.capture(edges, binding);
         track.updated = clock;
 
         track.correction = Float.isFinite(correction)
@@ -228,6 +267,11 @@ public final class GercSweptMesh {
         }
 
         clock++;
+        if (clock > traceUntil || traceFrames == 0) {
+            traceFrames = 0;
+            traced = null;
+            traceOrigin = null;
+        }
 
         Iterator<Track> iterator =
                 TRACKS.values().iterator();
@@ -494,6 +538,8 @@ public final class GercSweptMesh {
         int before = lastQuads;
         Map<GercSlashTrails.Palette, List<Track>> groups = new LinkedHashMap<>();
         for (Track track : tracks) {
+            // Built once in the colour pass and replayed unchanged into the matching emission target.
+            track.geometry = null;
             groups.computeIfAbsent(track.sheet.palette(), ignored -> new ArrayList<>()).add(track);
         }
         boolean hasVesper = groups.containsKey(GercSlashTrails.Palette.VESPER);
@@ -529,8 +575,8 @@ public final class GercSweptMesh {
                     if (vesperType != null) {
                         // The existing glow API rejects external FBOs and mismatched depth targets.
                         // Never redirect a shaderpack's pass. Replay already has its own visible material.
-                        GercSweptGlow.use(GercSweptGlow.builder().intensity(worldFrame == null ? .40f : .18f)
-                                .radius(1.88f).threshold(.53f).tint(.89f,.94f,1f));
+                        GercSweptGlow.use(GercSweptGlow.builder().intensity(worldFrame == null ? .49f : .29f)
+                                .radius(2.07f).threshold(.39f).tint(.89f,.94f,1f));
                         sheetGlow(groups, pose, camera, partial, type, vesperType, GercSlashTrails.Palette.VESPER);
                     }
                 }
@@ -658,7 +704,6 @@ public final class GercSweptMesh {
         int count=0;
         double arc=0, next=.12;
         int node=0;
-        boolean vesper = sheet.palette() == GercSlashTrails.Palette.VESPER;
         int steps=Mth.clamp((int)Math.ceil((end-start)*3),10,144);
         for(int i=0;i<=steps;i++) {
             float u=(float)i/steps;
@@ -682,7 +727,7 @@ public final class GercSweptMesh {
                 double w=Math.min(.194,length*.112);
                 Vec3 r=side.scale(w),q=oldSide==null?r:oldSide.scale(w);
                 float alpha=fade*(float)Math.sin(Math.PI*u);
-                if(worldFrame!=null && sheet.palette()!=GercSlashTrails.Palette.VESPER) {
+                if(worldFrame!=null) {
                     float a0=fade*(float)Math.sin(Math.PI*(i-1)/steps);
                     float along=6f+(float)(i-1)/steps;
                     vertex(out,pose,eye,previous.subtract(q),along,0,1,1,1,a0);
@@ -694,8 +739,8 @@ public final class GercSweptMesh {
                 oldSide=side;
                 if(arc>=next && node<14) {
                     Vec3 normal=shaft.cross(velocity).normalize();
-                    double lift = vesper ? .135+.108*Math.sin(node*4.1) : .11+.07*Math.sin(node*4.1);
-                    double height = vesper ? Math.min(.44,length*.27) : Math.min(.24,length*.14);
+                    double lift = .11+.07*Math.sin(node*4.1);
+                    double height = Math.min(.24,length*.14);
                     Vec3 p=center.add(shaft.scale(lift)).add(normal.scale(height*Math.cos(node*2.15)));
                     if(star!=null && node%4!=0 && star.distanceTo(p)<length*.72) {
                         Vec3 v=p.subtract(star).cross(eye.subtract(p)).normalize().scale(.011);
@@ -720,25 +765,6 @@ public final class GercSweptMesh {
                             vertex(out,pose,eye,lobe,8,.5f,light,.72f,1,alpha);
                             vertex(out,pose,eye,gem.subtract(pole),8,1,.46f,.48f,.94f,alpha);
                             vertex(out,pose,eye,other,8,.5f,.77f,light,1,alpha);
-                            count++;
-                        }
-                    }
-                    if (vesper && normal.lengthSqr() > .2) {
-                        // Stable node IDs keep the escaping, counter-rotating motes attached during interpolation.
-                        for (int dust = 0; dust < 4; ++dust) {
-                            double seed = node*2.39996 + dust*1.618;
-                            double rotation = seed + time*(dust%2 == 0 ? .15 : -.12);
-                            Vec3 drift = normal.scale(Math.cos(rotation)).add(velocity.normalize().scale(.66*Math.sin(rotation)));
-                            Vec3 loc = center.add(shaft.scale(.13*Math.cos(seed)-.02))
-                                    .add(drift.scale(Math.min(.40,length*(.105+.045*dust))));
-                            double radius = Math.min(.063, length*(.013+.006*dust));
-                            Vec3 h = right.scale(radius), v = up.scale(radius);
-                            float glow = alpha*(float)(.58+.33*Math.sin(rotation*1.76));
-                            float warm = dust==1 ? 1f : .57f;
-                            vertex(out,pose,eye,loc.subtract(h).subtract(v),14,0,warm,.78f,1f,glow);
-                            vertex(out,pose,eye,loc.subtract(h).add(v),14,1,warm,.78f,1f,glow);
-                            vertex(out,pose,eye,loc.add(h).add(v),15,1,warm,.78f,1f,glow);
-                            vertex(out,pose,eye,loc.add(h).subtract(v),15,0,warm,.78f,1f,glow);
                             count++;
                         }
                     }
@@ -838,14 +864,11 @@ public final class GercSweptMesh {
         }
 
         if (track.sheet != null && track.sheet.palette() == GercSlashTrails.Palette.VESPER) {
-            int links = constellation(edges, start, end, fade, track.sheet, pose, consumer, camera, clock + partial);
-            // EF owns the weapon frame. Reuse the closed UE cross sections for late shaderpack replay
-            // and when the independently audited native pack isn't installed. Never mix in Electric.
-            boolean nativeDraw = GercNiagaraTrails.hasVesper(track.particle);
-            // A small world-space contribution remains even for a running native instance.
-            // Native CPU Niagara can use its own facing and width rather than both EF endpoints.
-            return links + GercVesperSweep.draw(edges, start, end, fade * (nativeDraw ? (worldFrame != null ? .58f : .26f) : 1f),
-                    track.sheet, pose, consumer, camera, clock + partial);
+            if (track.geometry == null) {
+                track.geometry = GercVesperPath.build(edges, start, end, track.sheet, track.anchor);
+                if (traceFrames > 0) trace(track, start, end, fade, partial);
+            }
+            return GercVesperSweep.draw(track.geometry, fade, pose, consumer, camera, clock + partial);
         }
         if (track.sheet != null && track.sheet.palette()==GercSlashTrails.Palette.ASTRAL && GercSlashTrails.nativeRibbon())
             return constellation(edges,start,end,fade,track.sheet,pose,consumer,camera,clock);
@@ -1127,6 +1150,9 @@ public final class GercSweptMesh {
     ) {
         TRACKS.clear();
         currentLevel = null;
+        traceFrames = 0;
+        traced = null;
+        traceOrigin = null;
         previewSheet(null);
     }
 }

@@ -61,6 +61,8 @@ public final class GercNiagaraTrails {
         private Vec3 lastTip;
         private long vesperRevision = -1;
         private boolean vesperPack;
+        private List<GercVesperPath.Point> orbitKeys = List.of();
+        private final GercNiagaraLights bladeLight;
 
         private Vec3[] starts = new Vec3[0];
         private Vec3[] ends = new Vec3[0];
@@ -81,6 +83,9 @@ public final class GercNiagaraTrails {
             this.hand = hand;
             this.profile = profile;
             this.instance = instance;
+            // The orbit's textures are masks, not a light palette. Retain the single cool blade light.
+            bladeLight = profile.trail() == GercNiagaraRegistry.VESPER_ORBIT
+                    ? new GercNiagaraLights(GercNiagaraRegistry.VESPER.light()) : null;
         }
 
         private void accept(
@@ -92,6 +97,13 @@ public final class GercNiagaraTrails {
             starts = startPositions.toArray(Vec3[]::new);
             ends = endPositions.toArray(Vec3[]::new);
 
+            if (bladeLight != null) {
+                var keys = new ArrayList<GercVesperPath.Point>(starts.length);
+                for (int i=0; i<starts.length; i++) {
+                    keys.add(new GercVesperPath.Point(starts[i],ends[i].subtract(starts[i]),0));
+                }
+                orbitKeys = keys;
+            }
             lastSampleTick = clock;
             updateInterval = Math.max(1, interval);
 
@@ -142,6 +154,12 @@ public final class GercNiagaraTrails {
                     fraction
             );
 
+            if (bladeLight != null && right > left) {
+                var curve = GercVesperPath.sample(orbitKeys,left,fraction);
+                base = curve.root();
+                tip = curve.at(1.);
+            }
+
             Vec3 adjustedBase = base.lerp(
                     tip,
                     profile.baseFraction()
@@ -156,7 +174,7 @@ public final class GercNiagaraTrails {
                 instance.setPosition(adjustedBase.lerp(adjustedTip, .81D));
                 return;
             }
-            boolean vesper = profile.trail() == GercNiagaraRegistry.VESPER;
+            boolean vesper = profile.trail() == GercNiagaraRegistry.VESPER_ORBIT;
             if (vesper || profile.trail() == GercNiagaraRegistry.ASTRAL_NATIVE) {
                 if (vesper) {
                     boolean pack = GercShaderpackDetection.last().shaderpack();
@@ -178,14 +196,19 @@ public final class GercNiagaraTrails {
                 Vec3 normal=tangent.cross(axis).normalize();
                 if (lastTip!=null) phase+=Math.min(.85,velocity.length()/len*3.1);
                 lastTip=adjustedTip;
-                double radius=vesper ? Math.min(.35,len*(.137+.043*Math.sin(phase*.69))) : Math.min(.28,len*.135);
+                if (vesper) {
+                    // The accents system has GPU sparks/dust/streaks and a CPU helix, no wide ribbon.
+                    // Keep the orbit clear of the crest while leaving the light on the blade itself.
+                    double radius=Math.min(.32,len*(.16+.037*Math.sin(phase*.69)));
+                    Vec3 drift=normal.scale(radius*Math.cos(phase)).add(tangent.scale(radius*.55*Math.sin(phase)));
+                    instance.setPosition(adjustedBase.lerp(adjustedTip,.80+.115*Math.sin(phase*.83)).add(drift));
+                    bladeLight.update(adjustedBase.lerp(adjustedTip,.62));
+                    return;
+                }
+                double radius=Math.min(.28,len*.135);
                 Vec3 drift=normal.scale(radius*Math.cos(phase)).add(tangent.scale(radius*.68*Math.sin(phase)));
                 if (stars != null && stars.alive()) {
-                    double orbit = vesper ? .743+.163*Math.sin(phase*.83) : .82+.105*Math.sin(phase);
-                    stars.setPosition(adjustedBase.lerp(adjustedTip,orbit).add(drift));
-                } else if (vesper && stars != null) {
-                    stars = null;
-                    configureVesper(GercShaderpackDetection.inspect().shaderpack());
+                    stars.setPosition(adjustedBase.lerp(adjustedTip,.82+.105*Math.sin(phase)).add(drift));
                 }
                 instance.setBladeSegment(adjustedBase,adjustedTip);
                 return;
@@ -229,26 +252,17 @@ public final class GercNiagaraTrails {
         private void configureVesper(boolean pack) {
             GercSlashTrails.configureVesperPost(pack);
             for (var layer : GercVesperMaterial.Layer.values()) {
+                if (layer == GercVesperMaterial.Layer.BASE || layer == GercVesperMaterial.Layer.ECHO) continue;
                 var settings = GercVesperMaterial.get(layer);
                 float gain = settings.gain(pack);
-                // Zero energy on an alpha ribbon must not leave a black silhouette.
-                float opacity = gain == 0f ? 0f : settings.opacity();
-                boolean motes = switch (layer) {
-                    case SPARK, DUST, STREAK -> true;
-                    default -> false;
-                };
-                // Only the primary sprite materials read .w as an enable flag, not the glow weight.
-                if (layer != GercVesperMaterial.Layer.HELIX)
-                    instance.setRendererVector(layer.variable, gain, opacity, settings.speed(),
-                            motes && stars != null ? 0f : 1f);
-                if (stars != null && (motes || layer == GercVesperMaterial.Layer.HELIX))
-                    stars.setRendererVector(layer.variable, gain, opacity, settings.speed(), 1f);
+                instance.setRendererVector(layer.variable, gain, gain==0f ? 0f : settings.opacity(), settings.speed(), 1f);
             }
             vesperPack = pack;
             vesperRevision = GercVesperMaterial.revision();
         }
 
         private void stop() {
+            if (bladeLight != null) bladeLight.close();
             if (stars != null) stars.stop(GercNiagaraRuntime.EndReason.ATTACK_FINISHED);
             instance.stop(
                     GercNiagaraRuntime.EndReason.ATTACK_FINISHED
@@ -407,9 +421,7 @@ public final class GercNiagaraTrails {
                     instance.setMaterialParameters(pack ? 1.15f : .91f,0f,0f,track.stars==null ? -80f : -81f);
                 }
 
-                if (profile.trail() == GercNiagaraRegistry.VESPER) {
-                    track.stars = GercNiagaraRuntime.spawn(GercNiagaraRegistry.VESPER_ORBIT,
-                            level, origin, GercNiagaraRuntime.Channel.COMBAT);
+                if (profile.trail() == GercNiagaraRegistry.VESPER_ORBIT) {
                     track.configureVesper(GercShaderpackDetection.inspect().shaderpack());
                 }
 
@@ -458,6 +470,7 @@ public final class GercNiagaraTrails {
             } catch (RuntimeException | LinkageError error) {
                 failedTrails++;
 
+                if (track.bladeLight != null) track.bladeLight.close();
                 if (track.stars != null) track.stars.stop(GercNiagaraRuntime.EndReason.UPDATE_FAILED);
                 track.instance.stop(
                         GercNiagaraRuntime.EndReason.UPDATE_FAILED
@@ -502,15 +515,10 @@ public final class GercNiagaraTrails {
         TRACKS.clear();
     }
 
-    static boolean hasVesper(Object key) {
-        Track track = TRACKS.get(key);
-        return track != null && track.profile.trail() == GercNiagaraRegistry.VESPER && track.instance.alive();
-    }
-
     static int activeVesper() {
         int result = 0;
         for (var track : TRACKS.values()) {
-            if (track.profile.trail() == GercNiagaraRegistry.VESPER && track.instance.alive()) result++;
+            if (track.profile.trail() == GercNiagaraRegistry.VESPER_ORBIT && track.instance.alive()) result++;
         }
         return result;
     }

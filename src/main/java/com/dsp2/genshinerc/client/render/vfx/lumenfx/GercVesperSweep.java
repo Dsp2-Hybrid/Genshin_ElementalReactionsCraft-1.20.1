@@ -2,13 +2,9 @@ package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
-import yesman.epicfight.client.particle.AbstractTrailParticle.TrailEdge;
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.RandomAccess;
 
 /** EF playback of the two closed /Game/GERC/VFX/Weapons/SlashTrail/VesperBloom ribbon profiles. */
 final class GercVesperSweep {
@@ -106,95 +102,152 @@ final class GercVesperSweep {
         GercSweptMesh.vertex(out, pose, eye, centre.add(right).subtract(up), channel + 1, 0, 1, 1, 1, fade);
     }
 
-    static int draw(List<TrailEdge> edges, float start, float end, float fade, GercSlashTrails.Sheet sheet,
-                    PoseStack.Pose pose, VertexConsumer out, Vec3 eye, double time) {
-        var path = edges instanceof RandomAccess ? edges : new ArrayList<>(edges);
-        int steps = Mth.clamp((int)Math.ceil((end-start)*2), 24, 80);
-        Vec3 lastMid = null, lastNormal = null;
-        Ring body = null, echo = null;
-        int count = 0;
-        Ring[] comets = new Ring[3];
-        int previousEdge = -1;
-        double arc = 0;
-        for (int i = 0; i <= steps; ++i) {
-            float u = (float)i/steps;
-            double sample = start + (end-start)*u;
-            int left = Math.min(path.size()-2, (int)sample);
-            var a = path.get(left);
-            var b = path.get(left+1);
-            for (int k = previousEdge + 1; previousEdge >= 0 && k < left; k++) {
-                if (!GercSweptMesh.valid(path.get(k), path.get(k+1)) || !GercSweptMesh.continuous(path.get(k), path.get(k+1))) {
-                    body = echo = null;
-                    lastMid = lastNormal = null;
-                    break;
+    private static Vec3 normal(List<GercVesperPath.Point> points, int index, Vec3 axis, Vec3 last) {
+        int end=points.size()-1;
+        Vec3 travel=points.get(Math.min(end,index+2)).at(.78).subtract(points.get(Math.max(0,index-2)).at(.78));
+        Vec3 candidate=axis.cross(travel);
+        Vec3 carried=last==null ? Vec3.ZERO : last.subtract(axis.scale(last.dot(axis))).normalize();
+        if (candidate.lengthSqr()<Math.max(1.e-8,.016*travel.lengthSqr())) {
+            if (carried.lengthSqr()>.5) return carried;
+            return axis.cross(Math.abs(axis.y)<.85 ? new Vec3(0,1,0) : new Vec3(1,0,0)).normalize();
+        }
+        candidate=candidate.normalize();
+        if (carried.lengthSqr()<.5) return candidate;
+        if (carried.dot(candidate)<0) candidate=candidate.scale(-1);
+        return carried.lerp(candidate,.32).normalize();
+    }
+
+    private static void point(VertexConsumer out, PoseStack.Pose pose, Vec3 eye, Vec3 p,
+                              int layer, double size, float opacity) {
+        Vec3 view=eye.subtract(p).normalize();
+        Vec3 right=(Math.abs(view.y)>.94 ? new Vec3(1,0,0) : new Vec3(0,1,0)).cross(view).normalize().scale(size);
+        Vec3 up=view.cross(right);
+        GercSweptMesh.vertex(out,pose,eye,p.subtract(right).subtract(up),layer,0,1,1,1,opacity);
+        GercSweptMesh.vertex(out,pose,eye,p.subtract(right).add(up),layer,1,1,1,1,opacity);
+        GercSweptMesh.vertex(out,pose,eye,p.add(right).add(up),layer+1,1,1,1,1,opacity);
+        GercSweptMesh.vertex(out,pose,eye,p.add(right).subtract(up),layer+1,0,1,1,1,opacity);
+    }
+
+    // Lit miniatures sit outside the lip. The view and light affect shading, not their positions.
+    private static int planet(VertexConsumer out, PoseStack.Pose pose, Vec3 eye, Vec3 centre,
+                              Vec3 light, double radius, float alpha, boolean amber) {
+        Vec3 view=eye.subtract(centre).normalize();
+        Vec3 right=(Math.abs(view.y)>.94 ? new Vec3(1,0,0) : new Vec3(0,1,0)).cross(view).normalize();
+        Vec3 up=view.cross(right);
+        Vec3 direction=light.subtract(centre);
+        Vec3 across=direction.subtract(view.scale(direction.dot(view)));
+        if (across.lengthSqr()<1.e-6) across=right;
+        Vec3 sun=across.normalize().subtract(view.scale(.32)).normalize();
+        Vec3[] rim=new Vec3[14];
+        for (int i=0;i<rim.length;i++) {
+            double a=2*Math.PI*i/rim.length;
+            rim[i]=right.scale(Math.cos(a)).add(up.scale(Math.sin(a)));
+        }
+        Vec3[] last=null;
+        for (int band=0;band<=4;band++) {
+            double a=band*Math.PI/8;
+            Vec3[] next=new Vec3[rim.length];
+            for (int i=0;i<rim.length;i++) next[i]=view.scale(Math.cos(a)).add(rim[i].scale(Math.sin(a)));
+            if (last!=null) for (int i=0;i<rim.length;i++) {
+                int k=(i+1)%rim.length;
+                for (Vec3 n : new Vec3[]{last[i],last[k],next[k],next[i]}) {
+                    float sunward=(float)Math.max(0,n.dot(sun)), edge=(float)(1.-Math.max(0,n.dot(view)));
+                    GercSweptMesh.vertex(out,pose,eye,centre.add(n.scale(radius)),24,edge,sunward,amber?1:0,1,alpha);
                 }
             }
-            previousEdge = left;
-            if (!GercSweptMesh.valid(a,b) || !GercSweptMesh.continuous(a,b)) {
-                body = echo = null;
-                lastMid = lastNormal = null;
-                continue;
+            last=next;
+        }
+        return 4*rim.length;
+    }
+
+    private static int satellites(List<GercVesperPath.Point> points, Vec3[] normals, double origin,
+                                  PoseStack.Pose pose, VertexConsumer out, Vec3 eye, double time, float fade) {
+        int last=points.size()-1;
+        double length=points.get(last).distance();
+        double scale=Math.min(2.,points.get(last/2).span().length());
+        double spacing=Math.max(.24,.30*scale);
+        int first=(int)Math.ceil(origin/spacing-.35), count=0;
+        Vec3 prior=null;
+        for (int n=first; n<first+14; n++) {
+            double d=(n+.35)*spacing-origin;
+            if (d>=length) break;
+            double u=Math.max(0,d/length), t=u*last;
+            int k=Math.min(last-1,(int)t);
+            var a=points.get(k);var b=points.get(k+1);
+            Vec3 span=a.span().lerp(b.span(),t-k);
+            Vec3 normal=normals[k].lerp(normals[k+1],t-k).normalize();
+            double phase=n*2.39+time*.047;
+            float alpha=fade*(float)Math.min(1.,Math.sin(Math.PI*u)*2.1);
+            Vec3 lip=a.at(.955).lerp(b.at(.955),t-k);
+            Vec3 star=lip.add(span.scale(.043+.054*Math.sin(n*4.1)))
+                    .add(normal.scale(scale*(.13*Math.sin(.87*n+time*.043)+.044*Math.sin(phase))));
+            if (prior!=null && n%4!=0 && star.distanceTo(prior)<1.86*spacing) {
+                Vec3 w=star.subtract(prior).cross(eye.subtract(star)).normalize().scale(.0065);
+                GercSweptMesh.vertex(out,pose,eye,prior.subtract(w),3,0,1,1,1,alpha);
+                GercSweptMesh.vertex(out,pose,eye,prior.add(w),3,1,1,1,1,alpha);
+                GercSweptMesh.vertex(out,pose,eye,star.add(w),3,1,1,1,1,alpha);
+                GercSweptMesh.vertex(out,pose,eye,star.subtract(w),3,0,1,1,1,alpha);
+                count++;
             }
-            Vec3 root = a.start.lerp(b.start, sample-left);
-            Vec3 tip = a.end.lerp(b.end, sample-left);
-            Vec3 span = tip.subtract(root).scale(sheet.tip()-sheet.base());
-            double length = span.length();
-            if (length < .01) { body = echo = null; lastMid = lastNormal = null; continue; }
-            Vec3 axis = span.scale(1/length);
-            Vec3 mid = root.lerp(tip, sheet.base()).add(span.scale(.50));
-            Vec3 travel = lastMid == null ? b.end.subtract(a.end) : mid.subtract(lastMid);
-            if (lastMid != null && travel.length() > .54*length+.16) {
-                body = echo = null; lastMid = lastNormal = null;
+            point(out,pose,eye,star,4,Math.min(.113,scale*.069)*(.83+.17*Math.sin(phase*1.7)),alpha);
+            prior=star;count++;
+            if (n%4==1) {
+                Vec3 planet=lip.add(span.scale(.047+.074*Math.sin(phase)))
+                        .add(normal.scale(scale*(.166+.056*Math.cos(phase))*(n%8==1 ? -1 : 1)));
+                count+=planet(out,pose,eye,planet,lip,scale*(.025+.007*Math.sin(n*1.53)),alpha,n%8!=1);
             }
-            if (lastMid != null && travel.lengthSqr() < 1e-10) continue;
-            if (lastMid == null) {
-                arc = 0;
-                java.util.Arrays.fill(comets, null);
-                travel = b.end.subtract(a.end);
+            for (int i=0;i<3;i++) {
+                double orbit=phase+i*2.094+time*.051;
+                Vec3 p=lip.add(span.scale(-.083+.132*Math.sin(orbit)))
+                        .add(normal.scale(scale*(.19+.047*i)*Math.cos(orbit)));
+                point(out,pose,eye,p,14,(.012+i*.006)*scale,alpha*.67f);count++;
             }
-            if (lastMid != null) arc += travel.length();
-            Vec3 normal = axis.cross(travel);
-            if (normal.lengthSqr() < 1e-8) {
-                normal = lastNormal == null ? Vec3.ZERO : lastNormal.subtract(axis.scale(lastNormal.dot(axis)));
-                if (normal.lengthSqr() < 1e-8)
-                    normal = axis.cross(Math.abs(axis.y) < .85 ? new Vec3(0,1,0) : new Vec3(1,0,0));
-            }
-            normal = normal.normalize();
-            if (lastNormal != null) {
-                if (normal.dot(lastNormal) < 0) normal = normal.scale(-1);
-                Vec3 blend = lastNormal.lerp(normal, .47);
-                normal = blend.subtract(axis.scale(blend.dot(axis))).normalize();
-            }
-            double envelope = Math.sqrt(Math.max(0., Math.sin(Math.PI*u)));
-            double phase = 4.23*arc - time*.137;
-            double depth = Math.min(length, 2.35) * (.38+.62*envelope);
-            Vec3 pivot = mid.add(normal.scale(.026*depth*Math.sin(phase)));
-            Vec3 scale = span.scale(.55+.45*envelope);
-            pivot = pivot.add(span.subtract(scale).scale(.32));
-            Ring next = ring(BODY, pivot, scale, normal.scale(depth), u, arc);
-            count += connect(out,pose,eye,body,next,10,fade);
-            body = next;
-            // Shorter independent wake: precess about the blade with a different rate and radius.
-            float v = (u-.30f)/.70f;
-            if (v >= 0) {
-                double swirl = phase*.79 + .62;
-                Vec3 center = pivot.add(normal.scale(depth*(.15+.22*Math.cos(swirl))))
-                        .add(span.scale(.056*Math.sin(swirl)));
-                Ring wake = ring(ECHO, center, scale, normal.scale(depth), v, arc);
-                count += connect(out,pose,eye,echo,wake,12,fade);
-                echo = wake;
-            }
-            for (int k = 0; k < comets.length; k++) {
-                Ring head = comet(k, pivot, scale, normal, depth, arc, u, time);
-                if (head != null) count += connect(out, pose, eye, comets[k], head, k == 1 ? 18 : 16, fade);
-                if (head != null && comets[k] != null && comets[k].age < .69 && head.age >= .69) {
-                    spark(comets[k], head, k == 1 ? 22 : 20, depth, pose, out, eye, fade * (float)envelope);
-                    count++;
+        }
+        return count;
+    }
+
+    static int draw(List<GercVesperPath.Stroke> strokes, float fade, PoseStack.Pose pose,
+                    VertexConsumer out, Vec3 eye, double time) {
+        int count=0;
+        for (var stroke : strokes) {
+            var points=stroke.points();int last=points.size()-1;
+            Vec3[] normals=new Vec3[points.size()];
+            Ring body=null, echo=null;
+            Ring[] comets=new Ring[3];
+            double length=points.get(last).distance();
+            double blade=points.get(last/2).span().length();
+            float opacity=fade*(float)Math.min(1.,length/Math.max(.16,.42*blade));
+            if (opacity<.005f) continue;
+            for (int i=0;i<=last;i++) {
+                var x=points.get(i);Vec3 span=x.span();
+                float u=(float)i/last;
+                double arc=stroke.origin()+x.distance();
+                Vec3 normal=normal(points,i,span.normalize(),i>0?normals[i-1]:null);
+                normals[i]=normal;
+                double swell=Math.pow(Math.max(0.,Math.sin(Math.PI*u)),.56);
+                double phase=2.26*arc-time*.081;
+                double depth=Math.min(Math.min(span.length(),2.05),length*.83)*(.24+.76*swell);
+                Vec3 width=span.scale((.30+.54*swell)*(.965+.035*Math.cos(phase)));
+                Vec3 pivot=x.at(.968).subtract(width.scale(.50)).add(normal.scale(.017*depth*Math.sin(phase)));
+                Ring next=ring(BODY,pivot,width,normal.scale(.86*depth),u,arc);
+                count+=connect(out,pose,eye,body,next,10,opacity);body=next;
+                float v=(u-.18f)/.77f;
+                if (v>=0 && v<=1) {
+                    double twist=phase*.62+1.23;
+                    Vec3 centre=x.at(.58+.095*Math.sin(twist)).add(normal.scale(depth*(.15+.22*Math.cos(twist))));
+                    Ring wake=ring(ECHO,centre,width.scale(.84),normal.scale(depth),v,arc);
+                    count+=connect(out,pose,eye,echo,wake,12,opacity);echo=wake;
                 }
-                comets[k] = head;
+                for (int k=0;k<comets.length;k++) {
+                    Ring head=comet(k,pivot,width,normal,depth,arc,u,time);
+                    if (head!=null) count+=connect(out,pose,eye,comets[k],head,k==1?18:16,opacity);
+                    if (head!=null && comets[k]!=null && comets[k].age<.69 && head.age>=.69) {
+                        spark(comets[k],head,k==1?22:20,depth,pose,out,eye,opacity*(float)swell);count++;
+                    }
+                    comets[k]=head;
+                }
             }
-            lastNormal = normal;
-            lastMid = mid;
+            count+=satellites(points,normals,stroke.origin(),pose,out,eye,time,opacity);
         }
         return count;
     }
