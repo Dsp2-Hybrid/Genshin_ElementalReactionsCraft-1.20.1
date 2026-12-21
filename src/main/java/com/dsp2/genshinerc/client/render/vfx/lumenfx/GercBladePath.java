@@ -132,6 +132,85 @@ final class GercBladePath {
         return n;
     }
 
+    // Solve (I - h * D2) x = input on equally spaced stations. Fixed ends are the
+    // visible EF samples, not extrapolated handles. Reuse the factorization for every
+    // coordinate and pass: O(n), including very short and very densely sampled swings.
+    private static void diffuse(double[][] channels, double sigma) {
+        int last=channels[0].length-1;
+        int passes=4;
+        double h=sigma*sigma/(2.*passes);
+        double[] inverse=new double[last];
+        for (int i=1;i<last;i++) inverse[i]=1./(1.+2.*h-h*h*inverse[i-1]);
+        for (double[] x : channels) {
+            for (int pass=0;pass<passes;pass++) {
+                for (int i=1;i<last;i++) x[i]=(x[i]+h*x[i-1])*inverse[i];
+                for (int i=last-1;i>0;i--) x[i]+=h*inverse[i]*x[i+1];
+            }
+        }
+    }
+
+    // Round a turn over a physical distance, rather than forcing the rendered lip through
+    // every EF knot. The same spatial kernel filters the grip, unit blade direction
+    // and their dot product. Work relative to the first grip even far from world zero.
+    private static List<Point> fair(List<Point> samples, double length, double blade) {
+        int last=samples.size()-1;
+        Vec3 origin=samples.get(0).root;
+        double[][] v=new double[7][last+1];
+        for (int i=0;i<=last;i++) {
+            Point p=samples.get(i);
+            Vec3 c=p.root.subtract(origin), axis=p.span.normalize();
+            v[0][i]=c.x; v[1][i]=c.y; v[2][i]=c.z;
+            v[3][i]=axis.x; v[4][i]=axis.y; v[5][i]=axis.z;
+            v[6][i]=c.dot(axis);
+        }
+        // A soft minimum avoids changing the amount of rounding abruptly as the tail expires.
+        double radius=.44*blade;
+        double ratio=radius/(.21*length);
+        double sigma=radius/Math.sqrt(Math.sqrt(1.+ratio*ratio*ratio*ratio));
+        diffuse(v,sigma*last/length);
+        var curve=new ArrayList<Point>(last+1);
+        curve.add(samples.get(0));
+        double distance=0;
+        for (int i=1;i<=last;i++) {
+            Point p=samples.get(i);
+            Vec3 axis=new Vec3(v[3][i],v[4][i],v[5][i]);
+            if (i<last && axis.lengthSqr()>.01 && axis.dot(p.span)>0.) {
+                Vec3 grip=new Vec3(v[0][i],v[1][i],v[2][i]);
+                // Local rotation: grip ~ pivot + lever * axis. Cov(grip, axis) / Var(axis)
+                // estimates the signed lever without a weapon-specific pivot. Restore only
+                // the lost radial component; a pure translation retains the rounded corner.
+                double variance=Math.max(0.,1.-axis.lengthSqr());
+                double lever=(v[6][i]-grip.dot(axis))/(variance+1.e-7);
+                double reach=p.span.length();
+                lever=Math.max(-reach,Math.min(.7*reach,lever));
+                Vec3 unit=axis.normalize();
+                Vec3 correction=unit.subtract(axis).scale(lever);
+                p=new Point(origin.add(grip).add(correction),unit.scale(reach),0);
+            }
+            distance+=metric(curve.get(i-1),p);
+            curve.add(new Point(p.root,p.span,distance));
+        }
+        // Corner cutting changes speed. Re-space the finished rails so section widths,
+        // normals, UVs and satellite positions all see the same distance parameter.
+        return resample(curve,distance,last);
+    }
+
+    private static List<Point> resample(List<Point> curve, double length, int count) {
+        var result=new ArrayList<Point>(count+1);
+        result.add(curve.get(0));
+        int at=1;
+        for (int k=1;k<count;k++) {
+            double arc=length*k/count;
+            while (at<curve.size()-1 && curve.get(at).distance<arc) at++;
+            Point a=curve.get(at-1), b=curve.get(at);
+            double t=(arc-a.distance)/Math.max(1.e-12,b.distance-a.distance);
+            Vec3 span=a.span.lerp(b.span,t).normalize().scale(a.span.length()*(1-t)+b.span.length()*t);
+            result.add(new Point(a.root.lerp(b.root,t),span,arc));
+        }
+        result.add(curve.get(curve.size()-1));
+        return result;
+    }
+
     static List<Stroke> build(List<TrailEdge> edges, float start, float end, float base, float tip, Anchor anchor) {
         var result = new ArrayList<Stroke>();
         if (edges.size()<2 || edges.size()>512 || !(end>start) || !Float.isFinite(start)
@@ -198,39 +277,8 @@ final class GercBladePath {
             int reserve=Math.min(budget/3,remaining*6);
             int count=Math.min(budget-reserve,Math.max(20,target));
             budget-=count;
-            var samples=new ArrayList<Point>(count+1);
-            int at=1;
-            for (int k=0;k<=count;k++) {
-                double arc=length*k/count;
-                while (at<dense.size()-1 && dense.get(at).distance<arc) at++;
-                Point a=dense.get(at-1),b=dense.get(at);
-                double t=(arc-a.distance)/(b.distance-a.distance);
-                samples.add(new Point(a.root.lerp(b.root,t),a.span.lerp(b.span,t).normalize().scale(
-                        a.span.length()*(1-t)+b.span.length()*t),arc));
-            }
-            // A short, symmetric spatial filter removes EF tick kinks. Do not lag the tip or tail.
-            int width=Math.min(8,Math.min(count/5,Math.max(1,(int)Math.round(.108*blade*count/length))));
-            var smooth=new ArrayList<Point>(samples);
-            for (int k=1;k<count;k++) {
-                int w=Math.min(width,Math.min(k,count-k));
-                Point x=samples.get(k); Vec3 dr=Vec3.ZERO,ds=Vec3.ZERO;
-                double weight=0;
-                for (int n=-w;n<=w;n++) {
-                    double f=w+1-Math.abs(n);Point y=samples.get(k+n);
-                    dr=dr.add(y.root.subtract(x.root).scale(f));ds=ds.add(y.span.scale(f));weight+=f;
-                }
-                if (ds.lengthSqr()<1.e-8) continue;
-                Vec3 average=ds.normalize().scale(x.span.length());
-                double correction=dr.length()/weight+average.distanceTo(x.span);
-                double blend=Math.min(1.,.045*x.span.length()/Math.max(EPS,correction));
-                smooth.set(k,new Point(x.root.add(dr.scale(blend/weight)),x.span.lerp(average,blend).normalize().scale(x.span.length()),x.distance));
-            }
-            double measured=0;
-            for (int i=1;i<=count;i++) {
-                Point x=smooth.get(i);
-                measured+=metric(smooth.get(i-1),x);
-                smooth.set(i,new Point(x.root,x.span,measured));
-            }
+            var smooth=fair(resample(dense,length,count),length,blade);
+            double measured=smooth.get(count).distance;
             if (measured>.01) result.add(new Stroke(smooth,origin));
         }
         return result;
