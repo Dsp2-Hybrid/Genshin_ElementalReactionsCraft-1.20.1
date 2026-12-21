@@ -4,7 +4,7 @@
 
 ## 从这里开始
 
-1. 读本文件；再按任务查同目录的 [ue2mc.txt](ue2mc.txt)（库、材质保护、Publisher、ABI）、[ue5.5auto_workflow.txt](ue5.5auto_workflow.txt)（编辑器自动化）及 [bb_blender_ef_workflow.txt](bb_blender_ef_workflow.txt)（骨骼、动作、主副手和轨迹）。用户要实际制作就不要止于方案。先记录 git status、当前提交、UE Build.version、目标目录、已有资产与本地修改。只检查要改的文件，不要 reset，也不要因为 HEAD 更新而退出。
+1. 读本文件；再按任务查同目录的 [ue2mc.txt](ue2mc.md)（库、材质保护、Publisher、ABI）、[ue5.5auto_workflow.txt](ue5.5auto_workflow.txt)（编辑器自动化）及 [bb_blender_ef_workflow.txt](bb_blender_ef_workflow.txt)（骨骼、动作、主副手和轨迹）。用户要实际制作就不要止于方案。先记录 git status、当前提交、UE Build.version、目标目录、已有资产与本地修改。只检查要改的文件，不要 reset，也不要因为 HEAD 更新而退出。
 2. 首先确认目标：**连续能量面、离面装饰、独立旧电弧**是不同任务。同一几何换色，优先使用材质预设；想改轮廓、流动语言、空间运动或装饰类型才新建主题。每轮至少交付来源标明的预览、可编辑资产或明确标为未执行的源码、检查结果和最短复验命令。
 3. 用本轮能访问的 MCP 清单确认实际工具，不猜测端口。优先让已授权 UE MCP 读取版本、列出目标资产和依赖、抓取视口；节点编辑必须有回读或日志验证。Blender MCP 可做模型/轨迹原型和镜头构图。没有合适工具就直接走 Editor Only C++ 插件、Commandlet、PowerShell 和本地编译器，不依赖模拟点击、不写二进制结构。剪贴板方案只在同版本真实样本验证后使用。不要自动安装不可信扩展或对外开放编辑器。
 4. 本轮未明确允许时，不修改 UE 工程或 .uasset、不启动 UE、不编译插件、不写预览库、不批准/发布、不编译启动 Minecraft。已打开的编辑器有未保存内容时不强关。隔离验证优先使用同版本单独的项目宿主，不向它迁入用户无关内容。
