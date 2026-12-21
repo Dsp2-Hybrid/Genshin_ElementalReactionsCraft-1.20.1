@@ -506,6 +506,12 @@ public final class GercNiagaraTrails {
         TRACKS.clear();
     }
 
+    static void clearVesperOrbit() {
+        for (var track : new ArrayList<>(TRACKS.values())) {
+            if (track.profile.trail()==GercNiagaraRegistry.VESPER_ORBIT) finish(track.key);
+        }
+    }
+
     static int activeVesper() {
         int result = 0;
         for (var track : TRACKS.values()) {

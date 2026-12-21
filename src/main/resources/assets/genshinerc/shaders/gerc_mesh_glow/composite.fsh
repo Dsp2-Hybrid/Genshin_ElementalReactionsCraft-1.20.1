@@ -41,6 +41,14 @@ void main() {
         glow = mix(glow, glow * mix(vec3(1.09,.85,.96),vec3(.71,.91,1.17),cool).rgb, .69);
     }
 
+    if (WideBand > 1.5) {
+        // Only the third scale carries an opalescent, wider penumbra. Never sample the scene.
+        float energy = max(glow.r,max(glow.g,glow.b));
+        vec3 tint = mix(vec3(.61,.64,1.13), vec3(.52,.86,1.12),smoothstep(.012,.16,energy));
+        glow = mix(glow,energy*tint,.56);
+        glow *= 1. + .58*(1.-smoothstep(.01,.15,energy));
+    }
+
     float peak = max(
         glow.r,
         max(glow.g, glow.b)

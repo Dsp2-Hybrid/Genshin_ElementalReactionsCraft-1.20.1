@@ -45,6 +45,7 @@ public final class GercSweptGlow {
         LIMIT(5f, 0.1f, 32f),
         ITERATIONS(2f, 1f, 5f),
         HALO(0f, 0f, 1f), // optional energy split between a tight core and a broader halo
+        VEIL(0f, 0f, 1f), // fraction of HALO reserved for a third, softer, colour-graded lobe
         RED(1f, 0f, 3f),
         GREEN(1f, 0f, 3f),
         BLUE(1f, 0f, 3f);
@@ -175,6 +176,9 @@ public final class GercSweptGlow {
 
     private static String state = "DISABLED";
     private static String lastPass = "NONE";
+    private static int lastBands;
+    private static boolean screenComposite;
+    private static float lastIntensity, lastThreshold;
 
     private GercSweptGlow() {
     }
@@ -263,6 +267,11 @@ public final class GercSweptGlow {
             return;
         }
 
+        // On normalized main targets distribute glow into remaining channel headroom instead of
+        // clipping sunlit sand to white. HDR float targets retain the scene-linear additive path.
+        screenComposite = profile.get(Param.VEIL)>0f && profile.get(Param.HALO)>0f
+                && glGetFramebufferAttachmentParameteri(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0,
+                    GL_FRAMEBUFFER_ATTACHMENT_COMPONENT_TYPE)==GL_UNSIGNED_NORMALIZED;
         int depth = main.getDepthTextureId();
 
         if (depth <= 0 || !glIsTexture(depth)) {
@@ -357,6 +366,9 @@ public final class GercSweptGlow {
                 return;
             }
 
+            lastBands = 0;
+            lastIntensity = profile.get(Param.INTENSITY);
+            lastThreshold = profile.get(Param.THRESHOLD);
             postProcess(currentFramebuffer);
 
             lastPass = state = "ACTIVE";
@@ -499,10 +511,11 @@ public final class GercSweptGlow {
 
             float halo = profile.get(Param.HALO);
             float resolution = halo > 0 ? Math.min(2.25f,Math.max(.80f,height/830f)) : 1f;
-            if (halo > 0) passes = Math.max(passes, 2);
+            float veil = halo > 0 ? profile.get(Param.VEIL) : 0;
+            if (halo > 0) passes = Math.max(passes, veil > 0 ? 3 : 2);
             for (int index = 0; index < passes; index++) {
                 float radius = profile.get(Param.RADIUS) * resolution
-                        * (halo > 0 && index > 0 ? 2.65f : 1f + index * .55f);
+                        * (veil > 0 && index >= 2 ? 4.92f : halo > 0 && index > 0 ? 2.65f : 1f + index * .55f);
 
                 uniform1(
                         blurProgram,
@@ -547,16 +560,17 @@ public final class GercSweptGlow {
                 );
 
                 draw();
-                if (index == 0 && halo > 0 && halo < 1f) {
-                    // Reuse the floating point ping/pong targets; never recapture the world or the particles.
-                    compositeBand(destination, 1f-halo, false);
+                float share = index==0 && halo>0 ? 1f-halo : index==1 && veil>0 ? halo*(1f-veil) : 0f;
+                if (share>0f) {
+                    // One HDR capture; composite each spatial scale before reusing the same two targets.
+                    compositeBand(destination, share, index);
                     glDisable(GL_BLEND);
                     glViewport(0, 0, halfWidth, halfHeight);
                     glUseProgram(blurProgram);
                 }
             }
 
-            compositeBand(destination, halo > 0 ? halo : 1f, halo > 0);
+            compositeBand(destination, veil>0 ? halo*veil : halo>0 ? halo : 1f, veil>0 ? 2 : halo>0 ? 1 : 0);
         } finally {
             glBindSampler(0, oldSampler);
 
@@ -591,7 +605,8 @@ public final class GercSweptGlow {
         }
     }
 
-    private static void compositeBand(int destination, float weight, boolean wide) {
+    private static void compositeBand(int destination, float weight, int band) {
+        lastBands++;
         glBindFramebuffer(
                 GL_DRAW_FRAMEBUFFER,
                 destination
@@ -614,7 +629,7 @@ public final class GercSweptGlow {
         uniform1(
                 compositeProgram,
                 "Intensity",
-                profile.get(Param.INTENSITY) * weight
+                profile.get(Param.INTENSITY) * weight * (screenComposite && band>0 ? 1.43f : 1f)
         );
 
         uniform1(
@@ -629,7 +644,7 @@ public final class GercSweptGlow {
                 profile.get(Param.PROTECTION)
         );
 
-        uniform1(compositeProgram, "WideBand", wide ? 1f : 0f);
+        uniform1(compositeProgram, "WideBand", band);
 
         int tint = glGetUniformLocation(
                 compositeProgram,
@@ -651,7 +666,7 @@ public final class GercSweptGlow {
         );
 
         glBlendFuncSeparate(
-                GL_ONE,
+                screenComposite && band>0 ? GL_ONE_MINUS_DST_COLOR : GL_ONE,
                 GL_ONE,
                 GL_ZERO,
                 GL_ONE
@@ -1213,6 +1228,7 @@ public final class GercSweptGlow {
     public static String status() {
         return "enabled=" + enabled
                 + " state=" + state + " lastPass=" + lastPass
+                + " screen=" + screenComposite + " lastBands=" + lastBands + " lastGain=" + lastIntensity + " lastThreshold=" + lastThreshold
                 + " failed=" + failed
                 + " size=" + width + "x" + height
                 + " frames=" + frames

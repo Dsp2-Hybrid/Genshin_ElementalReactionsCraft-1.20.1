@@ -13,9 +13,13 @@ uniform mat4 ProjMat;
 out vec2 meshUv;
 out vec4 meshColor;
 out float arcLength;
+out vec2 patchCorner;
+flat out vec2 patchWarp;
 
 void main() {
-    arcLength = float(UV2.x) / 512.0;
+    arcLength = (float(UV2.x & 65535) + 65536.*float(UV2.y & 65535))/2048.;
+    patchCorner=vec2(UV1 & ivec2(1));
+    patchWarp=vec2(UV1 >> ivec2(1))/8192.;
     meshUv = UV0;
     meshColor = Color;
 

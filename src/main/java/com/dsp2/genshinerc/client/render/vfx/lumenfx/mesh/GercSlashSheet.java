@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh;
 
 import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercVesperMaterial;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercSlashTrails;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
@@ -48,6 +49,7 @@ public final class GercSlashSheet extends RenderType {
             var value = GercVesperMaterial.get(layer);
             vesper.safeGetUniform(layer.uniform).set(value.gain(pack), value.opacity(), value.speed(), value.glow());
         }
+        vesper.safeGetUniform("SurfaceOnly").set(GercSlashTrails.vesperView()==GercSlashTrails.VesperView.SURFACE ? 1f : 0f);
         emission(false);
         return VESPER;
     }
@@ -149,4 +151,3 @@ public final class GercSlashSheet extends RenderType {
         return TYPE;
     }
 }
-

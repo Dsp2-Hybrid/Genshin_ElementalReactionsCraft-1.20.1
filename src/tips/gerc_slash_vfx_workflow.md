@@ -166,3 +166,10 @@ GercNiagaraPostApi.bindRenderer(source, dust, GercNiagaraPostApi.chain().exposur
 **复查。** 同一组 7 个非均匀合成关键点，最大相邻刀尖方向改变量 R2 2.50° → R3 1.50°，指标受采样密度影响，不代表 FPS 或游戏实测。离屏检查 5 种刀长、短收刀、极短移动、主/副轨、转向、断段、静止、重复渲染不增粒子及寿命；不同切面需额外检查内侧自交、远近、多人与性能。工作区 `work/vesper/r3` 和 `outputs/Vesper-R3`。未做 R3 Gradle build 或替换；用户仓库持续更新，以当前 SHA 和日志为准。若实际姿态仍折叠，用 `/gerctrail trace` 后挥刀并读取 `[VesperTrace]`，按最新类适配回放，不要让用户逐武器配置。
 
 R3 离线轨迹回放入口：在本次任务目录运行 `work/vesper/r3/replay.py <latest.log>`；已用合成日志检查输入解析与几何重放。此次游戏日志没有 `[VesperTrace]` 实际坐标，不能将探针称为实战录像。
+
+## Vesper R4 · 曲面和 UV 先于材质（源码与离屏，不是部署）
+
+- 现象：亮背景的转向处有尖角、内侧有斜块，锋口在几何边界突然结束。不要把“中心线平滑”当成“网格连续”。先用同样的根尖、视角和时间窗口拆看无纹理截面、着色无泛光、主体泛光、完整装饰。游戏里 `/gerctrail vesper` 之后再 `/gerctrail view surface`（纯曲面）、`view base`（无装饰有网格光）、`view raw`（装饰保留，关 Vesper 网格光，不强关 Niagara 后处理）、`view full`（默认）。切换时只清 Vesper 的伴随实例，等上一刀余辉消退。`/gerctrail status` 中 ACTIVE 与 lastBands=3、frames 增量才表示三次网格合成成功；screen=true 表示归一化主颜色缓冲的外晕使用余量混合。GPU styleFrames/bloomFrames 是独立的 Niagara 回执。外部 FBO/深度不兼容时继续跳过，严禁抢绑主帧缓冲或修改全局色调。
+- `GercBladePath` 提供武器共用历史；`GercBladeSurface` 负责体积刀带的实际网格。UE 14/8 点是控制多边形，按周期三次 B 样条生成 28/12 点，控制截面的中心、宽和厚一起按物理距离平滑，保端点，不跨断轨。按成形后的正反肩线弯折局部插入成排截面（每段最多 64 排）；同帧主绘和发光用同一份 Grid，结束释放。V 取真实横向位置，U 沿已生成的肩线重测。UV1 利用 NO_OVERLAY 传角标及局部扭曲，UV2 两个 short 传累计距离 ×2048。片元依赖 MC 四边形的 00→11 对角拆分做局部逆双线性校正。非共面用局部近似，退化/翻转回退；不得承诺消除所有相机投影自交。若格式/索引变化，要同步改 Java、VSH、FSH 及探针。
+- 颜色：亮脊内移到截面宽度约 77%，为外端羽化留空间；按真实几何入射和朝向衰减，刀腹只托中间色。`GercVesperMaterial.setBloom(boolean, Profile)` 可改普通和光影的专属参数；手动网格配置优先。三层光共享同一份 RGBA16F 发光和临时缓冲，第三层独立染色；归一化目标只给外两层使用 GL_ONE_MINUS_DST_COLOR，浮点目标保留加法。新 WISP 是离面螺旋短管，NOVA 是相交星芒，属于 MC 程序化发射器，各有材质/光能参数，未新增 UE 资产。仍只给原生 Accents 传四个已声明的变量。星辰、尘、流光用 bindRenderer 的不同 Style/Bloom；不要把参数设置或预览称作游戏实测。
+- 核验目录 `outputs/Vesper-R4`，工作区 `work/vesper/r4`。合成急弯最外轨最大相邻方向差 20.39° → 4.50°，160 → 204 区间；近景另一条 2.86° → 2.88°，并非所有路径都有收益。更多四边形与第三轮模糊需实机检查开销。验证闭合、边共享、UV 单调、退化分支、10 材质通道、颜色与发光复用、近景透视和明暗场。原始截图无 trace，无法判断真实采样、渲染排序和光影包最终曝光。下次 `/gerctrail trace` 后挥刀，`work/vesper/r4/replay.py <latest.log>` 重建记录几何；日志不含镜头/场景。未运行 Gradle、未启动或替换游戏。没有改动既有 Niagara 审批资产。公开资料检索未取得可核验正文，本轮结论以本机源码、技能与对照为准。

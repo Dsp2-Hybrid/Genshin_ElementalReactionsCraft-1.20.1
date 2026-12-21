@@ -176,6 +176,36 @@
         3.1,
         1
       ]
+    },
+    {
+      "name": "SurfaceOnly",
+      "type": "float",
+      "count": 1,
+      "values": [
+        0
+      ]
+    },
+    {
+      "name": "VesperWisp",
+      "type": "float",
+      "count": 4,
+      "values": [
+        0.97,
+        0.87,
+        3.2,
+        1
+      ]
+    },
+    {
+      "name": "VesperNova",
+      "type": "float",
+      "count": 4,
+      "values": [
+        1.12,
+        0.98,
+        4.9,
+        1
+      ]
     }
   ],
   "blend": {

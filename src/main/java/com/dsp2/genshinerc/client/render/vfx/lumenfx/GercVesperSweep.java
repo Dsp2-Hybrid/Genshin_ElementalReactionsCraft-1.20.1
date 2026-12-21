@@ -37,51 +37,25 @@ final class GercVesperSweep {
 
     private GercVesperSweep() {}
 
-    private record Ring(Vec3[] vertices, float age, double distance, float side) {}
+    private static final GercBladeSurface MAIN = new GercBladeSurface(BODY, 28);
+    private static final GercBladeSurface WAKE = new GercBladeSurface(ECHO, 12);
 
-    private static Ring ring(double[][] shape, Vec3 mid, Vec3 axis, Vec3 normal, float age, double arc, float side) {
-        Vec3[] points = new Vec3[shape.length];
-        for (int i = 0; i < points.length; ++i) {
-            points[i] = mid.add(axis.scale(shape[i][0])).add(normal.scale(shape[i][1]));
-        }
-        return new Ring(points, age, arc, side);
-    }
-
-    private static void vertex(VertexConsumer out, PoseStack.Pose pose, Vec3 eye, Ring ring, int index,
-                               int layer, float opacity) {
-        var point = ring.vertices[index % ring.vertices.length];
-        // UV0: lifetime + azimuth. UV2.x is a signed short carrying scale-normalized arc length, not a light map.
-        out.vertex(pose.pose(), (float)(point.x-eye.x), (float)(point.y-eye.y), (float)(point.z-eye.z))
-                .color(ring.side, 1f, 1f, opacity).uv(layer + ring.age, (float)index/ring.vertices.length)
-                .overlayCoords(0, 0).uv2((int)Math.min(32767, Math.round(512*ring.distance)), 0)
-                .normal(pose.normal(), 0f, 1f, 0f).endVertex();
-    }
-
-    private static int connect(VertexConsumer out, PoseStack.Pose pose, Vec3 eye, Ring a, Ring b,
-                               int layer, float opacity) {
-        if (a == null) return 0;
-        for (int i = 0; i < a.vertices.length; ++i) {
-            vertex(out, pose, eye, a, i, layer, opacity);
-            vertex(out, pose, eye, a, i+1, layer, opacity);
-            vertex(out, pose, eye, b, i+1, layer, opacity);
-            vertex(out, pose, eye, b, i, layer, opacity);
-        }
-        return a.vertices.length;
-    }
+    record Geometry(GercBladeSurface.Grid body, GercBladeSurface.Grid echo,
+                    GercBladePath.Stroke stroke, Vec3[] normals, float alpha) {}
 
     // Shrink only the inside of a bend where the inner rail is about to turn back.
     // Matching the two motion vectors is more robust than an angle-only rule near the hilt.
     private static double[] widths(List<GercBladePath.Point> points, double blade, double length) {
         int last=points.size()-1;
         double[] limits=new double[last+1];
-        double reach=Math.min(1.,Math.sqrt(length/(.82*blade)));
+        double reach=Math.min(1.,length/(.79*blade));
         for (int i=0;i<=last;i++) {
             var a=points.get(Math.max(0,i-3));var b=points.get(Math.min(last,i+3));
             Vec3 outer=b.at(.97).subtract(a.at(.97));
             Vec3 turn=b.span().subtract(a.span());
             double slope=outer.dot(turn)/Math.max(1.e-9,outer.lengthSqr());
             // At most 85% of the local radius; retain a legible narrow core for a sheathing flick.
-            limits[i]=Math.min(.18+.66*reach,Math.max(.13,.85/Math.max(1.,slope)));
+            limits[i]=Math.min(.055+.785*reach,Math.max(.09,.85/Math.max(1.,slope)));
         }
         // Propagate restrictions both ways: a one-sample pinch should not become a sharp notch.
         for(int i=1;i<=last;i++) limits[i]=Math.min(limits[i],limits[i-1]+.028);
@@ -178,49 +152,57 @@ final class GercVesperSweep {
         return count;
     }
 
-    static int draw(List<GercBladePath.Stroke> strokes, float fade, PoseStack.Pose pose,
-                    VertexConsumer out, Vec3 eye, double time) {
-        return draw(strokes,fade,pose,out,eye,time,false);
-    }
-
-    static int draw(List<GercBladePath.Stroke> strokes, float fade, PoseStack.Pose pose,
-                    VertexConsumer out, Vec3 eye, double time, boolean volt) {
-        int count=0;
+    static List<Geometry> prepare(List<GercBladePath.Stroke> strokes, Vec3 eye, double time) {
+        var result = new java.util.ArrayList<Geometry>(strokes.size());
         for (var stroke : strokes) {
             var points=stroke.points();int last=points.size()-1;
             Vec3[] normals=GercBladePath.normals(points);
-            Ring body=null, echo=null;
             double length=points.get(last).distance();
             double blade=points.get(last/2).span().length();
+            if (blade<.001 || length<.01) continue;
             double[] widthLimit=widths(points,blade,length);
             double scale=GercBladePath.textureScale(blade);
-            float opacity=fade*(float)Math.min(1.,Math.sqrt(length/Math.max(.12,.39*blade)));
-            if (opacity<.005f) continue;
+            float opacity=(float)Math.min(1.,Math.sqrt(length/Math.max(.12,.39*blade)));
+            var rows=new GercBladeSurface.Row[points.size()];
+            var tail=new java.util.ArrayList<GercBladeSurface.Row>();
+            double tailStart=0;
             for (int i=0;i<=last;i++) {
-                var x=points.get(i);Vec3 span=x.span();
-                float u=(float)(x.distance()/length);
+                var x=points.get(i);
+                double u=x.distance()/length;
                 double arc=(stroke.origin()+x.distance())/scale;
-                Vec3 normal=normals[i];
-                double swell=Math.sin(Math.PI*u);
-                double phase=1.77*arc-time*.076;
-                double depth=Math.min(span.length(),Math.min(2.35,length*1.22))*(.11+.89*swell);
-                Vec3 width=span.scale(widthLimit[i]*(.13+.87*swell));
-                Vec3 lip=x.at(.968);
-                Vec3 pivot=lip.subtract(width.scale(.50)).add(normal.scale(.013*depth*Math.sin(phase)));
-                // A closed section has two flanks. Share a single crest across them, including at grazing incidence.
-                float side=(float)(.5+.5*Math.max(-1.,Math.min(1.,normal.dot(eye.subtract(lip).normalize()))));
-                Ring next=ring(BODY,pivot,width,normal.scale(.78*depth),u,arc,side);
-                count+=connect(out,pose,eye,body,next,volt ? 32 : 10,opacity);body=next;
-                float v=(u-.16f)/.78f;
-                if (v>=0 && v<=1) {
-                    double twist=phase*.58+1.23;
-                    Vec3 centre=lip.subtract(width.scale(.60-.075*Math.sin(twist)))
-                            .add(normal.scale(depth*(.16+.19*Math.cos(twist))));
-                    Ring wake=ring(ECHO,centre,width.scale(.68),normal.scale(depth),v,arc,side);
-                    count+=connect(out,pose,eye,echo,wake,volt ? 34 : 12,opacity);echo=wake;
+                double swell=Math.sin(Math.PI*u),phase=1.42*arc-time*.064;
+                // Thickness must shrink with the inner rail at a tight turn, not bulge through it.
+                double depth=Math.min(Math.min(x.span().length(),length*1.08),2.35)
+                        *(.14+.86*swell)*Math.min(1.,widthLimit[i]/.57);
+                Vec3 width=x.span().scale(widthLimit[i]*(.17+.83*swell));
+                Vec3 lip=x.at(.983);
+                Vec3 pivot=lip.subtract(width.scale(.49));
+                rows[i]=new GercBladeSurface.Row(pivot,width,normals[i].scale(.72*depth));
+                if (u>.13 && u<.93 && length>.30*blade) {
+                    if(tail.isEmpty()) tailStart=x.distance();
+                    double twist=.61*phase+1.21;
+                    Vec3 centre=lip.subtract(width.scale(.60-.061*Math.sin(twist)))
+                            .add(normals[i].scale(depth*(.13+.19*Math.cos(twist))));
+                    tail.add(new GercBladeSurface.Row(centre,width.scale(.67),normals[i].scale(depth)));
                 }
             }
-            if (!volt) count+=satellites(points,normals,stroke.origin(),pose,out,eye,time,opacity);
+            var body=MAIN.prepare(rows,stroke.origin(),length,blade,scale,eye);
+            var echo=tail.size()<5 ? null : WAKE.prepare(tail.toArray(GercBladeSurface.Row[]::new),
+                    stroke.origin()+tailStart,length*.80,blade,scale,eye);
+            result.add(new Geometry(body,echo,stroke,normals,opacity));
+        }
+        return result;
+    }
+
+    static int draw(List<Geometry> prepared, float fade, PoseStack.Pose pose,
+                    VertexConsumer out, Vec3 eye, double time, boolean volt, boolean accents) {
+        int count=0;
+        for(var geometry:prepared) {
+            float alpha=fade*geometry.alpha;
+            count+=MAIN.draw(geometry.body,volt?32:10,alpha,pose,out,eye);
+            if(geometry.echo!=null) count+=WAKE.draw(geometry.echo,volt?34:12,alpha,pose,out,eye);
+            if(!volt && accents) count+=satellites(geometry.stroke.points(),geometry.normals,
+                    geometry.stroke.origin(),pose,out,eye,time,alpha);
         }
         return count;
     }

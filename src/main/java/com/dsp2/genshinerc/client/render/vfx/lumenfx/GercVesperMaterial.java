@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow;
 import java.util.EnumMap;
 import java.util.Objects;
 
@@ -14,7 +15,9 @@ public final class GercVesperMaterial {
         HELIX("VesperHelix", .91f, .91f, .68f, .64f),
         // Procedural mesh channels stay local to the EF replay, not Niagara user variables.
         PRISM("VesperPrism", 1.05f, 1.13f, .95f, 2.7f),
-        CRESCENT("VesperCrescent", .98f, 1.07f, .86f, 3.1f);
+        CRESCENT("VesperCrescent", .98f, 1.07f, .86f, 3.1f),
+        WISP("VesperWisp", .91f, 1.01f, .88f, 3.6f),
+        NOVA("VesperNova", 1.13f, 1.18f, .96f, 5.1f);
 
         public final String uniform;
         public final String variable;
@@ -46,6 +49,24 @@ public final class GercVesperMaterial {
     private static long revision;
 
     private GercVesperMaterial() {}
+
+    private static final GercSweptGlow.Profile DAY = scattering(.91f);
+    private static final GercSweptGlow.Profile PACK = scattering(.57f);
+    private static GercSweptGlow.Profile day = DAY, pack = PACK;
+
+    private static GercSweptGlow.Profile scattering(float strength) {
+        return GercSweptGlow.builder().intensity(strength).radius(1.72f).threshold(.225f)
+                .tint(.84f,.915f,1f).with(GercSweptGlow.Param.HALO,.78f)
+                .with(GercSweptGlow.Param.VEIL,.58f).with(GercSweptGlow.Param.KNEE,.22f)
+                .with(GercSweptGlow.Param.PROTECTION,1.27f).with(GercSweptGlow.Param.SATURATION,1.16f);
+    }
+
+    public static GercSweptGlow.Profile bloom(boolean shaderpack) { return shaderpack ? pack : day; }
+    public static void setBloom(boolean shaderpack, GercSweptGlow.Profile profile) {
+        Objects.requireNonNull(profile);
+        if (shaderpack) pack=profile; else day=profile;
+    }
+    public static void resetBloom() { day=DAY; pack=PACK; }
 
     public static Settings get(Layer layer) { return OVERRIDES.getOrDefault(layer, layer.defaults); }
     public static void set(Layer layer, Settings value) {

@@ -18,6 +18,11 @@ uniform vec4 VesperPrism;
 in vec2 meshUv;
 in vec4 meshColor;
 in float arcLength;
+in vec2 patchCorner;
+flat in vec2 patchWarp;
+uniform float SurfaceOnly;
+uniform vec4 VesperWisp;
+uniform vec4 VesperNova;
 out vec4 fragColor;
 
 void finishLayer(vec3 rgb, float alpha, vec4 controls, float hot) {
@@ -33,15 +38,54 @@ void finishLayer(vec3 rgb, float alpha, vec4 controls, float hot) {
     fragColor = vec4(light, min(coverage, 1.));
 }
 
+// Invert a bilinear patch instead of interpolating two independent affine triangles.
+// For the 00->11 split, min(s,t) is the triangle's 11 weight. The correction is zero
+// along all four boundaries, so adjacent cells keep their common UVs.
+vec3 surfaceCoordinates() {
+    vec3 raw=vec3(meshUv,arcLength);
+    vec2 a=dFdx(patchCorner), b=dFdy(patchCorner);
+    vec3 dx=dFdx(raw),dy=dFdy(raw);
+    float det=a.x*b.y-a.y*b.x;
+    if (abs(det)<1.e-10 || dot(patchWarp,patchWarp)<1.e-10) return raw;
+    vec2 st=clamp(patchCorner,0.,1.);
+    vec2 p=st+patchWarp*min(st.x,st.y);
+    vec2 q=st;
+    for (int i=0;i<3;i++) {
+        vec2 error=q+patchWarp*(q.x*q.y)-p;
+        float jac=1.+dot(patchWarp,q.yx);
+        if(jac<.12) return raw;
+        q=clamp(q-error+patchWarp*(dot(error,q.yx)/jac),0.,1.);
+    }
+    vec2 f=q-st;
+    return raw+(dx*(b.y*f.x-b.x*f.y)+dy*(a.x*f.y-a.y*f.x))/det;
+}
+
 void main() {
+    vec3 coords=surfaceCoordinates();
+    vec2 uv=coords.xy;
+    float arc=coords.z;
+    if (meshUv.x>37.5) {
+        vec2 q=abs(vec2(meshUv.x-38.5,meshUv.y-.5))*2.;
+        float k=exp(-5.9*q.y-3.0*q.x)+.51*exp(-dot(q,q)*7.);
+        float star=.76+.24*cos(GercTime*VesperNova.z+3.*q.x);
+        finishLayer(mix(vec3(.96,.43,.18),vec3(2.1,1.72,1.32),min(1.,k)),min(1.,k*star),VesperNova,2.6);
+        return;
+    }
+    if (meshUv.x>35.5) {
+        float u=clamp(meshUv.x-36.,0.,1.);
+        float flash=.5+.5*cos(4.5*u-GercTime*VesperWisp.z+6.283185*meshUv.y);
+        vec3 ice=mix(vec3(.26,.33,.86),vec3(.83,1.38,1.96),flash);
+        finishLayer(ice,sin(3.141593*u)*(.24+.62*u),VesperWisp,1.89);
+        return;
+    }
     if (meshUv.x > 31.5) {
         bool wake=meshUv.x>33.5;
-        float u=clamp(meshUv.x-(wake ? 34. : 32.),0.,1.);
-        float phi=meshUv.y*6.2831853;
+        float u=clamp(uv.x-(wake ? 34. : 32.),0.,1.);
+        float phi=uv.y*6.2831853;
         float r=.5-.5*cos(phi);
         float side=smoothstep(-.38,.38,(2.*meshColor.r-1.)*sin(phi));
         float t=GercTime*1.06;
-        float haze=texture(Sampler2,vec2(arcLength*.64-t*.47,2.*meshUv.y)).r;
+        float haze=texture(Sampler2,vec2(arc*.64-t*.47,2.*uv.y)).r;
         float life=smoothstep(0.,.22,u)*(1.-smoothstep(.78,1.,u));
         float soft=smoothstep(.18,.76,r)*(1.-smoothstep(.83,.999,r));
         float ridge=exp(-pow(abs(r-.827)/(.087+.02*haze),2.));
@@ -105,49 +149,57 @@ void main() {
         return;
     }
 
-    bool echo = meshUv.x > 11.5;
-    vec4 control = echo ? VesperEcho : VesperBase;
-    float u = clamp(meshUv.x-(echo ? 12. : 10.),0.,1.);
-    float az = meshUv.y;
-    float angle = 6.2831853*az;
-    float radius = .5-.5*cos(angle);
-    float t = GercTime * control.z;
-    // A physical distance along the stroke and a periodic cross-section. The cross flow bends
-    // around the blade instead of mapping one column through its entire thickness.
-    float s = arcLength / (echo ? 1.17 : 1.68);
-    float wave=.045*sin(4.6*s-1.4*t+angle)+.039*cos(7.2*s+1.7*t-angle);
-    vec2 uv=vec2(s+.09*sin(angle+1.4*t),az*2.+wave);
-    float puff=texture(Sampler2,uv+vec2(-.33,-.08)*t).r;
-    float noise=texture(Sampler3,uv+vec2(.39,.17)*t).r;
-    vec3 whirl=texture(Sampler1,uv+vec2(echo ? .67 : -.92,.17)*t+.068*vec2(noise,-puff)).rgb;
-    float cloud=smoothstep(.06,.88,.44*whirl.g+.36*puff+.20*noise);
-    vec3 shape=echo ? texture(Sampler4,vec2(u,az)).rgb : texture(Sampler0,vec2(u,az)).rgb;
-    float life=smoothstep(0.,.26,u)*(1.-smoothstep(.78,1.,u));
-    float aa=min(.075,fwidth(radius)*.68);
-    float facing=smoothstep(-.36,.36,(2.*meshColor.r-1.)*sin(angle));
-    float grazing=1.-smoothstep(.04,.54,abs(2.*meshColor.r-1.));
-    float feather=smoothstep(.17,.62,radius)*(1.-smoothstep(.861-aa,.997,radius));
-    float breath=.5+.5*cos(2.45*s-3.2*t);
-    float fill=life*feather*(.23+.13*cloud+.046*breath);
-    float bed=fill+shape.r*(.17+.11*cloud);
-    if (echo) {
-        vec3 wake=mix(vec3(.17,.19,.53),vec3(.75,.34,.84),.27+.54*cloud);
-        finishLayer(wake,bed*(.17+.25*facing),control,.47);
+    bool echo=meshUv.x>11.5;
+    vec4 control=echo ? VesperEcho : VesperBase;
+    float u=clamp(uv.x-(echo?12.:10.),0.,1.);
+    float angle=uv.y*6.2831853;
+    float r=.5-.5*cos(angle);
+    float t=GercTime*control.z;
+    float flank=(2.*meshColor.r-1.)*sin(angle);
+    float nearSide=smoothstep(-.32,.32,flank);
+    float incidence=smoothstep(.012,.38,meshColor.g);
+    float life=smoothstep(0.,.245,u)*(1.-smoothstep(.79,1.,u));
+    float inside=smoothstep(.06,.69,r);
+    float outside=1.-smoothstep(.745,.993,r);
+    float coverage=life*inside*outside;
+    if (SurfaceOnly>.5) {
+        if(echo) discard;
+        fragColor=vec4(mix(vec3(.37,.085,.35),vec3(.47,.78,1.),r),coverage*meshColor.a*(.28+.53*nearSide));
         return;
     }
-    // One broad, filtered luminous ridge. Only the near flank carries full energy.
-    // Turbulence modulates the translucent nebula, never cuts grooves into the ridge.
-    float width=.079+.012*breath+aa;
-    float x=(radius-(.849+.018*sin(4.*u+.34)+.008*(puff-.3)))/width;
-    float ridge=exp(-x*x)*life*feather;
-    float focus=exp(-pow(abs((u-.68-.095*sin(3.*t))/.23),2.));
-    float crest=ridge*(.11+.89*facing+.24*grazing);
-    vec3 dusk=mix(vec3(.25,.11,.48),vec3(.91,.32,.52),.15+.65*cloud);
-    vec3 blue=mix(vec3(.19,.34,.80),vec3(.43,.69,1.05),cloud);
-    vec3 color=mix(dusk,blue,smoothstep(.49,.89,radius)*.76+.23*shape.b);
-    color+=vec3(.19,.13,.25)*whirl.r*feather+vec3(.13,.052,.094)*cloud*feather;
-    color=mix(color,vec3(.48,.65,1.),crest*.80);
-    color+=vec3(.79,.76,.91)*crest+vec3(.36,.18,.05)*crest*focus;
-    float alpha=bed*(.49+.52*facing)+.33*crest;
-    finishLayer(color,min(.73,alpha),control,.23+.76*crest+.14*focus);
+    // The shoulder sits well inside the real outer boundary so the fade has room even without bloom.
+    float s=arc/(echo ? 1.34:1.82);
+    vec2 flow=vec2(s-.43*t+.066*sin(angle+.69*t),uv.y*2.+.052*sin(s*4.-t));
+    float puff=texture(Sampler2,flow*vec2(.82,1.)+vec2(.0,-.08)*t).r;
+    float noise=texture(Sampler3,flow+vec2(.58,.13)*t).r;
+    vec3 whirl=texture(Sampler1,flow+vec2(-.26,.17)*t+.07*vec2(noise,-puff)).rgb;
+    vec3 mask=echo ? texture(Sampler4,vec2(u,uv.y)).rgb : texture(Sampler0,vec2(u,uv.y)).rgb;
+    float cloud=smoothstep(.04,.88,.49*whirl.g+.32*puff+.19*noise);
+    float pulse=.5+.5*cos(3.1*s-3.7*t);
+    float drift=.018*sin(4.2*u+.33)+.009*(puff-.28);
+    float shoulder=.771+drift;
+    float d=r-shoulder;
+    float coreWidth=.054+.014*pulse+min(.038,.28*fwidth(r));
+    float narrow=exp(-d*d/(coreWidth*coreWidth));
+    float scatter=exp(-d*d/.035);
+    float tip=exp(-pow(abs((u-.71-.095*sin(t*3.))/.21),2.));
+    float bed=(.24+.17*cloud+.034*pulse)*coverage+.097*mask.r*life*outside;
+    if(echo) {
+        vec3 wake=mix(vec3(.22,.19,.57),vec3(.87,.43,.83),.27+.51*cloud);
+        finishLayer(wake,bed*(.075+.29*nearSide)*incidence,control,.49);
+        return;
+    }
+    float grazing=1.-smoothstep(.02,.50,abs(2.*meshColor.r-1.));
+    float lit=nearSide*(1.-.30*grazing)+.18*grazing;
+    float rim=coverage*(.10+.90*lit)*(.40+.60*incidence);
+    float a=bed*(.31+.54*nearSide)*(.22+.78*incidence)+rim*(.24*narrow+.12*scatter);
+    vec3 violet=mix(vec3(.27,.16,.59),vec3(1.09,.34,.55),.27+.55*cloud);
+    vec3 sky=mix(vec3(.16,.33,.80),vec3(.46,.65,1.1),cloud);
+    vec3 c=mix(violet,sky,.74*smoothstep(.36,.84,r)+.21*mask.b);
+    c+=vec3(.17,.081,.18)*whirl.r*coverage;
+    c=mix(c,vec3(.56,.72,1.14),.54*scatter);
+    c+=vec3(.47,.49,.64)*narrow+vec3(.21,.17,.34)*scatter;
+    c+=vec3(.46,.24,.062)*tip*narrow;
+    // Large HDR contrast only in the separate emission pass. No hard cutoff in the base pass.
+    finishLayer(c,min(.61,a),control,.19+.68*narrow+.30*scatter+.10*tip);
 }

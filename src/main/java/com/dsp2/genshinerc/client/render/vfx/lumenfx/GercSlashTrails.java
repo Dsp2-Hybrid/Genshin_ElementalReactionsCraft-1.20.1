@@ -88,7 +88,7 @@ public final class GercSlashTrails {
                     GercNiagaraRegistry.ELECTRIC_TRAIL, sheet.base(), sheet.tip()) : null;
         }
         if (sheet.palette() == Palette.VESPER) {
-            return accents && vesperReady() ? new GercNiagaraRegistry.WeaponProfile(
+            return accents && vesperView.accents() && vesperReady() ? new GercNiagaraRegistry.WeaponProfile(
                     GercNiagaraRegistry.VESPER_ORBIT, sheet.base(), sheet.tip()) : null;
         }
         if (!accents || sheet.palette() != Palette.ASTRAL) return null;
@@ -154,6 +154,14 @@ public final class GercSlashTrails {
         return ready(GercNiagaraRegistry.VESPER_ORBIT);
     }
 
+    public enum VesperView {
+        FULL, BASE, RAW, SURFACE;
+        public boolean accents() { return this==FULL || this==RAW; }
+        public boolean bloom() { return this==FULL || this==BASE; }
+    }
+    private static VesperView vesperView=VesperView.FULL;
+    public static VesperView vesperView() { return vesperView; }
+
     private static Boolean vesperPack;
     static void configureVesperPost(boolean pack) {
         if (vesperPack != null && vesperPack == pack) return;
@@ -164,13 +172,13 @@ public final class GercSlashTrails {
         var glints = GercNiagaraStyle.builder().exposure(pack ? .12f : -.19f)
                 .contrast(1.06f).vibrance(.24f).chromatic(.29f).pulse(.09f, 4.1f);
         var mist = GercNiagaraStyle.builder().exposure(pack ? -.04f : -.33f)
-                .temperature(-.08f).vibrance(.17f).wave(.28f, 1.8f);
+                .temperature(-.12f).vibrance(.23f).wave(.22f, 1.8f);
         var comets = GercNiagaraStyle.builder().exposure(pack ? .08f : -.14f)
-                .chromatic(.19f).pulse(.085f, 3.6f).contrast(1.025f);
+                .chromatic(.25f).pulse(.12f, 3.6f).contrast(1.045f);
         GercNiagaraStyle.register(body.source(), pearl);
         GercNiagaraStyle.register(satellites.source(), glints);
         var blade = GercNiagaraPostApi.chain().style(pearl).bloom(pack ? .33f : .39f, .56f, 1.43f).build();
-        var stars = GercNiagaraPostApi.chain().style(glints).bloom(pack ? .49f : .63f, .49f, 1.58f).build();
+        var stars = GercNiagaraPostApi.chain().style(glints).bloom(pack ? .53f : .67f, .46f, 1.81f).build();
         var dust = GercNiagaraPostApi.chain().style(mist).bloom(pack ? .27f : .34f, .38f, 2.32f).build();
         var streaks = GercNiagaraPostApi.chain().style(comets).bloom(pack ? .38f : .49f, .53f, 1.32f).build();
         GercNiagaraPostApi.bind(body, blade);
@@ -210,6 +218,7 @@ public final class GercSlashTrails {
             return tell("缺少材质预设：" + id, 0);
         }
         if (saved == null) saved = State.capture();
+        vesperView=VesperView.FULL;
         var ue = electric || full || niagara || volume || registered ? GercNiagaraRegistry.TrailMode.DEBUG : GercNiagaraRegistry.TrailMode.OFF;
         var mesh = sheet ? GercSweptMesh.Mode.SHEET : GercSweptMesh.Mode.OFF;
         var debug = electric ? GercNiagaraRegistry.WeaponProfile.of(effect) : saved.debug();
@@ -218,7 +227,7 @@ public final class GercSlashTrails {
                 niagara || registered, surface, saved.mesh()).apply();
         if (palette == Palette.VESPER) {
             configureVesperPost(GercShaderpackDetection.inspect().shaderpack());
-            return tell("Vesper | " + (vesperReady() ? "R3 | 平滑轨迹 + Niagara 环绕" : "EF · UE 截面回放，原生 Niagara 未启用")
+            return tell("Vesper | " + (vesperReady() ? "R4 | 平滑轨迹 + Niagara 环绕" : "EF · UE 截面回放，原生 Niagara 未启用")
                     + " | /gerctrail restore 恢复", 1);
         }
         return tell("刀光：" + id + " | /gerctrail restore 恢复切换前的图层", 1);
@@ -226,6 +235,7 @@ public final class GercSlashTrails {
 
     private static int restore() {
         if (saved == null) return tell("没有待恢复的刀光设置。", 0);
+        vesperView=VesperView.FULL;
         saved.apply();
         saved = null;
         return tell("已恢复刀光图层。", 1);
@@ -267,6 +277,16 @@ public final class GercSlashTrails {
             if (!all && GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) GercSweptMesh.setMode(GercSweptMesh.Mode.SHEET);
             return tell("已解除绑定：" + key, 1);
         })));
+        var view = Commands.literal("view");
+        for (var stage:VesperView.values()) {
+            view.then(Commands.literal(stage.name().toLowerCase(java.util.Locale.ROOT)).executes(c -> {
+                boolean reset=vesperView.accents()!=stage.accents();
+                vesperView=stage;
+                if (reset) GercNiagaraTrails.clearVesperOrbit();
+                return tell("Vesper R4 | " + stage + " | EF Bloom="+stage.bloom()+" | accents="+stage.accents(),1);
+            }));
+        }
+        root.then(view);
         root.then(Commands.literal("trace").executes(c -> {
             GercSweptMesh.armVesperTrace();
             return tell("请在 10 秒内挥一次 Vesper。仅向本地日志记录最多 12 帧相对刀根/刀尖坐标。", 1);
@@ -285,6 +305,7 @@ public final class GercSlashTrails {
 
     @SubscribeEvent
     public static void onLogout(net.minecraftforge.client.event.ClientPlayerNetworkEvent.LoggingOut event) {
+        vesperView=VesperView.FULL;
         if (saved != null) saved.apply();
         saved = null;
     }
@@ -304,7 +325,7 @@ public final class GercSlashTrails {
                 + " approved+loaded=" + ready(GercNiagaraRegistry.ASTRAL_ACCENTS)
                 + " native=" + ready(GercNiagaraRegistry.ASTRAL_NATIVE)), false);
         if (palette.equals("vesper") || palette.equals("volt") || palette.equals("registered")) {
-            tell("R3 | EF Glow | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow.status(), 1);
+            tell("R4 | " + vesperView + " | EF Glow | " + com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh.GercSweptGlow.status(), 1);
             if (!palette.equals("volt")) tell(com.dsp2.genshinerc.client.render.vfx.lumenfx.post.gpu.GercNiagaraRenderReceipts.vesperStatus(), 1);
         }
         return 1;
@@ -374,4 +395,3 @@ public final class GercSlashTrails {
         event.getDispatcher().register(root);
     }
 }
-

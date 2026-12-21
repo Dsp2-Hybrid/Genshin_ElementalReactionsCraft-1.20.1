@@ -152,6 +152,7 @@ public final class GercSweptMesh {
         private GercBladePath.Anchor anchor;
         private GercVesperEmitters emitters;
         private List<GercBladePath.Stroke> geometry;
+        private List<GercVesperSweep.Geometry> surface;
         private long updated;
         private float correction;
 
@@ -546,6 +547,7 @@ public final class GercSweptMesh {
         for (Track track : tracks) {
             // Built once in the colour pass and replayed unchanged into the matching emission target.
             track.geometry = null;
+            track.surface = null;
             groups.computeIfAbsent(track.sheet.palette(), ignored -> new ArrayList<>()).add(track);
         }
         boolean hasVolume = groups.containsKey(GercSlashTrails.Palette.VESPER)
@@ -585,14 +587,11 @@ public final class GercSweptMesh {
                                 .with(GercSweptGlow.Param.HALO,.51f).with(GercSweptGlow.Param.PROTECTION,1.14f));
                         sheetGlow(groups,pose,camera,partial,type,vesperType,GercSlashTrails.Palette.VOLT);
                     }
-                    if (vesperType != null && groups.containsKey(GercSlashTrails.Palette.VESPER)) {
+                    if (vesperType != null && groups.containsKey(GercSlashTrails.Palette.VESPER)
+                            && GercSlashTrails.vesperView().bloom()) {
                         // The existing glow API rejects external FBOs and mismatched depth targets.
                         // Never redirect a shaderpack's pass. Replay already has its own visible material.
-                        GercSweptGlow.use(GercSweptGlow.builder().intensity(worldFrame == null ? .72f : .43f)
-                                .radius(1.64f).threshold(.31f).tint(.87f,.94f,1f)
-                                .with(GercSweptGlow.Param.HALO, .63f)
-                                .with(GercSweptGlow.Param.KNEE, .25f)
-                                .with(GercSweptGlow.Param.PROTECTION, .96f));
+                        GercSweptGlow.use(GercVesperMaterial.bloom(worldFrame!=null));
                         sheetGlow(groups, pose, camera, partial, type, vesperType, GercSlashTrails.Palette.VESPER);
                     }
                 }
@@ -607,6 +606,8 @@ public final class GercSweptMesh {
                 com.mojang.blaze3d.systems.RenderSystem.applyModelViewMatrix();
                 com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(projection,sort);
             }
+            // No geometry retained between frames or reused with a different eye position.
+            for(var track:tracks) { track.surface=null; track.geometry=null; }
             if (autoHalo) { GercSweptGlow.use(savedHalo); GercSweptGlow.setEnabled(false); }
             GercSlashSheet.palette(null);
         }
@@ -621,6 +622,7 @@ public final class GercSweptMesh {
                 if (vesperType != null) GercSlashSheet.emission(true);
                 for (var entry : groups.entrySet()) {
                     if (only != null && entry.getKey() != only) continue;
+                    if (entry.getKey()==GercSlashTrails.Palette.VESPER && !GercSlashTrails.vesperView().bloom()) continue;
                     GercSlashSheet.palette(entry.getKey().material());
                     var pass = entry.getKey().volume() ? vesperType : type;
                     if (pass != null) drawEmissionBatch(entry.getValue(), pose, camera, partial, pass);
@@ -913,17 +915,20 @@ public final class GercSweptMesh {
         if (track.sheet != null) {
             if (track.geometry == null) {
                 track.geometry = GercBladePath.build(edges, start, end, track.sheet.base(), track.sheet.tip(), track.anchor);
+                if (track.sheet.palette().volume())
+                    track.surface = GercVesperSweep.prepare(track.geometry,camera,clock+partial);
                 if (track.sheet.palette()==GercSlashTrails.Palette.VESPER) {
                     if (track.emitters == null) track.emitters = new GercVesperEmitters();
                     track.emitters.advance(track.geometry,clock+partial);
                     if (traceFrames>0) trace(track,start,end,fade,partial);
                 }
             }
-            if (track.sheet.palette()==GercSlashTrails.Palette.VOLT)
-                return GercVesperSweep.draw(track.geometry, fade, pose, consumer, camera, clock+partial, true);
-            if (track.sheet.palette()==GercSlashTrails.Palette.VESPER)
-                return GercVesperSweep.draw(track.geometry, fade, pose, consumer, camera, clock+partial)
-                        + track.emitters.draw(pose,consumer,camera,clock+partial,fade);
+            if (track.sheet.palette().volume()) {
+                boolean volt=track.sheet.palette()==GercSlashTrails.Palette.VOLT;
+                boolean accents=!volt && GercSlashTrails.vesperView().accents();
+                int quads=GercVesperSweep.draw(track.surface,fade,pose,consumer,camera,clock+partial,volt,accents);
+                return accents ? quads+track.emitters.draw(pose,consumer,camera,clock+partial,fade) : quads;
+            }
             return drawSmoothedSheet(track,fade,pose,consumer,camera);
         }
         boolean diagnostic =
