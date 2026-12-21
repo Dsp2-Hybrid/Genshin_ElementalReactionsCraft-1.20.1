@@ -1,0 +1,171 @@
+{
+  "format_version": 1,
+  "geometry_stage": "render",
+  "source": "/Game/GERC/VFX/Weapons/SlashTrail/VesperBloom/Meshes/SM_VesperBloom_Orbit.SM_VesperBloom_Orbit",
+  "settings": {
+    "ExtendedBounds": {
+      "Origin": {
+        "X": 22.733327865600586,
+        "Y": -20.309135675430298,
+        "Z": 36.30563020706177
+      },
+      "BoxExtent": {
+        "X": 42.49009895324707,
+        "Y": 25.465736150741577,
+        "Z": 37.80737638473511
+      },
+      "SphereRadius": 58.133637812014896
+    },
+    "SectionInfoMap": {
+      "Map": [
+        [
+          0,
+          {
+            "MaterialIndex": 0,
+            "bEnableCollision": true,
+            "bCastShadow": true,
+            "bVisibleInRayTracing": true,
+            "bAffectDistanceFieldLighting": true,
+            "bForceOpaque": false
+          }
+        ]
+      ]
+    },
+    "OriginalSectionInfoMap": {
+      "Map": [
+        [
+          0,
+          {
+            "MaterialIndex": 0,
+            "bEnableCollision": true,
+            "bCastShadow": true,
+            "bVisibleInRayTracing": true,
+            "bAffectDistanceFieldLighting": true,
+            "bForceOpaque": false
+          }
+        ]
+      ]
+    },
+    "LightmapUVVersion": 10,
+    "bAllowCPUAccess": true,
+    "legacy_tangent_scaling": false
+  },
+  "sockets": [],
+  "render_bounds": {
+    "origin": [
+      22.733327865600586,
+      -20.30913543701172,
+      36.30562973022461
+    ],
+    "extent": [
+      42.49009704589844,
+      25.465736389160156,
+      37.807376861572266
+    ],
+    "radius": 58.133636474609375
+  },
+  "extended_bounds": {
+    "origin": [
+      22.733327865600586,
+      -20.30913543701172,
+      36.30562973022461
+    ],
+    "extent": [
+      42.49009704589844,
+      25.465736389160156,
+      37.807376861572266
+    ],
+    "radius": 58.133636474609375
+  },
+  "materials": [
+    {
+      "slot": "WorldGridMaterial",
+      "imported_slot": "WorldGridMaterial",
+      "material_source": "/Game/GERC/VFX/Weapons/SlashTrail/VesperBloom/Materials/MI_VesperBloom_Helix.MI_VesperBloom_Helix"
+    }
+  ],
+  "lods": [
+    {
+      "geometry": "genshinerc:lumenfx/meshes/unreal/mesh_92e490501f18b70e/lod_0.lfmh",
+      "settings": {
+        "BuildSettings": {
+          "bUseMikkTSpace": true,
+          "bRecomputeNormals": false,
+          "bRecomputeTangents": true,
+          "bComputeWeightedNormals": true,
+          "bRemoveDegenerates": true,
+          "bBuildReversedIndexBuffer": true,
+          "bUseHighPrecisionTangentBasis": false,
+          "bUseFullPrecisionUVs": false,
+          "bUseBackwardsCompatibleF16TruncUVs": false,
+          "bGenerateLightmapUVs": true,
+          "bGenerateDistanceFieldAsIfTwoSided": false,
+          "bSupportFaceRemap": false,
+          "MinLightmapResolution": 64,
+          "SrcLightmapIndex": 0,
+          "DstLightmapIndex": 1,
+          "BuildScale3D": {
+            "X": 1.0,
+            "Y": 1.0,
+            "Z": 1.0
+          },
+          "DistanceFieldResolutionScale": 1.0,
+          "DistanceFieldReplacementMesh": 0,
+          "MaxLumenMeshCards": 12
+        },
+        "ReductionSettings": {
+          "PercentTriangles": 1.0,
+          "MaxNumOfTriangles": 4294967295,
+          "PercentVertices": 1.0,
+          "MaxNumOfVerts": 4294967295,
+          "MaxDeviation": 0.0,
+          "PixelError": 8.0,
+          "WeldingThreshold": 0.0,
+          "HardAngleThreshold": 80.0,
+          "BaseLODModel": 0,
+          "SilhouetteImportance": "EMeshFeatureImportance::Normal",
+          "TextureImportance": "EMeshFeatureImportance::Normal",
+          "ShadingImportance": "EMeshFeatureImportance::Normal",
+          "bRecalculateNormals": false,
+          "bGenerateUniqueLightmapUVs": false,
+          "bKeepSymmetry": false,
+          "bVisibilityAided": false,
+          "bCullOccluded": false,
+          "TerminationCriterion": "EStaticMeshReductionTerimationCriterion::Triangles",
+          "VisibilityAggressiveness": "EMeshFeatureImportance::Lowest",
+          "VertexColorImportance": "EMeshFeatureImportance::Off"
+        },
+        "ScreenSize": {
+          "default": 0.0,
+          "overrides": {},
+          "cooked": false
+        },
+        "bImportWithBaseMesh": false
+      },
+      "bounds": {
+        "origin": [
+          22.733327865600586,
+          -20.30913543701172,
+          36.30562973022461
+        ],
+        "extent": [
+          42.49009704589844,
+          25.465736389160156,
+          37.807376861572266
+        ],
+        "radius": 58.133636474609375
+      },
+      "screen_size": 2.0,
+      "sections": [
+        {
+          "material_index": 0,
+          "collision": true,
+          "cast_shadow": true,
+          "visible_in_ray_tracing": true,
+          "affect_distance_field_lighting": true,
+          "force_opaque": false
+        }
+      ]
+    }
+  ]
+}

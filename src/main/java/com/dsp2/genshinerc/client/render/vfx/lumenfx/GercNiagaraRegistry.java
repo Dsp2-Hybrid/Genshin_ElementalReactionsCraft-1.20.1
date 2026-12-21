@@ -190,6 +190,13 @@ public final class GercNiagaraRegistry {
     public static final Effect ASTRAL_ACCENTS = register(new Effect(
             id("astral_accents"), id("effects/ns_gerc_astral_accents_mc"), Kind.WEAPON_TRAIL, 0, new LightProfile(true, 0x91ADFF, 0.54F, 1.85F, 0.70F, 0.18F)));
 
+    public static final Effect VESPER = register(new Effect(
+            id("vesper"), id("effects/ns_gerc_vesperbloom_mc"), Kind.WEAPON_TRAIL, 0,
+            new LightProfile(true, 0x99ACFF, .48f, 1.8f, .65f, .20f)));
+    public static final Effect VESPER_ORBIT = register(new Effect(
+            id("vesper_orbit"), id("effects/ns_gerc_vesperbloom_accents_mc"), Kind.WEAPON_TRAIL, 0,
+            LightProfile.disabled()));
+
     private static WeaponProfile debugProfile =
             WeaponProfile.of(ELECTRIC_TRAIL);
 

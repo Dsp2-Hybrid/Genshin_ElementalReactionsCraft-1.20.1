@@ -95,7 +95,7 @@ public final class GercNiagaraSectionPlanner {
     }
 
     private static GercNiagaraDrawProfile eligibleProfile(
-            GercNiagaraDrawPlan.Entry entry,
+            GercNiagaraDrawPlan.Entry entry, Object frame,
             boolean styleOnly
     ) {
         if (entry == null) {
@@ -103,7 +103,7 @@ public final class GercNiagaraSectionPlanner {
         }
 
         GercNiagaraDrawProfile profile =
-                entry.profile();
+                GercNiagaraBatchRuns.profile(entry, frame);
 
         if (styleOnly) {
             return profile.styleEnabled()
@@ -225,7 +225,7 @@ public final class GercNiagaraSectionPlanner {
                     }
 
                     profile = eligibleProfile(
-                            entry,
+                            entry, frame,
                             styleOnly
                     );
 

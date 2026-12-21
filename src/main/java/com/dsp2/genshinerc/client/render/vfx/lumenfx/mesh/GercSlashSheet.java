@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx.mesh;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.GercVesperMaterial;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.logging.LogUtils;
@@ -18,6 +19,42 @@ import java.io.IOException;
 @Mod.EventBusSubscriber(modid = "genshinerc", value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GercSlashSheet extends RenderType {
     private static ShaderInstance shader;
+    private static ShaderInstance vesper;
+    public static boolean vesperAvailable() { return vesper != null; }
+
+    private static ResourceLocation mist(String key) {
+        return new ResourceLocation("genshinerc", "textures/vfx/slashtrail/vesper/" + key + ".png");
+    }
+
+    private static final RenderType VESPER = RenderType.create(
+            "gerc_vesper", DefaultVertexFormat.NEW_ENTITY, VertexFormat.Mode.QUADS,
+            262144, false, true, CompositeState.builder()
+                    .setShaderState(new ShaderStateShard(() -> vesper))
+                    .setTextureState(MultiTextureStateShard.builder()
+                            .add(mist("base"), true, false).add(mist("flow"), true, false)
+                            .add(mist("noise"), true, false).add(mist("distortion"), true, false)
+                            .add(mist("echo"), true, false).build())
+                    .setTransparencyState(TRANSLUCENT_TRANSPARENCY)
+                    .setDepthTestState(LEQUAL_DEPTH_TEST)
+                    .setCullState(NO_CULL).setWriteMaskState(COLOR_WRITE)
+                    .setLightmapState(NO_LIGHTMAP).setOverlayState(NO_OVERLAY)
+                    .createCompositeState(false));
+
+    public static RenderType vesper(float partial, boolean pack) {
+        var level = Minecraft.getInstance().level;
+        if (vesper == null || level == null) return null;
+        vesper.safeGetUniform("GercTime").set((level.getGameTime() % 72000L + partial) / 20f);
+        for (var layer : GercVesperMaterial.Layer.values()) {
+            var value = GercVesperMaterial.get(layer);
+            vesper.safeGetUniform(layer.uniform).set(value.gain(pack), value.opacity(), value.speed(), value.glow());
+        }
+        emission(false);
+        return VESPER;
+    }
+    public static void emission(boolean enabled) {
+        if (vesper != null) vesper.safeGetUniform("GlowPass").set(enabled ? 1f : 0f);
+    }
+
     private static final String[] KEYS = {"Root", "Tip", "Core", "Intensity", "Speed", "Edge", "Detail"};
     private static final float[][] DEFAULTS = new float[KEYS.length][];
     private static GercSweptMaterial.Profile applied;
@@ -86,6 +123,14 @@ public final class GercSlashSheet extends RenderType {
 
     @SubscribeEvent
     public static void register(RegisterShadersEvent event) {
+        vesper = null;
+        try {
+            event.registerShader(new ShaderInstance(event.getResourceProvider(),
+                    new ResourceLocation("genshinerc", "gerc_vesper"), DefaultVertexFormat.NEW_ENTITY),
+                    instance -> vesper = instance);
+        } catch (IOException | RuntimeException error) {
+            LogUtils.getLogger().error("[GERC] Vesper shader unavailable", error);
+        }
         shader = null;
         try {
             event.registerShader(new ShaderInstance(event.getResourceProvider(),

@@ -71,28 +71,32 @@ in float effectSubImageLerp;
 flat in vec4 effectSpriteVelocity; flat in vec2 effectSpriteSize; flat in float effectSpriteRotation;
 flat in vec3 effectParticleCenter;
 out vec4 fragColor;
-vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
-case 0: return effectUV;
-default: return vec2(0.0); } }
+vec2 lfx_material_coordinate(int coordinate) {
+    if (coordinate == 0) {
+        return effectUV;
+    }
+    return vec2(0.0);
+}
 void main() {
     bool astral = MaterialParameters.w == -72.0;
     bool tuned = astral || MaterialParameters.w == -71.0;
     float m = texture(Sampler0, lfx_material_coordinate(0), EffectClock.y).r;
     vec3 emission = max(effectColor.rgb, vec3(0.0)) * m * 1.25;
     float rawOpacity = effectColor.a * m;
-    if (astral) emission = vec3(0.64,0.79,1.0) * max(emission.r, max(emission.g,emission.b));
+    if (astral) emission = vec3(0.64, 0.79, 1.0) * max(emission.r, max(emission.g, emission.b));
     if (tuned) rawOpacity *= MaterialParameters.x;
     float opacity = clamp(rawOpacity, 0.0, 1.0);
-#if LFX_PARTICLE_MOTION
-#if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY
+    #if LFX_PARTICLE_MOTION
+    #if LFX_TRANSLUCENT_VELOCITY_COLOR_REPLAY
     lfxMotionVelocityEligible = (opacity - 1.0 / 255.0 - 0.3333) >= 0.0;
-#else
+    #else
     if (opacity - 1.0 / 255.0 - 0.3333 < 0.0) discard;
-#endif
-#endif
-    if(MaterialParameters.w == -83.) {
-        emission=vec3(.69,.85,1.44)*m*MaterialParameters.x;
-        opacity*=.46;
+    #endif
+    #endif
+    if (MaterialParameters.w == -83.) {
+        emission = vec3(0.69, 0.85, 1.44) * m * MaterialParameters.x;
+        opacity *= 0.46;
     }
     fragColor = lfx_apply_material_fog(vec4(emission, opacity));
+    return;
 }

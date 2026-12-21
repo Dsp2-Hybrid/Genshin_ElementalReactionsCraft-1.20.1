@@ -1,240 +1,1231 @@
 {
-    "format":  2,
-    "namespace":  "genshinerc",
-    "effects":  [
-                    "genshinerc:effects/ns_slashtrail_electric_mc"
-                ],
-    "files":  [
-                  {
-                      "path":  "genshinerc/lumenfx/effects/effects/ns_slashtrail_electric_mc.json",
-                      "sha256":  "7b3c684382e0febe17ddbf90d6cb7b04c67723a47b7e09dded95f103bae09e2c",
-                      "sourceSha256":  "7b3c684382e0febe17ddbf90d6cb7b04c67723a47b7e09dded95f103bae09e2c",
-                      "bytes":  681367,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/lumenfx/gpu/effects/ns_slashtrail_electric_mc/electric.ush",
-                      "sha256":  "0975dd087ad99da5089e1f5d77a2f8b64bbe4306adeac998959eb2d48bf72c28",
-                      "sourceSha256":  "0975dd087ad99da5089e1f5d77a2f8b64bbe4306adeac998959eb2d48bf72c28",
-                      "bytes":  99470,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/lumenfx/gpu/effects/ns_slashtrail_electric_mc/empty003.ush",
-                      "sha256":  "95d701d61de1c5aad1ac85065c9d9075aa2e8d3bdc0f9a3542a1d11534d7087c",
-                      "sourceSha256":  "95d701d61de1c5aad1ac85065c9d9075aa2e8d3bdc0f9a3542a1d11534d7087c",
-                      "bytes":  50981,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/lumenfx/gpu/effects/ns_slashtrail_electric_mc/fire001.ush",
-                      "sha256":  "a5f91665cd913086cfb4d074ac60246a2bada845558374dd15a9e886acc4e80f",
-                      "sourceSha256":  "a5f91665cd913086cfb4d074ac60246a2bada845558374dd15a9e886acc4e80f",
-                      "bytes":  66332,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/lumenfx/vector_fields/unreal/vf_afdfe160d9044336f6462505.lfvf",
-                      "sha256":  "681dad8414ec9f7f22951971e8015866b0d51b6aebb85bfc3d35e5670705b868",
-                      "sourceSha256":  "681dad8414ec9f7f22951971e8015866b0d51b6aebb85bfc3d35e5670705b868",
-                      "bytes":  262216,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/index.json",
-                      "sha256":  "bfb3d818bd8191a4a4186ef83130381ca8f6281bd3dcdd9effc51d234e0ca6e9",
-                      "sourceSha256":  "bfb3d818bd8191a4a4186ef83130381ca8f6281bd3dcdd9effc51d234e0ca6e9",
-                      "bytes":  914,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/opengl.compute.spv",
-                      "sha256":  "dbb773ec5c5c726d0868fb172c7d6a11f035cde89516f4bc2facdf2416fbbb8d",
-                      "sourceSha256":  "dbb773ec5c5c726d0868fb172c7d6a11f035cde89516f4bc2facdf2416fbbb8d",
-                      "bytes":  52584,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/program.json",
-                      "sha256":  "f770b0727435da9234e72ef29063ac8432aba4f649daf36b24ab712640a59b2e",
-                      "sourceSha256":  "f770b0727435da9234e72ef29063ac8432aba4f649daf36b24ab712640a59b2e",
-                      "bytes":  87971,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/vulkan.compute.spv",
-                      "sha256":  "28956ccb74f898efe7fabeabde16b7b4efd653def5e52ad657e303c11ae92274",
-                      "sourceSha256":  "28956ccb74f898efe7fabeabde16b7b4efd653def5e52ad657e303c11ae92274",
-                      "bytes":  32976,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/index.json",
-                      "sha256":  "3ea227af6299b5d9209a918bd7b1e5ccd1338eb53c9f6c0664446e07afa4f87e",
-                      "sourceSha256":  "3ea227af6299b5d9209a918bd7b1e5ccd1338eb53c9f6c0664446e07afa4f87e",
-                      "bytes":  914,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/stage_0/default/opengl.compute.spv",
-                      "sha256":  "5c4e3f88faaf16c6b912447cc70e4ded7ea3527a4a2c2151538f2f0dc8104a99",
-                      "sourceSha256":  "5c4e3f88faaf16c6b912447cc70e4ded7ea3527a4a2c2151538f2f0dc8104a99",
-                      "bytes":  46976,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/stage_0/default/program.json",
-                      "sha256":  "8e1280934442baa3ad1501fa79a8b101944cc66d054681e0296ea4c6c7d2f215",
-                      "sourceSha256":  "8e1280934442baa3ad1501fa79a8b101944cc66d054681e0296ea4c6c7d2f215",
-                      "bytes":  92080,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/stage_0/default/vulkan.compute.spv",
-                      "sha256":  "71057b6987206d91bd770e6dc83307dc732739ea65061e0747eb47e1529b565e",
-                      "sourceSha256":  "71057b6987206d91bd770e6dc83307dc732739ea65061e0747eb47e1529b565e",
-                      "bytes":  30924,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/index.json",
-                      "sha256":  "b734148ee059e8e90987aca970f8045fb9219f17808b4449acb11e6f6110fef2",
-                      "sourceSha256":  "b734148ee059e8e90987aca970f8045fb9219f17808b4449acb11e6f6110fef2",
-                      "bytes":  914,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/stage_0/default/opengl.compute.spv",
-                      "sha256":  "d65d0c66f844d65d14f1e1b19906d811c08fec668eecb5282629dc6715730fb3",
-                      "sourceSha256":  "d65d0c66f844d65d14f1e1b19906d811c08fec668eecb5282629dc6715730fb3",
-                      "bytes":  36836,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/stage_0/default/program.json",
-                      "sha256":  "3a0bcd467f191e8bad44d68e80bb7d9c0ea114c7cd40cc6776a196162cb2b7f8",
-                      "sourceSha256":  "3a0bcd467f191e8bad44d68e80bb7d9c0ea114c7cd40cc6776a196162cb2b7f8",
-                      "bytes":  83940,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/stage_0/default/vulkan.compute.spv",
-                      "sha256":  "69467da7ca2f52f5603a2c94bc29b96f9d0ed47533a26badb9e002c9c5004215",
-                      "sourceSha256":  "69467da7ca2f52f5603a2c94bc29b96f9d0ed47533a26badb9e002c9c5004215",
-                      "bytes":  25208,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_0.fsh",
-                      "sha256":  "321699a4c8b31959349b5ebc3c417f6f6eb97aa0999b93d2aeacafd8744f81b7",
-                      "sourceSha256":  "44fa3e6b1cc58618f4974c0f3ff3866e3cc37ba7c47a0c7a837d76b832882742",
-                      "bytes":  6185,
-                      "processing":  "preset:electric"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_0_vertex_material.vsh",
-                      "sha256":  "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
-                      "sourceSha256":  "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
-                      "bytes":  6583,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_1.fsh",
-                      "sha256":  "73728391236e12199fe558430fdff5490802dc1592bd7417c07771d0dc36f4f0",
-                      "sourceSha256":  "a176bcf0fd09820e49021915731a5ca972b24a6943bb75d618b5ca92cf231d2a",
-                      "bytes":  6696,
-                      "processing":  "preset:electric"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_1_vertex_material.vsh",
-                      "sha256":  "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
-                      "sourceSha256":  "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
-                      "bytes":  6689,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_2.fsh",
-                      "sha256":  "8e35cb68e7da145f152e0cd1d5906ae73c0dce15805f309db0d4c4b335ba0b89",
-                      "sourceSha256":  "fcd9e80c5a2e1bb683bba6472e3addee7a38e2eee097f74491c76a8c85be5993",
-                      "bytes":  6333,
-                      "processing":  "preset:electric"
-                  },
-                  {
-                      "path":  "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_2_vertex_material.vsh",
-                      "sha256":  "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
-                      "sourceSha256":  "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
-                      "bytes":  6689,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_cloud_blur_m.lftex.json",
-                      "sha256":  "7d59c9faa2e893c57606c08a26caf75d8f2c8bfaf51b959e6db9fc9073ffe859",
-                      "sourceSha256":  "7d59c9faa2e893c57606c08a26caf75d8f2c8bfaf51b959e6db9fc9073ffe859",
-                      "bytes":  2573,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_cloud_blur_m.png",
-                      "sha256":  "22fde5844d8c66b441403c3e329e14634980cae9112e17cd0455d61d5fbec47e",
-                      "sourceSha256":  "22fde5844d8c66b441403c3e329e14634980cae9112e17cd0455d61d5fbec47e",
-                      "bytes":  91326,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_electric_4x4_m.lftex.json",
-                      "sha256":  "79a0d9ef2774e3627b9d1497f58540f401c6fcfcab4b50b990025e17f12c6d15",
-                      "sourceSha256":  "79a0d9ef2774e3627b9d1497f58540f401c6fcfcab4b50b990025e17f12c6d15",
-                      "bytes":  2579,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_electric_4x4_m.png",
-                      "sha256":  "41750db4bc4f4db7858c99253ff666190ebad7d145f269044bb67ed49a87ef2d",
-                      "sourceSha256":  "41750db4bc4f4db7858c99253ff666190ebad7d145f269044bb67ed49a87ef2d",
-                      "bytes":  46077,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon.lftex.json",
-                      "sha256":  "95adab73afd5c772cfef83905ae5eb2c45b131884fa70a1f4547e88edbf84ffa",
-                      "sourceSha256":  "95adab73afd5c772cfef83905ae5eb2c45b131884fa70a1f4547e88edbf84ffa",
-                      "bytes":  2572,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon.png",
-                      "sha256":  "3b4bfecd0b736ecabaddb183ce01e8a8b86442e238f15f6fc3bfc2e07ffc19a9",
-                      "sourceSha256":  "3b4bfecd0b736ecabaddb183ce01e8a8b86442e238f15f6fc3bfc2e07ffc19a9",
-                      "bytes":  194498,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon_01.lftex.json",
-                      "sha256":  "8a6231e51a6fe74307247dcc7caa6c7fdd128fca344b83c8c3b6917087be959d",
-                      "sourceSha256":  "8a6231e51a6fe74307247dcc7caa6c7fdd128fca344b83c8c3b6917087be959d",
-                      "bytes":  2581,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon_01.png",
-                      "sha256":  "099d4131d15fc5b78653d22f5fa7e016637dc6cf11a7a5604054af06b0bbf032",
-                      "sourceSha256":  "099d4131d15fc5b78653d22f5fa7e016637dc6cf11a7a5604054af06b0bbf032",
-                      "bytes":  40986,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_spark_m.lftex.json",
-                      "sha256":  "98853921337dad3872f44ad7517a6d749a3215b81fa24f68c558320e6047320f",
-                      "sourceSha256":  "98853921337dad3872f44ad7517a6d749a3215b81fa24f68c558320e6047320f",
-                      "bytes":  2558,
-                      "processing":  "original"
-                  },
-                  {
-                      "path":  "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_spark_m.png",
-                      "sha256":  "e85771ebcb3d547a1fb53bed8d8770aee0ad623435507e9e751a508d5c642024",
-                      "sourceSha256":  "e85771ebcb3d547a1fb53bed8d8770aee0ad623435507e9e751a508d5c642024",
-                      "bytes":  6989,
-                      "processing":  "original"
-                  }
-              ]
+  "format": 2,
+  "namespace": "genshinerc",
+  "effects": [
+    "genshinerc:effects/ns_gerc_astral_accents_mc",
+    "genshinerc:effects/ns_gerc_astral_mc",
+    "genshinerc:effects/ns_gerc_vesperbloom_accents_mc",
+    "genshinerc:effects/ns_gerc_vesperbloom_mc",
+    "genshinerc:effects/ns_slashtrail_electric_mc"
+  ],
+  "files": [
+    {
+      "path": "genshinerc/lumenfx/effects/effects/ns_gerc_astral_accents_mc.json",
+      "sha256": "ac78a2af412db93efe4f97ab5f0b3df723b0a4c3fbfd4a7d61ff1919fd1c3abb",
+      "sourceSha256": "ac78a2af412db93efe4f97ab5f0b3df723b0a4c3fbfd4a7d61ff1919fd1c3abb",
+      "bytes": 250621,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/effects/effects/ns_gerc_astral_mc.json",
+      "sha256": "3322362b70b6f34dc372579988e920db0f55e5a792ce28ff30398497e97fb8fe",
+      "sourceSha256": "3322362b70b6f34dc372579988e920db0f55e5a792ce28ff30398497e97fb8fe",
+      "bytes": 317100,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/effects/effects/ns_gerc_vesperbloom_accents_mc.json",
+      "sha256": "0ff34d08f68fb38c2cff712e53d9fa7f1b2b19bb8e49d2cbad4ac30a95346455",
+      "sourceSha256": "0ff34d08f68fb38c2cff712e53d9fa7f1b2b19bb8e49d2cbad4ac30a95346455",
+      "bytes": 317449,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/effects/effects/ns_gerc_vesperbloom_mc.json",
+      "sha256": "9015b2f8cc4e88a3d1a99a64157afca26afaa60a005a7cd7f3428fea35450caa",
+      "sourceSha256": "9015b2f8cc4e88a3d1a99a64157afca26afaa60a005a7cd7f3428fea35450caa",
+      "bytes": 378571,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/effects/effects/ns_slashtrail_electric_mc.json",
+      "sha256": "20bb8939cbf12e409926ad597a3a43910dd5649001294c20aa5e5a1b3fc91f03",
+      "sourceSha256": "20bb8939cbf12e409926ad597a3a43910dd5649001294c20aa5e5a1b3fc91f03",
+      "bytes": 694607,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_astral_accents_mc/ne_astral_dust.ush",
+      "sha256": "bf18a71556b408d773501ba387d82c292f5ef35c24004ee30f6a55dd353e0f81",
+      "sourceSha256": "bf18a71556b408d773501ba387d82c292f5ef35c24004ee30f6a55dd353e0f81",
+      "bytes": 43150,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_astral_accents_mc/ne_astral_sparks.ush",
+      "sha256": "20fcd91a971bd4b22eae3f9591cd56d28753971aa5d8b8e19e40c8015b33a3a6",
+      "sourceSha256": "20fcd91a971bd4b22eae3f9591cd56d28753971aa5d8b8e19e40c8015b33a3a6",
+      "bytes": 43150,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_astral_accents_mc/ne_astral_streaks.ush",
+      "sha256": "1b32b98138a4b03f4c7ee6e6a1d8da0fd6c876619a8094e3238eb1a06856acbb",
+      "sourceSha256": "1b32b98138a4b03f4c7ee6e6a1d8da0fd6c876619a8094e3238eb1a06856acbb",
+      "bytes": 43160,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_astral_mc/ne_astral_dust.ush",
+      "sha256": "b81c79fb8d996cd1b618269fcee56b3c4950dfd885c4f5eceba1152e5d9730ef",
+      "sourceSha256": "b81c79fb8d996cd1b618269fcee56b3c4950dfd885c4f5eceba1152e5d9730ef",
+      "bytes": 43150,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_astral_mc/ne_astral_sparks.ush",
+      "sha256": "23cd2ecc780b1db61bea5b897782ef57960a413ff9f4d9121127df67872ee3f9",
+      "sourceSha256": "23cd2ecc780b1db61bea5b897782ef57960a413ff9f4d9121127df67872ee3f9",
+      "bytes": 43139,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_astral_mc/ne_astral_streaks.ush",
+      "sha256": "e48e64ebb97a2a6a629dfe81e3b87e49b615516a49c95b341176af26129831b7",
+      "sourceSha256": "e48e64ebb97a2a6a629dfe81e3b87e49b615516a49c95b341176af26129831b7",
+      "bytes": 43160,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_vesperbloom_accents_mc/ne_astral_dust.ush",
+      "sha256": "f8d6021fc75750c8b78f289588fd694e7c87bc95249057bc211d26a99091477a",
+      "sourceSha256": "f8d6021fc75750c8b78f289588fd694e7c87bc95249057bc211d26a99091477a",
+      "bytes": 43150,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_vesperbloom_accents_mc/ne_astral_sparks.ush",
+      "sha256": "24506d3650c5b5dd35cb7cead239ba295db47df5c16b72a85d66a996cb36d312",
+      "sourceSha256": "24506d3650c5b5dd35cb7cead239ba295db47df5c16b72a85d66a996cb36d312",
+      "bytes": 43150,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_vesperbloom_accents_mc/ne_astral_streaks.ush",
+      "sha256": "1189ef5ec5ed9b7c7a353f785c08ad9fdff9969b4500f10d6c9afa57c82cc0c2",
+      "sourceSha256": "1189ef5ec5ed9b7c7a353f785c08ad9fdff9969b4500f10d6c9afa57c82cc0c2",
+      "bytes": 43166,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_vesperbloom_mc/ne_astral_dust.ush",
+      "sha256": "0c1b4eb53bab93183d6258681104e8468b29271b9f79d05f3aacdc363639ddff",
+      "sourceSha256": "0c1b4eb53bab93183d6258681104e8468b29271b9f79d05f3aacdc363639ddff",
+      "bytes": 43150,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_vesperbloom_mc/ne_astral_sparks.ush",
+      "sha256": "10cde9fa91bcbff738fe1732c3e9b69f5fb32c26919808ae1a83580678ec51c6",
+      "sourceSha256": "10cde9fa91bcbff738fe1732c3e9b69f5fb32c26919808ae1a83580678ec51c6",
+      "bytes": 43139,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_gerc_vesperbloom_mc/ne_astral_streaks.ush",
+      "sha256": "3d8257fe1d3a041f702c7f19c9f846b2d3c922a261f53e382314ec5dd08d89de",
+      "sourceSha256": "3d8257fe1d3a041f702c7f19c9f846b2d3c922a261f53e382314ec5dd08d89de",
+      "bytes": 43160,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_slashtrail_electric_mc/electric.ush",
+      "sha256": "0975dd087ad99da5089e1f5d77a2f8b64bbe4306adeac998959eb2d48bf72c28",
+      "sourceSha256": "0975dd087ad99da5089e1f5d77a2f8b64bbe4306adeac998959eb2d48bf72c28",
+      "bytes": 99470,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_slashtrail_electric_mc/empty003.ush",
+      "sha256": "95d701d61de1c5aad1ac85065c9d9075aa2e8d3bdc0f9a3542a1d11534d7087c",
+      "sourceSha256": "95d701d61de1c5aad1ac85065c9d9075aa2e8d3bdc0f9a3542a1d11534d7087c",
+      "bytes": 50981,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/gpu/effects/ns_slashtrail_electric_mc/fire001.ush",
+      "sha256": "a5f91665cd913086cfb4d074ac60246a2bada845558374dd15a9e886acc4e80f",
+      "sourceSha256": "a5f91665cd913086cfb4d074ac60246a2bada845558374dd15a9e886acc4e80f",
+      "bytes": 66332,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/meshes/unreal/mesh_92e490501f18b70e.json",
+      "sha256": "4dbc2134f8b8c0140b17574fc4caf53166ef0a2b187a8761d3798d81b2954438",
+      "sourceSha256": "4dbc2134f8b8c0140b17574fc4caf53166ef0a2b187a8761d3798d81b2954438",
+      "bytes": 4980,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/meshes/unreal/mesh_92e490501f18b70e/lod_0.lfmh",
+      "sha256": "e761d8355cffa1a7551cb03b32d5f27c2f235480bfff33ef401005a03c3206b5",
+      "sourceSha256": "e761d8355cffa1a7551cb03b32d5f27c2f235480bfff33ef401005a03c3206b5",
+      "bytes": 114105,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/lumenfx/vector_fields/unreal/vf_afdfe160d9044336f6462505.lfvf",
+      "sha256": "681dad8414ec9f7f22951971e8015866b0d51b6aebb85bfc3d35e5670705b868",
+      "sourceSha256": "681dad8414ec9f7f22951971e8015866b0d51b6aebb85bfc3d35e5670705b868",
+      "bytes": 262216,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1409bc2152c5e9ab2dc5930ff36b0fa0866944fdb9e78f79325075c5df2eb7f1/index.json",
+      "sha256": "9d1e752ee058c2daa0cc50f0e7e55c4a3eb0fd8b4498c652e6f6aff119a2a3e6",
+      "sourceSha256": "9d1e752ee058c2daa0cc50f0e7e55c4a3eb0fd8b4498c652e6f6aff119a2a3e6",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1409bc2152c5e9ab2dc5930ff36b0fa0866944fdb9e78f79325075c5df2eb7f1/stage_0/default/opengl.compute.spv",
+      "sha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "sourceSha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "bytes": 29692,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1409bc2152c5e9ab2dc5930ff36b0fa0866944fdb9e78f79325075c5df2eb7f1/stage_0/default/program.json",
+      "sha256": "801b7a65aa7d622b0c774c96058ea7f51b1f1c7fddadc4cedb83ee4949a8750d",
+      "sourceSha256": "801b7a65aa7d622b0c774c96058ea7f51b1f1c7fddadc4cedb83ee4949a8750d",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1409bc2152c5e9ab2dc5930ff36b0fa0866944fdb9e78f79325075c5df2eb7f1/stage_0/default/vulkan.compute.spv",
+      "sha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "sourceSha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "bytes": 20640,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_141b8e0f3b576ccd6b9d4f255003d03bdd0b063bd130ce67627c81e2775ded37/index.json",
+      "sha256": "6a14e0f56787c69f9b72fb5b2c54ee92480c3a99c39f511826619d6b1637a3fa",
+      "sourceSha256": "6a14e0f56787c69f9b72fb5b2c54ee92480c3a99c39f511826619d6b1637a3fa",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_141b8e0f3b576ccd6b9d4f255003d03bdd0b063bd130ce67627c81e2775ded37/stage_0/default/opengl.compute.spv",
+      "sha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "sourceSha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_141b8e0f3b576ccd6b9d4f255003d03bdd0b063bd130ce67627c81e2775ded37/stage_0/default/program.json",
+      "sha256": "eeb095e34612af0f540f19c4f9d04f0550e4760aadf10ed9d3c1f71266ede45e",
+      "sourceSha256": "eeb095e34612af0f540f19c4f9d04f0550e4760aadf10ed9d3c1f71266ede45e",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_141b8e0f3b576ccd6b9d4f255003d03bdd0b063bd130ce67627c81e2775ded37/stage_0/default/vulkan.compute.spv",
+      "sha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "sourceSha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1535e3d8007498e9cd646f3441d909cd7d8132af9827ebdcc5766ace1db67b65/index.json",
+      "sha256": "d3d552019b140f83b66b85c04ee89bb7686ff4f8944a15b594c023ae008e1947",
+      "sourceSha256": "d3d552019b140f83b66b85c04ee89bb7686ff4f8944a15b594c023ae008e1947",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1535e3d8007498e9cd646f3441d909cd7d8132af9827ebdcc5766ace1db67b65/stage_0/default/opengl.compute.spv",
+      "sha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "sourceSha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "bytes": 29692,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1535e3d8007498e9cd646f3441d909cd7d8132af9827ebdcc5766ace1db67b65/stage_0/default/program.json",
+      "sha256": "5cd9c6a9e81f53f58a3993d54c8092145cb3f754988987cbc153a6f44bc43b97",
+      "sourceSha256": "5cd9c6a9e81f53f58a3993d54c8092145cb3f754988987cbc153a6f44bc43b97",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_1535e3d8007498e9cd646f3441d909cd7d8132af9827ebdcc5766ace1db67b65/stage_0/default/vulkan.compute.spv",
+      "sha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "sourceSha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "bytes": 20640,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_20a4ad9b8683203b2a80da3e0c74fef7ae2e4d9a37b8b5ec6ae780d132820274/index.json",
+      "sha256": "4a16b938e9ed7a185411d0339316db7751f4ec9c32f0b78cbca2389307522282",
+      "sourceSha256": "4a16b938e9ed7a185411d0339316db7751f4ec9c32f0b78cbca2389307522282",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_20a4ad9b8683203b2a80da3e0c74fef7ae2e4d9a37b8b5ec6ae780d132820274/stage_0/default/opengl.compute.spv",
+      "sha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "sourceSha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_20a4ad9b8683203b2a80da3e0c74fef7ae2e4d9a37b8b5ec6ae780d132820274/stage_0/default/program.json",
+      "sha256": "1a45154f53e8f94ea550c889b9ea25c0a37b26de265ac401562d952e725c28c5",
+      "sourceSha256": "1a45154f53e8f94ea550c889b9ea25c0a37b26de265ac401562d952e725c28c5",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_20a4ad9b8683203b2a80da3e0c74fef7ae2e4d9a37b8b5ec6ae780d132820274/stage_0/default/vulkan.compute.spv",
+      "sha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "sourceSha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_2ca3226510d34b5be0d748e44ff08dbcccd79a9dc185ee7b8fede95a12946282/index.json",
+      "sha256": "f6daead4976785e49410fbea02dd100028682df8abb04251c103a00acf8cb63c",
+      "sourceSha256": "f6daead4976785e49410fbea02dd100028682df8abb04251c103a00acf8cb63c",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_2ca3226510d34b5be0d748e44ff08dbcccd79a9dc185ee7b8fede95a12946282/stage_0/default/opengl.compute.spv",
+      "sha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "sourceSha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_2ca3226510d34b5be0d748e44ff08dbcccd79a9dc185ee7b8fede95a12946282/stage_0/default/program.json",
+      "sha256": "de28d4a2bde65d8d492ccfec4183199a775ed2b425e2bf325ae7110760da57d8",
+      "sourceSha256": "de28d4a2bde65d8d492ccfec4183199a775ed2b425e2bf325ae7110760da57d8",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_2ca3226510d34b5be0d748e44ff08dbcccd79a9dc185ee7b8fede95a12946282/stage_0/default/vulkan.compute.spv",
+      "sha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "sourceSha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_592ce149bcc52f1335f8c08f1a3c469857770d4a0cf7d55e072524fba96c5ab2/index.json",
+      "sha256": "85435ea206b64b6fb06a935e507e888c0ee3594eb6986f61e03a55bdab2f6fc4",
+      "sourceSha256": "85435ea206b64b6fb06a935e507e888c0ee3594eb6986f61e03a55bdab2f6fc4",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_592ce149bcc52f1335f8c08f1a3c469857770d4a0cf7d55e072524fba96c5ab2/stage_0/default/opengl.compute.spv",
+      "sha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "sourceSha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_592ce149bcc52f1335f8c08f1a3c469857770d4a0cf7d55e072524fba96c5ab2/stage_0/default/program.json",
+      "sha256": "6e037785c46eaca12e6f604c11658087c4e7669d745ac2cbdd9575c322035b70",
+      "sourceSha256": "6e037785c46eaca12e6f604c11658087c4e7669d745ac2cbdd9575c322035b70",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_592ce149bcc52f1335f8c08f1a3c469857770d4a0cf7d55e072524fba96c5ab2/stage_0/default/vulkan.compute.spv",
+      "sha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "sourceSha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_64fa4732c30ff126899147948c7844f2e9ec6bc642314f31b597f326fa643a41/index.json",
+      "sha256": "6cc67f646a15a5108914cdda2350bdfc8a0f41e8c72e6516a2a028fa358fed70",
+      "sourceSha256": "6cc67f646a15a5108914cdda2350bdfc8a0f41e8c72e6516a2a028fa358fed70",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_64fa4732c30ff126899147948c7844f2e9ec6bc642314f31b597f326fa643a41/stage_0/default/opengl.compute.spv",
+      "sha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "sourceSha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_64fa4732c30ff126899147948c7844f2e9ec6bc642314f31b597f326fa643a41/stage_0/default/program.json",
+      "sha256": "d5a3520dfa9dd6f04fe1fa5c3d0dd50f19aabc215fe3409a88d9e6be26ecf544",
+      "sourceSha256": "d5a3520dfa9dd6f04fe1fa5c3d0dd50f19aabc215fe3409a88d9e6be26ecf544",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_64fa4732c30ff126899147948c7844f2e9ec6bc642314f31b597f326fa643a41/stage_0/default/vulkan.compute.spv",
+      "sha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "sourceSha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/index.json",
+      "sha256": "bfb3d818bd8191a4a4186ef83130381ca8f6281bd3dcdd9effc51d234e0ca6e9",
+      "sourceSha256": "bfb3d818bd8191a4a4186ef83130381ca8f6281bd3dcdd9effc51d234e0ca6e9",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/opengl.compute.spv",
+      "sha256": "dbb773ec5c5c726d0868fb172c7d6a11f035cde89516f4bc2facdf2416fbbb8d",
+      "sourceSha256": "dbb773ec5c5c726d0868fb172c7d6a11f035cde89516f4bc2facdf2416fbbb8d",
+      "bytes": 52584,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/program.json",
+      "sha256": "f770b0727435da9234e72ef29063ac8432aba4f649daf36b24ab712640a59b2e",
+      "sourceSha256": "f770b0727435da9234e72ef29063ac8432aba4f649daf36b24ab712640a59b2e",
+      "bytes": 87971,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_95f27aa3a3677235558a56e63d05990ffa8c04d67aecab6345ed99ad009827fe/stage_0/default/vulkan.compute.spv",
+      "sha256": "28956ccb74f898efe7fabeabde16b7b4efd653def5e52ad657e303c11ae92274",
+      "sourceSha256": "28956ccb74f898efe7fabeabde16b7b4efd653def5e52ad657e303c11ae92274",
+      "bytes": 32976,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b2961691a85a0eea8715b382cd370b6c21576e9d5f427a7a26598bc4fbd258d9/index.json",
+      "sha256": "c32342b997ac601e4d8985f11525b86dd74d778dac75991f110111c51d6bf576",
+      "sourceSha256": "c32342b997ac601e4d8985f11525b86dd74d778dac75991f110111c51d6bf576",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b2961691a85a0eea8715b382cd370b6c21576e9d5f427a7a26598bc4fbd258d9/stage_0/default/opengl.compute.spv",
+      "sha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "sourceSha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b2961691a85a0eea8715b382cd370b6c21576e9d5f427a7a26598bc4fbd258d9/stage_0/default/program.json",
+      "sha256": "c20bd57c1f14a38d5eca022b30def0b5dd4ff8316b1996bb523ef2e77624413e",
+      "sourceSha256": "c20bd57c1f14a38d5eca022b30def0b5dd4ff8316b1996bb523ef2e77624413e",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b2961691a85a0eea8715b382cd370b6c21576e9d5f427a7a26598bc4fbd258d9/stage_0/default/vulkan.compute.spv",
+      "sha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "sourceSha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/index.json",
+      "sha256": "3ea227af6299b5d9209a918bd7b1e5ccd1338eb53c9f6c0664446e07afa4f87e",
+      "sourceSha256": "3ea227af6299b5d9209a918bd7b1e5ccd1338eb53c9f6c0664446e07afa4f87e",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/stage_0/default/opengl.compute.spv",
+      "sha256": "5c4e3f88faaf16c6b912447cc70e4ded7ea3527a4a2c2151538f2f0dc8104a99",
+      "sourceSha256": "5c4e3f88faaf16c6b912447cc70e4ded7ea3527a4a2c2151538f2f0dc8104a99",
+      "bytes": 46976,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/stage_0/default/program.json",
+      "sha256": "8e1280934442baa3ad1501fa79a8b101944cc66d054681e0296ea4c6c7d2f215",
+      "sourceSha256": "8e1280934442baa3ad1501fa79a8b101944cc66d054681e0296ea4c6c7d2f215",
+      "bytes": 92080,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_b8e7f04d5713826c969a706be9f978d8a4440ebf6706bf7e42db56e94c7fe660/stage_0/default/vulkan.compute.spv",
+      "sha256": "71057b6987206d91bd770e6dc83307dc732739ea65061e0747eb47e1529b565e",
+      "sourceSha256": "71057b6987206d91bd770e6dc83307dc732739ea65061e0747eb47e1529b565e",
+      "bytes": 30924,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_cff9276d03251c17f6a86f6fb03616729079d2b2c1565d55c3d27505e410d533/index.json",
+      "sha256": "d75f992a073e7f989e21689cf89f50279bb0eb9fa0fe70d205f02652a55d34c2",
+      "sourceSha256": "d75f992a073e7f989e21689cf89f50279bb0eb9fa0fe70d205f02652a55d34c2",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_cff9276d03251c17f6a86f6fb03616729079d2b2c1565d55c3d27505e410d533/stage_0/default/opengl.compute.spv",
+      "sha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "sourceSha256": "3700c16f29735a514c26780204a06de5350eaeed4a0127129323b215320fb486",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_cff9276d03251c17f6a86f6fb03616729079d2b2c1565d55c3d27505e410d533/stage_0/default/program.json",
+      "sha256": "f67c0a9628c49b9caf7859a039713beed1c44c5c698c6cc492c639b61a10a578",
+      "sourceSha256": "f67c0a9628c49b9caf7859a039713beed1c44c5c698c6cc492c639b61a10a578",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_cff9276d03251c17f6a86f6fb03616729079d2b2c1565d55c3d27505e410d533/stage_0/default/vulkan.compute.spv",
+      "sha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "sourceSha256": "9c2990e501d458610c891f1ee6d04acd2c8b810be139cd0d2c1a19f8ef1de593",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_dc91500670058582891f0fbee8d0cb7c132469ee2a7570e7953f597823aee0a9/index.json",
+      "sha256": "fdc19ca9b0176a455ca9ff6344b029e49910755e3fa9ad19dd4d3fb96e779df0",
+      "sourceSha256": "fdc19ca9b0176a455ca9ff6344b029e49910755e3fa9ad19dd4d3fb96e779df0",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_dc91500670058582891f0fbee8d0cb7c132469ee2a7570e7953f597823aee0a9/stage_0/default/opengl.compute.spv",
+      "sha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "sourceSha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "bytes": 29692,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_dc91500670058582891f0fbee8d0cb7c132469ee2a7570e7953f597823aee0a9/stage_0/default/program.json",
+      "sha256": "e1e33b0caba13d6255e42535b4ca836acc93de80123bd8780a09bead9b7d6820",
+      "sourceSha256": "e1e33b0caba13d6255e42535b4ca836acc93de80123bd8780a09bead9b7d6820",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_dc91500670058582891f0fbee8d0cb7c132469ee2a7570e7953f597823aee0a9/stage_0/default/vulkan.compute.spv",
+      "sha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "sourceSha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "bytes": 20640,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_ddcda8336bc607b635a66c418bf7b1ec6c39fb715b9e5d4370b10d0b5983204d/index.json",
+      "sha256": "0a9156a846ca9b1620ce28ca13ed0a8bf4ca1c7a661006c221d93c9f3ea00f10",
+      "sourceSha256": "0a9156a846ca9b1620ce28ca13ed0a8bf4ca1c7a661006c221d93c9f3ea00f10",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_ddcda8336bc607b635a66c418bf7b1ec6c39fb715b9e5d4370b10d0b5983204d/stage_0/default/opengl.compute.spv",
+      "sha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "sourceSha256": "e1f36dd6b2eb77d5d505d3b85cb0a7d695aa57e2ae2b0872bcb58e41e3b872d9",
+      "bytes": 29676,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_ddcda8336bc607b635a66c418bf7b1ec6c39fb715b9e5d4370b10d0b5983204d/stage_0/default/program.json",
+      "sha256": "8262c3df4e57c82d11009b679226ef35a424009e06683efeb58fc1f00261eca7",
+      "sourceSha256": "8262c3df4e57c82d11009b679226ef35a424009e06683efeb58fc1f00261eca7",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_ddcda8336bc607b635a66c418bf7b1ec6c39fb715b9e5d4370b10d0b5983204d/stage_0/default/vulkan.compute.spv",
+      "sha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "sourceSha256": "06a4d1beb18dbd872dd08e2c4cf73e2d5291c95ff55d53680ee320440cbec56e",
+      "bytes": 20624,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/index.json",
+      "sha256": "b734148ee059e8e90987aca970f8045fb9219f17808b4449acb11e6f6110fef2",
+      "sourceSha256": "b734148ee059e8e90987aca970f8045fb9219f17808b4449acb11e6f6110fef2",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/stage_0/default/opengl.compute.spv",
+      "sha256": "d65d0c66f844d65d14f1e1b19906d811c08fec668eecb5282629dc6715730fb3",
+      "sourceSha256": "d65d0c66f844d65d14f1e1b19906d811c08fec668eecb5282629dc6715730fb3",
+      "bytes": 36836,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/stage_0/default/program.json",
+      "sha256": "3a0bcd467f191e8bad44d68e80bb7d9c0ea114c7cd40cc6776a196162cb2b7f8",
+      "sourceSha256": "3a0bcd467f191e8bad44d68e80bb7d9c0ea114c7cd40cc6776a196162cb2b7f8",
+      "bytes": 83940,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_e3cf90e7ef1d5dc7cc18444e92c6be65441575db451f2c74fccdc09faf91e3c8/stage_0/default/vulkan.compute.spv",
+      "sha256": "69467da7ca2f52f5603a2c94bc29b96f9d0ed47533a26badb9e002c9c5004215",
+      "sourceSha256": "69467da7ca2f52f5603a2c94bc29b96f9d0ed47533a26badb9e002c9c5004215",
+      "bytes": 25208,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_f5cc4be192c315e8a9e1b2d104b70a5764e1b6a0281707f0c4cd985136236b9c/index.json",
+      "sha256": "dea2ac08b2b0552a110cba729925f19f016d83ccc6e54c253c3f5ef2b2a0ddb9",
+      "sourceSha256": "dea2ac08b2b0552a110cba729925f19f016d83ccc6e54c253c3f5ef2b2a0ddb9",
+      "bytes": 914,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_f5cc4be192c315e8a9e1b2d104b70a5764e1b6a0281707f0c4cd985136236b9c/stage_0/default/opengl.compute.spv",
+      "sha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "sourceSha256": "053d197d3a8ae0d0801c59ca635ed70e92d6f90ba0ae707e3a36f5f2a2f137db",
+      "bytes": 29692,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_f5cc4be192c315e8a9e1b2d104b70a5764e1b6a0281707f0c4cd985136236b9c/stage_0/default/program.json",
+      "sha256": "7f3df357726631c8c0de34b81019738521dc9044a4ed62b95bd3d34a03f856fb",
+      "sourceSha256": "7f3df357726631c8c0de34b81019738521dc9044a4ed62b95bd3d34a03f856fb",
+      "bytes": 78037,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/compute/niagara_f5cc4be192c315e8a9e1b2d104b70a5764e1b6a0281707f0c4cd985136236b9c/stage_0/default/vulkan.compute.spv",
+      "sha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "sourceSha256": "78b085857f5d0be437b2a42c82490fe2fd1e86752b149cf77a707f70251cbea3",
+      "bytes": 20640,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_accents_mc/material_0_vertex_material.vsh",
+      "sha256": "485099a6b0f4045835f89902b177c5d43d4b7b8b06223c89b4df2626d2091673",
+      "sourceSha256": "485099a6b0f4045835f89902b177c5d43d4b7b8b06223c89b4df2626d2091673",
+      "bytes": 6722,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_accents_mc/material_0.fsh",
+      "sha256": "0d75b41e26f94a0d4b0d43a4f08701c245b465fdbe0a1f39a94a9e21647093dd",
+      "sourceSha256": "0d75b41e26f94a0d4b0d43a4f08701c245b465fdbe0a1f39a94a9e21647093dd",
+      "bytes": 6432,
+      "processing": "preset:vbr1_ns_gerc_astral_accents_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_accents_mc/material_1_vertex_material.vsh",
+      "sha256": "e7f1a9e6d806c14f7c7757a82ff0c043d307ee4132d573b08823ff14be64eb58",
+      "sourceSha256": "e7f1a9e6d806c14f7c7757a82ff0c043d307ee4132d573b08823ff14be64eb58",
+      "bytes": 6724,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_accents_mc/material_1.fsh",
+      "sha256": "fb17a33a264de510cb1f873cacb20d544e18f005171f73e86bed8425c3ee0966",
+      "sourceSha256": "fb17a33a264de510cb1f873cacb20d544e18f005171f73e86bed8425c3ee0966",
+      "bytes": 6432,
+      "processing": "preset:vbr1_ns_gerc_astral_accents_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_accents_mc/material_2_vertex_material.vsh",
+      "sha256": "1c3d94598d90182b0cb4338212b0eaf6cf948847d851e4906edace52024352c5",
+      "sourceSha256": "1c3d94598d90182b0cb4338212b0eaf6cf948847d851e4906edace52024352c5",
+      "bytes": 6722,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_accents_mc/material_2.fsh",
+      "sha256": "a0c126402eb7d9e381063144f80f393238e78331d8becf1fbeddf24feb1742a0",
+      "sourceSha256": "a0c126402eb7d9e381063144f80f393238e78331d8becf1fbeddf24feb1742a0",
+      "bytes": 6431,
+      "processing": "preset:vbr1_ns_gerc_astral_accents_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_0_vertex_material.vsh",
+      "sha256": "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
+      "sourceSha256": "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
+      "bytes": 6689,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_0.fsh",
+      "sha256": "cff86cf354ef3d1fa6ac139d9dce4edfb7c328b5a7aadb55a5e96d080b2abdae",
+      "sourceSha256": "cff86cf354ef3d1fa6ac139d9dce4edfb7c328b5a7aadb55a5e96d080b2abdae",
+      "bytes": 9094,
+      "processing": "preset:vbr1_ns_gerc_astral_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_1_vertex_material.vsh",
+      "sha256": "aef65ccc43fab36fcba6b66f1afec719c159a12396b545e7d445c36d5aeb69cd",
+      "sourceSha256": "aef65ccc43fab36fcba6b66f1afec719c159a12396b545e7d445c36d5aeb69cd",
+      "bytes": 6816,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_1.fsh",
+      "sha256": "76c5dda43868161958f7d7ffeeca530054a856b7b5854f9e8aea48c11caa2f4c",
+      "sourceSha256": "76c5dda43868161958f7d7ffeeca530054a856b7b5854f9e8aea48c11caa2f4c",
+      "bytes": 6556,
+      "processing": "preset:vbr1_ns_gerc_astral_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_2_vertex_material.vsh",
+      "sha256": "b6591f29082904f0c63cea05afffb491d07a8652ae47c3aff61359c46ac33b8b",
+      "sourceSha256": "b6591f29082904f0c63cea05afffb491d07a8652ae47c3aff61359c46ac33b8b",
+      "bytes": 6818,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_2.fsh",
+      "sha256": "ea58591d3206bcaa6473b6534bf77ac4da64bb17c81628577a708b61d9267265",
+      "sourceSha256": "ea58591d3206bcaa6473b6534bf77ac4da64bb17c81628577a708b61d9267265",
+      "bytes": 6555,
+      "processing": "preset:vbr1_ns_gerc_astral_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_3_vertex_material.vsh",
+      "sha256": "bcbf3a10175a7156c22264976085a12f3bc7d28796ba2d3056ac459e80800017",
+      "sourceSha256": "bcbf3a10175a7156c22264976085a12f3bc7d28796ba2d3056ac459e80800017",
+      "bytes": 6814,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_astral_mc/material_3.fsh",
+      "sha256": "306c5b3450ceee1d6d347bbfb79b1a5a44a243eed02d0381823caef74fd68a8c",
+      "sourceSha256": "306c5b3450ceee1d6d347bbfb79b1a5a44a243eed02d0381823caef74fd68a8c",
+      "bytes": 6555,
+      "processing": "preset:vbr1_ns_gerc_astral_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_0_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_0.fsh",
+      "sha256": "5ef7b14ba63a664cfa5c281c66ac1e1eef18d0f1ea787c274db32e45164cb42b",
+      "sourceSha256": "af29b00eb5fdf91cc9c07058b5dbe1de93e2100802823833bf15e7b4f3bddd22",
+      "bytes": 7170,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_1_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_1.fsh",
+      "sha256": "41f8d529faee46a9d1bc42792a4b37474eaef26f2e10ed404631dcc62bb11813",
+      "sourceSha256": "ed7dacf805a17d3fc5c1ced9cb8716c50fc99401853ce254b729eb070f92edd1",
+      "bytes": 7185,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_2_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_2.fsh",
+      "sha256": "a6c2fe6f3b52a552f783736e67ca1bd5c4505dbb993b30a66f9649ed3b51d362",
+      "sourceSha256": "4a5b4a3b81c45150e0ee30e45df9a98f6fd85a41de6617fb77e2b87d7ede51ab",
+      "bytes": 7171,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_3_nanite_vertex.csh",
+      "sha256": "e6a28713ff095da5ef393fbef2300df635d4ca2434a75b545bacd0a318526dd8",
+      "sourceSha256": "e6a28713ff095da5ef393fbef2300df635d4ca2434a75b545bacd0a318526dd8",
+      "bytes": 11460,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_3_nanite_vertex.nanite_vertex.json",
+      "sha256": "4d89b75012165485a3e423b6083dcdd93841166a347b3e9435e32c7a1263ffd0",
+      "sourceSha256": "4d89b75012165485a3e423b6083dcdd93841166a347b3e9435e32c7a1263ffd0",
+      "bytes": 81,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_3_vertex_material.vsh",
+      "sha256": "559c952a9173def638745697964044f41c40f4d3d0c0c95940ea20291e93770d",
+      "sourceSha256": "559c952a9173def638745697964044f41c40f4d3d0c0c95940ea20291e93770d",
+      "bytes": 7422,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_3.fsh",
+      "sha256": "016adfcc874b8d0229fcd1435248bfd3232fb6b112f0ac7c9b10bc6bb49077e7",
+      "sourceSha256": "2c5e142f98d7630efc0c2a593a331606ddbb51cf65430e46373b8028b032b744",
+      "bytes": 13992,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_0_vertex_material.vsh",
+      "sha256": "39381135fb56eb331bc637a7455ada08184355924fa46d7bf61802dc4819b4e5",
+      "sourceSha256": "39381135fb56eb331bc637a7455ada08184355924fa46d7bf61802dc4819b4e5",
+      "bytes": 6901,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_0.fsh",
+      "sha256": "230c7cb7369ee728e9f2120c564fb176eea2e53a69871d0167a476478b8ff922",
+      "sourceSha256": "0db57d2cbee5c095a8c09d49f75634c98dc23728be41db46b8f1bf82086efb89",
+      "bytes": 10393,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_1_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_1.fsh",
+      "sha256": "bd63ac56c3e8f0e0fac9dae8de1ccf10d7d329064bbccc4a9ce73ecef443c669",
+      "sourceSha256": "075a5c2b5ce56b563c2500693fe7ed735acfff71ae1cb7047b3dc12eb2955b3b",
+      "bytes": 7281,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_2_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_2.fsh",
+      "sha256": "dd41ea1b0423f8af4c4e871c67794133805e3d09d2daf161d79bbe04a7a63198",
+      "sourceSha256": "0a84e343b389311b5753716b2d9485964c54c385d6635916b5e828b466919416",
+      "bytes": 7296,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_3_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_3.fsh",
+      "sha256": "f2dd0a4835a8e9da807118e57d18c004509bce1606ae44e5e83ac988db00eff5",
+      "sourceSha256": "df498ad387e0d5aba384f198b9509d7e3516d701a3362ff38d95922b096e3f8d",
+      "bytes": 7282,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_4_vertex_material.vsh",
+      "sha256": "39381135fb56eb331bc637a7455ada08184355924fa46d7bf61802dc4819b4e5",
+      "sourceSha256": "39381135fb56eb331bc637a7455ada08184355924fa46d7bf61802dc4819b4e5",
+      "bytes": 6901,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_gerc_vesperbloom_mc/material_4.fsh",
+      "sha256": "0c08ba5237804bdfce3c56a8ef7755f55e5e36363199bf2657924588dc749959",
+      "sourceSha256": "2d64f0329133571f9184428fbd5e10259756d2a804f7ff62ae7960a0d8c41ee6",
+      "bytes": 10392,
+      "processing": "hdr-protected"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/arc_corona.fsh",
+      "sha256": "cfeb8a8f0b3859c373cc66ec5bbe5028051589b81b29f4380f85e847db0b8636",
+      "sourceSha256": "cfeb8a8f0b3859c373cc66ec5bbe5028051589b81b29f4380f85e847db0b8636",
+      "bytes": 7086,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_0_vertex_material.vsh",
+      "sha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "sourceSha256": "900e15bc9c284f7c16840b6dda2eb7db1c677dceb4830be27cf5a6b54f54ef61",
+      "bytes": 6583,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_0.fsh",
+      "sha256": "7ca7577d7e0f497ecb5cbd62146c822a2b032bad6a3ccb01b7bc69a2287ed997",
+      "sourceSha256": "7ca7577d7e0f497ecb5cbd62146c822a2b032bad6a3ccb01b7bc69a2287ed997",
+      "bytes": 6635,
+      "processing": "preset:vbr1_ns_slashtrail_electric_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_1_vertex_material.vsh",
+      "sha256": "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
+      "sourceSha256": "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
+      "bytes": 6689,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_1.fsh",
+      "sha256": "850790366920d37869078e3457d928275bb359e3e55b7b9cc8df26c3a4bdc793",
+      "sourceSha256": "850790366920d37869078e3457d928275bb359e3e55b7b9cc8df26c3a4bdc793",
+      "bytes": 7611,
+      "processing": "preset:vbr1_ns_slashtrail_electric_mc"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_2_vertex_material.vsh",
+      "sha256": "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
+      "sourceSha256": "9822d4887dc96292a86431c4f073a08490a30035b354069611e82270a32bdd17",
+      "bytes": 6689,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/shaders/lumenfx/effects/ns_slashtrail_electric_mc/material_2.fsh",
+      "sha256": "7ccdf069e7134948df2c3a10d2cb4fc64ba69c37594923bf1803c6d62b7e4545",
+      "sourceSha256": "7ccdf069e7134948df2c3a10d2cb4fc64ba69c37594923bf1803c6d62b7e4545",
+      "bytes": 8052,
+      "processing": "preset:vbr1_ns_slashtrail_electric_mc"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_accents_mc/t_astral_dust.lftex.json",
+      "sha256": "751e81e8792fd2fed6b1c96eb51226020725cb8e6ac5f94996552d62c3453c7e",
+      "sourceSha256": "751e81e8792fd2fed6b1c96eb51226020725cb8e6ac5f94996552d62c3453c7e",
+      "bytes": 1815,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_accents_mc/t_astral_dust.png",
+      "sha256": "c02dbb0840fbc034e34d644aaf4b2d14d5014d29e69f5ca61708f060ab53d6c1",
+      "sourceSha256": "c02dbb0840fbc034e34d644aaf4b2d14d5014d29e69f5ca61708f060ab53d6c1",
+      "bytes": 9081,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_accents_mc/t_astral_spark.lftex.json",
+      "sha256": "5feb2ba7dbc02416942051e032ab9524c26721e4bf1bdec7301d0450b48cd918",
+      "sourceSha256": "5feb2ba7dbc02416942051e032ab9524c26721e4bf1bdec7301d0450b48cd918",
+      "bytes": 1818,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_accents_mc/t_astral_spark.png",
+      "sha256": "3659dc58be02c002b0abecc06308cb374d9c06ebe3b8da07ec70b0b25a2ccb8a",
+      "sourceSha256": "3659dc58be02c002b0abecc06308cb374d9c06ebe3b8da07ec70b0b25a2ccb8a",
+      "bytes": 12428,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_accents_mc/t_astral_streak.lftex.json",
+      "sha256": "6dd9014d28defc595414a503c3ad21cd3f001118191a199819f5ef2fa5889e8e",
+      "sourceSha256": "6dd9014d28defc595414a503c3ad21cd3f001118191a199819f5ef2fa5889e8e",
+      "bytes": 1821,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_accents_mc/t_astral_streak.png",
+      "sha256": "1173b7b9e8ff5c0084174451b69aeefe1a74ec1743fa87afb06e7b3afddc2aca",
+      "sourceSha256": "1173b7b9e8ff5c0084174451b69aeefe1a74ec1743fa87afb06e7b3afddc2aca",
+      "bytes": 3468,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_base.lftex.json",
+      "sha256": "b60022347b2656f4e0326f2fb82214d7d2c8fca88c39521e4338500e33f47573",
+      "sourceSha256": "b60022347b2656f4e0326f2fb82214d7d2c8fca88c39521e4338500e33f47573",
+      "bytes": 1873,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_base.png",
+      "sha256": "38347a8efb560bcbbbb0c13bda2e3e3df1d492ecf8df9b9f855257f3641ccade",
+      "sourceSha256": "38347a8efb560bcbbbb0c13bda2e3e3df1d492ecf8df9b9f855257f3641ccade",
+      "bytes": 66808,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_dust.lftex.json",
+      "sha256": "c1c2880f2e5c7a177e07729cb9ed81f8cc56c89dcb39355a9a07301d855872dc",
+      "sourceSha256": "c1c2880f2e5c7a177e07729cb9ed81f8cc56c89dcb39355a9a07301d855872dc",
+      "bytes": 1807,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_dust.png",
+      "sha256": "c02dbb0840fbc034e34d644aaf4b2d14d5014d29e69f5ca61708f060ab53d6c1",
+      "sourceSha256": "c02dbb0840fbc034e34d644aaf4b2d14d5014d29e69f5ca61708f060ab53d6c1",
+      "bytes": 9081,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_flow.lftex.json",
+      "sha256": "d625b86d342798de3337dade24227705d2dd7b96c2d97451b17694d3ab58f665",
+      "sourceSha256": "d625b86d342798de3337dade24227705d2dd7b96c2d97451b17694d3ab58f665",
+      "bytes": 1872,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_flow.png",
+      "sha256": "69e497dc026d2f9bbd95b81c96f5896990842da9aa293646cefd5b50bf38787d",
+      "sourceSha256": "69e497dc026d2f9bbd95b81c96f5896990842da9aa293646cefd5b50bf38787d",
+      "bytes": 156795,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_spark.lftex.json",
+      "sha256": "ea3c4b36d8f3ffb02b8c271e5cfafe659e002857a7a6a4cc4004562ff4936933",
+      "sourceSha256": "ea3c4b36d8f3ffb02b8c271e5cfafe659e002857a7a6a4cc4004562ff4936933",
+      "bytes": 1810,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_spark.png",
+      "sha256": "3659dc58be02c002b0abecc06308cb374d9c06ebe3b8da07ec70b0b25a2ccb8a",
+      "sourceSha256": "3659dc58be02c002b0abecc06308cb374d9c06ebe3b8da07ec70b0b25a2ccb8a",
+      "bytes": 12428,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_streak.lftex.json",
+      "sha256": "3fb87b9c3cdf5c7230bf01584e87be06e79d6d64c146cc6dd3bc8f2893a51fa0",
+      "sourceSha256": "3fb87b9c3cdf5c7230bf01584e87be06e79d6d64c146cc6dd3bc8f2893a51fa0",
+      "bytes": 1813,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_astral_mc/t_astral_streak.png",
+      "sha256": "1173b7b9e8ff5c0084174451b69aeefe1a74ec1743fa87afb06e7b3afddc2aca",
+      "sourceSha256": "1173b7b9e8ff5c0084174451b69aeefe1a74ec1743fa87afb06e7b3afddc2aca",
+      "bytes": 3468,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_dust.lftex.json",
+      "sha256": "f9aec38b6fb3204499b67b619266f2017d3b0f3eb0d7f6d45c6cdca2b4973c84",
+      "sourceSha256": "f9aec38b6fb3204499b67b619266f2017d3b0f3eb0d7f6d45c6cdca2b4973c84",
+      "bytes": 1840,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_dust.png",
+      "sha256": "1e64b656753d36b7c949cc3e363c1be9119323e96eaed0ff6dceded9dc4b4330",
+      "sourceSha256": "1e64b656753d36b7c949cc3e363c1be9119323e96eaed0ff6dceded9dc4b4330",
+      "bytes": 9772,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_helix.lftex.json",
+      "sha256": "141309e68a2caea0932fad1deeebec0df417aa04bfb402fdc1314841e72049ad",
+      "sourceSha256": "141309e68a2caea0932fad1deeebec0df417aa04bfb402fdc1314841e72049ad",
+      "bytes": 1843,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_helix.png",
+      "sha256": "19f1076523f917defa6862f1e97bffdaa78f72b777a14ded92b243b7a323b77c",
+      "sourceSha256": "19f1076523f917defa6862f1e97bffdaa78f72b777a14ded92b243b7a323b77c",
+      "bytes": 690250,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_spark.lftex.json",
+      "sha256": "a4bb21c4d540548f136fd610812102f30608cd8dee477814ae823e992bb958bf",
+      "sourceSha256": "a4bb21c4d540548f136fd610812102f30608cd8dee477814ae823e992bb958bf",
+      "bytes": 1843,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_spark.png",
+      "sha256": "e507964af6eed0629c1629cf8424787aee07c8bd60ac39ee45056665c3dd8e05",
+      "sourceSha256": "e507964af6eed0629c1629cf8424787aee07c8bd60ac39ee45056665c3dd8e05",
+      "bytes": 13647,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_streak.lftex.json",
+      "sha256": "79f7a41b6cc1667cf5b06152e722b32f6fc8885bca54efea393b5edd50267e4d",
+      "sourceSha256": "79f7a41b6cc1667cf5b06152e722b32f6fc8885bca54efea393b5edd50267e4d",
+      "bytes": 1846,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_accents_mc/t_vesperbloom_streak.png",
+      "sha256": "2b63bfacda2ec96e4fed88d51863a0db85ccde364ecafa69f3ed5b97ae55d38b",
+      "sourceSha256": "2b63bfacda2ec96e4fed88d51863a0db85ccde364ecafa69f3ed5b97ae55d38b",
+      "bytes": 13868,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_base.lftex.json",
+      "sha256": "d9554dc46c5ccac5429126f081f01e5e744498a78f9f0f600ee91040de4658d5",
+      "sourceSha256": "d9554dc46c5ccac5429126f081f01e5e744498a78f9f0f600ee91040de4658d5",
+      "bytes": 1833,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_base.png",
+      "sha256": "2a12da5a5abcfa6cb19d2f81494de98d4cf4a72fa519d848a0ce9ad8897f3f87",
+      "sourceSha256": "2a12da5a5abcfa6cb19d2f81494de98d4cf4a72fa519d848a0ce9ad8897f3f87",
+      "bytes": 96188,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_distortion.lftex.json",
+      "sha256": "3ebc1717b091e5d9bf9cea760cf6fea53c2389a0cffefb0c77e670820ef333ec",
+      "sourceSha256": "3ebc1717b091e5d9bf9cea760cf6fea53c2389a0cffefb0c77e670820ef333ec",
+      "bytes": 1848,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_distortion.png",
+      "sha256": "517d1b56a8ac23af76c65ed91eaed827fd59b99956de19ce45516765bbe6e20c",
+      "sourceSha256": "517d1b56a8ac23af76c65ed91eaed827fd59b99956de19ce45516765bbe6e20c",
+      "bytes": 120657,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_dust.lftex.json",
+      "sha256": "2b3fa2a23fe7bb831e4ae68123f85bccf38c4fe2acf8793e73c8096989c66750",
+      "sourceSha256": "2b3fa2a23fe7bb831e4ae68123f85bccf38c4fe2acf8793e73c8096989c66750",
+      "bytes": 1832,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_dust.png",
+      "sha256": "1e64b656753d36b7c949cc3e363c1be9119323e96eaed0ff6dceded9dc4b4330",
+      "sourceSha256": "1e64b656753d36b7c949cc3e363c1be9119323e96eaed0ff6dceded9dc4b4330",
+      "bytes": 9772,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_echo.lftex.json",
+      "sha256": "aed94abc497aeaab9cc127bca107c23c2a5b21cfb8860e0e263e373522a858cb",
+      "sourceSha256": "aed94abc497aeaab9cc127bca107c23c2a5b21cfb8860e0e263e373522a858cb",
+      "bytes": 1833,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_echo.png",
+      "sha256": "8b7a02b6fac2f2572b315462aa88468dee1d9bd06d03fa4fa35e843e89bb74ec",
+      "sourceSha256": "8b7a02b6fac2f2572b315462aa88468dee1d9bd06d03fa4fa35e843e89bb74ec",
+      "bytes": 112765,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_flow.lftex.json",
+      "sha256": "9fa080d5292395a1a9755da1f4b9e741dbef6f817ebb3220f99d8084777fd38b",
+      "sourceSha256": "9fa080d5292395a1a9755da1f4b9e741dbef6f817ebb3220f99d8084777fd38b",
+      "bytes": 1830,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_flow.png",
+      "sha256": "a696a65b19ac55824d19fac8e78a11d5aeeac57852a69bb09312e99ec3430f95",
+      "sourceSha256": "a696a65b19ac55824d19fac8e78a11d5aeeac57852a69bb09312e99ec3430f95",
+      "bytes": 873965,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_noise.lftex.json",
+      "sha256": "15458ad2d57e0bb18b134ab87fad5e44ba3661ce6cb9d640d2baca553e6933b2",
+      "sourceSha256": "15458ad2d57e0bb18b134ab87fad5e44ba3661ce6cb9d640d2baca553e6933b2",
+      "bytes": 1833,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_noise.png",
+      "sha256": "f14c07c27b960ef53630f7d9d0ff8133a81a3c97e5010482c332f3a514d07b84",
+      "sourceSha256": "f14c07c27b960ef53630f7d9d0ff8133a81a3c97e5010482c332f3a514d07b84",
+      "bytes": 92132,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_spark.lftex.json",
+      "sha256": "1517c3aa8a1b744dc93f1353e831c9ceb6bde1ee9a3fe12ae64880d830a0ffd9",
+      "sourceSha256": "1517c3aa8a1b744dc93f1353e831c9ceb6bde1ee9a3fe12ae64880d830a0ffd9",
+      "bytes": 1835,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_spark.png",
+      "sha256": "e507964af6eed0629c1629cf8424787aee07c8bd60ac39ee45056665c3dd8e05",
+      "sourceSha256": "e507964af6eed0629c1629cf8424787aee07c8bd60ac39ee45056665c3dd8e05",
+      "bytes": 13647,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_streak.lftex.json",
+      "sha256": "e9e164c530dfe5c046681f7d76ac927488a29dae0a3f93ea4b04154b26916d57",
+      "sourceSha256": "e9e164c530dfe5c046681f7d76ac927488a29dae0a3f93ea4b04154b26916d57",
+      "bytes": 1838,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_gerc_vesperbloom_mc/t_vesperbloom_streak.png",
+      "sha256": "2b63bfacda2ec96e4fed88d51863a0db85ccde364ecafa69f3ed5b97ae55d38b",
+      "sourceSha256": "2b63bfacda2ec96e4fed88d51863a0db85ccde364ecafa69f3ed5b97ae55d38b",
+      "bytes": 13868,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_cloud_blur_m.lftex.json",
+      "sha256": "7d59c9faa2e893c57606c08a26caf75d8f2c8bfaf51b959e6db9fc9073ffe859",
+      "sourceSha256": "7d59c9faa2e893c57606c08a26caf75d8f2c8bfaf51b959e6db9fc9073ffe859",
+      "bytes": 2573,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_cloud_blur_m.png",
+      "sha256": "22fde5844d8c66b441403c3e329e14634980cae9112e17cd0455d61d5fbec47e",
+      "sourceSha256": "22fde5844d8c66b441403c3e329e14634980cae9112e17cd0455d61d5fbec47e",
+      "bytes": 91326,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_electric_4x4_m.lftex.json",
+      "sha256": "79a0d9ef2774e3627b9d1497f58540f401c6fcfcab4b50b990025e17f12c6d15",
+      "sourceSha256": "79a0d9ef2774e3627b9d1497f58540f401c6fcfcab4b50b990025e17f12c6d15",
+      "bytes": 2579,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_electric_4x4_m.png",
+      "sha256": "41750db4bc4f4db7858c99253ff666190ebad7d145f269044bb67ed49a87ef2d",
+      "sourceSha256": "41750db4bc4f4db7858c99253ff666190ebad7d145f269044bb67ed49a87ef2d",
+      "bytes": 46077,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon_01.lftex.json",
+      "sha256": "8a6231e51a6fe74307247dcc7caa6c7fdd128fca344b83c8c3b6917087be959d",
+      "sourceSha256": "8a6231e51a6fe74307247dcc7caa6c7fdd128fca344b83c8c3b6917087be959d",
+      "bytes": 2581,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon_01.png",
+      "sha256": "099d4131d15fc5b78653d22f5fa7e016637dc6cf11a7a5604054af06b0bbf032",
+      "sourceSha256": "099d4131d15fc5b78653d22f5fa7e016637dc6cf11a7a5604054af06b0bbf032",
+      "bytes": 40986,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon.lftex.json",
+      "sha256": "95adab73afd5c772cfef83905ae5eb2c45b131884fa70a1f4547e88edbf84ffa",
+      "sourceSha256": "95adab73afd5c772cfef83905ae5eb2c45b131884fa70a1f4547e88edbf84ffa",
+      "bytes": 2572,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_slash_ribbon.png",
+      "sha256": "3b4bfecd0b736ecabaddb183ce01e8a8b86442e238f15f6fc3bfc2e07ffc19a9",
+      "sourceSha256": "3b4bfecd0b736ecabaddb183ce01e8a8b86442e238f15f6fc3bfc2e07ffc19a9",
+      "bytes": 194498,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_spark_m.lftex.json",
+      "sha256": "98853921337dad3872f44ad7517a6d749a3215b81fa24f68c558320e6047320f",
+      "sourceSha256": "98853921337dad3872f44ad7517a6d749a3215b81fa24f68c558320e6047320f",
+      "bytes": 2558,
+      "processing": "original"
+    },
+    {
+      "path": "genshinerc/textures/lumenfx/effects/ns_slashtrail_electric_mc/t_spark_m.png",
+      "sha256": "e85771ebcb3d547a1fb53bed8d8770aee0ad623435507e9e751a508d5c642024",
+      "sourceSha256": "e85771ebcb3d547a1fb53bed8d8770aee0ad623435507e9e751a508d5c642024",
+      "bytes": 6989,
+      "processing": "original"
+    }
+  ]
 }

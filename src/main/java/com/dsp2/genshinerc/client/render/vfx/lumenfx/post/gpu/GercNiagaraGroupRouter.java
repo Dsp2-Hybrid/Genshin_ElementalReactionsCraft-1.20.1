@@ -114,7 +114,7 @@ public final class GercNiagaraGroupRouter {
         frameBudget = budget(width, height);
     }
 
-    private static MaterialDefinition material(
+    static MaterialDefinition material(
             Object frame
     ) {
         if (frame instanceof NiagaraGpuSpriteFrame sprite) {

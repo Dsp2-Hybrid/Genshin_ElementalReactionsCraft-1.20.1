@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.vfx.lumenfx;
 
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientLevel;
@@ -58,6 +59,8 @@ public final class GercNiagaraTrails {
         private Vec3 orbitNormal;
         private double phase;
         private Vec3 lastTip;
+        private long vesperRevision = -1;
+        private boolean vesperPack;
 
         private Vec3[] starts = new Vec3[0];
         private Vec3[] ends = new Vec3[0];
@@ -153,7 +156,12 @@ public final class GercNiagaraTrails {
                 instance.setPosition(adjustedBase.lerp(adjustedTip, .81D));
                 return;
             }
-            if (profile.trail() == GercNiagaraRegistry.ASTRAL_NATIVE) {
+            boolean vesper = profile.trail() == GercNiagaraRegistry.VESPER;
+            if (vesper || profile.trail() == GercNiagaraRegistry.ASTRAL_NATIVE) {
+                if (vesper) {
+                    boolean pack = GercShaderpackDetection.last().shaderpack();
+                    if (vesperRevision != GercVesperMaterial.revision() || pack != vesperPack) configureVesper(pack);
+                }
                 Vec3 blade=adjustedTip.subtract(adjustedBase);
                 double len=blade.length();
                 if (len < .001) return;
@@ -170,10 +178,14 @@ public final class GercNiagaraTrails {
                 Vec3 normal=tangent.cross(axis).normalize();
                 if (lastTip!=null) phase+=Math.min(.85,velocity.length()/len*3.1);
                 lastTip=adjustedTip;
-                double radius=Math.min(.28,len*.135);
+                double radius=vesper ? Math.min(.35,len*(.137+.043*Math.sin(phase*.69))) : Math.min(.28,len*.135);
                 Vec3 drift=normal.scale(radius*Math.cos(phase)).add(tangent.scale(radius*.68*Math.sin(phase)));
                 if (stars != null && stars.alive()) {
-                    stars.setPosition(adjustedBase.lerp(adjustedTip,.82+.105*Math.sin(phase)).add(drift));
+                    double orbit = vesper ? .743+.163*Math.sin(phase*.83) : .82+.105*Math.sin(phase);
+                    stars.setPosition(adjustedBase.lerp(adjustedTip,orbit).add(drift));
+                } else if (vesper && stars != null) {
+                    stars = null;
+                    configureVesper(GercShaderpackDetection.inspect().shaderpack());
                 }
                 instance.setBladeSegment(adjustedBase,adjustedTip);
                 return;
@@ -212,6 +224,28 @@ public final class GercNiagaraTrails {
             }
 
             return clock - lastSampleTick <= updateInterval + 1L;
+        }
+
+        private void configureVesper(boolean pack) {
+            GercSlashTrails.configureVesperPost(pack);
+            for (var layer : GercVesperMaterial.Layer.values()) {
+                var settings = GercVesperMaterial.get(layer);
+                float gain = settings.gain(pack);
+                // Zero energy on an alpha ribbon must not leave a black silhouette.
+                float opacity = gain == 0f ? 0f : settings.opacity();
+                boolean motes = switch (layer) {
+                    case SPARK, DUST, STREAK -> true;
+                    default -> false;
+                };
+                // Only the primary sprite materials read .w as an enable flag, not the glow weight.
+                if (layer != GercVesperMaterial.Layer.HELIX)
+                    instance.setRendererVector(layer.variable, gain, opacity, settings.speed(),
+                            motes && stars != null ? 0f : 1f);
+                if (stars != null && (motes || layer == GercVesperMaterial.Layer.HELIX))
+                    stars.setRendererVector(layer.variable, gain, opacity, settings.speed(), 1f);
+            }
+            vesperPack = pack;
+            vesperRevision = GercVesperMaterial.revision();
         }
 
         private void stop() {
@@ -360,8 +394,11 @@ public final class GercNiagaraTrails {
                         profile,
                         instance
                 );
+                // Register ownership before any secondary spawn or parameter binding may fail.
+                // The catch path then releases both handles through finish(particle).
+                TRACKS.put(particle, track);
                 if (profile.trail() == GercNiagaraRegistry.ASTRAL_NATIVE) {
-                    boolean pack = com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection.inspect().shaderpack();
+                    boolean pack = GercShaderpackDetection.inspect().shaderpack();
                     GercSlashTrails.configureAstralPost(pack);
                     if (GercSlashTrails.ready(GercNiagaraRegistry.ASTRAL_ACCENTS)) {
                         track.stars = GercNiagaraRuntime.spawn(GercNiagaraRegistry.ASTRAL_ACCENTS,
@@ -370,7 +407,11 @@ public final class GercNiagaraTrails {
                     instance.setMaterialParameters(pack ? 1.15f : .91f,0f,0f,track.stars==null ? -80f : -81f);
                 }
 
-                TRACKS.put(particle, track);
+                if (profile.trail() == GercNiagaraRegistry.VESPER) {
+                    track.stars = GercNiagaraRuntime.spawn(GercNiagaraRegistry.VESPER_ORBIT,
+                            level, origin, GercNiagaraRuntime.Channel.COMBAT);
+                    track.configureVesper(GercShaderpackDetection.inspect().shaderpack());
+                }
 
                 createdTrails++;
             }
@@ -459,6 +500,19 @@ public final class GercNiagaraTrails {
         }
 
         TRACKS.clear();
+    }
+
+    static boolean hasVesper(Object key) {
+        Track track = TRACKS.get(key);
+        return track != null && track.profile.trail() == GercNiagaraRegistry.VESPER && track.instance.alive();
+    }
+
+    static int activeVesper() {
+        int result = 0;
+        for (var track : TRACKS.values()) {
+            if (track.profile.trail() == GercNiagaraRegistry.VESPER && track.instance.alive()) result++;
+        }
+        return result;
     }
 
     public static int activeCount() {

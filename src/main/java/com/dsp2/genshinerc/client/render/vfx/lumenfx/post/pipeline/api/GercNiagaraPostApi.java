@@ -18,6 +18,25 @@ public final class GercNiagaraPostApi {
     private static final Map<ResourceLocation, GercNiagaraPostChain> PREVIEWS =
             new ConcurrentHashMap<>();
 
+    // A Niagara renderer can carry its own post chain. The source disambiguates shared materials.
+    private record RendererKey(ResourceLocation source, ResourceLocation fragment) {}
+    private static final Map<RendererKey, GercNiagaraPostChain> RENDERERS = new ConcurrentHashMap<>();
+
+    public static void bindRenderer(ResourceLocation source, ResourceLocation fragment, GercNiagaraPostChain chain) {
+        RENDERERS.put(new RendererKey(Objects.requireNonNull(source), Objects.requireNonNull(fragment)),
+                Objects.requireNonNull(chain));
+    }
+
+    public static void unbindRenderer(ResourceLocation source, ResourceLocation fragment) {
+        RENDERERS.remove(new RendererKey(source, fragment));
+    }
+
+    /** Null keeps the owner (including its retained tail) unchanged. Preview has higher priority. */
+    public static GercNiagaraPostChain renderer(ResourceLocation source, ResourceLocation fragment) {
+        if (RENDERERS.isEmpty() || fragment == null || PREVIEWS.containsKey(source)) return null;
+        return RENDERERS.get(new RendererKey(source, fragment));
+    }
+
     private record Binding(
             ResourceLocation reference,
             GercNiagaraPostChain direct
@@ -161,6 +180,7 @@ public final class GercNiagaraPostApi {
     public static String status() {
         return "javaEffects=" + EFFECTS.size()
                 + " javaSources=" + SOURCES.size()
+                + " renderers=" + RENDERERS.size()
                 + " previews=" + PREVIEWS.size()
                 + " " + GercNiagaraPostLibrary.status();
     }

@@ -176,6 +176,12 @@ public final class GercNiagaraBatchRuns {
         return Kind.OTHER;
     }
 
+    static GercNiagaraDrawProfile profile(GercNiagaraDrawPlan.Entry owner, Object frame) {
+        var material = GercNiagaraGroupRouter.material(frame);
+        return material == null ? owner.profile()
+                : owner.profile().forRenderer(owner.source(), material.fragmentShader());
+    }
+
     public static Result create(
             List<?> batches,
             GercNiagaraDrawPlan.Snapshot plan,
@@ -252,7 +258,7 @@ public final class GercNiagaraBatchRuns {
 
                 if (entry != null) {
                     owned++;
-                    profile = entry.profile();
+                    profile = profile(entry, frame);
                 } else {
                     unknown++;
                 }

@@ -106,3 +106,39 @@ UE 主体实拍：关闭 Bloom 和离面发射器，40 步 × 1/120 s，末帧 3
 4. 兼容：保留 GercSweptMesh 的 AFTER_PARTICLES 同帧矩阵快照、AFTER_LEVEL 延迟回放、阴影跳过、深度与状态恢复，不强绑外部 FBO。星座链接 u=3、星点 4..5、光影辅助丝 6..7（沿带流动）、离面棱晶 8；Java 和 core Shader 必须成对修改。不动雷电、全局 HDR 或独立 Glow 保护。
 5. 验证：UE 重开/粒子回读 → 导出比对 → 独立编译与同机位材质前后帧 → Java 17 `gradlew.bat --offline build` → 比较 JAR 条目及旧生产包哈希；仅在当次获准、游戏退出后备份替换并复核。测试 `/gerctrail astral` + `/gerctrail status`，同动作开关 Comp、明暗背景、镜头转向、短长武器、主副手、连击/停发、F3+T、F11。验收看中心覆盖、星点前后遮挡、是否过曝、是否拖影或串色。独立预览不包含实际后处理，不代替游戏验收。
 
+## 2026-12-21 · VesperBloom：不要把刀光的全部细节画在一张 EF 面上
+
+**先弄清要看什么。** 用户要保留星座连线、连续的蓝白锋口与粉紫星云过渡。旧图的问题是整条纹理随 EF 的长度伸缩，形成等距亮线；隔离版初稿又有径向暗带。定开口和中间调，再分配高光；不靠加亮、加白点或加密三角形来解决。主带、短回声、离面星尘与环绕流光应有不同运动、深度和寿命。旋到接近侧视时，检查星点是否越过轮廓、流光是否从前面绕到后面。参考 Electric 的发射器分工，不给 Vesper 复用 Electric Source。
+
+1. **先查真实来源。** `gerc-slash-vfx` → 本节与 Lyra → Opal → `unreal-vfx` 的 `core/layers`、`fx-trail`、`fx-orbit` 和 `ue-compatibility`，配合 `vfx-concept-to-niagara/references/spatial-design.md`。查本地 LumenFX `aesthetics-timing-and-performance.md` 的轮廓、明度与分层原则。本轮公开检索未返回可用内容，不把网文当验证。正式工程用 MCP 查版本、项目和系统路径；节点、渲染器、粒子回读走隔离 `GercSlashCommandlet`，不是 MCP 的资产列表。隔离插件与正式插件的 `GercSlashCommandlet.cpp` 不同，不能整文件覆盖正式生成器。
+2. **UE → 导出。** UE 5.5.4 同包名隔离制作 `/Game/GERC/VFX/Weapons/SlashTrail/VesperBloom`，31 个 `.uasset` 与正式工程逐个 SHA 一致。`_Body` 为 2 条 CPU Ribbon，`_MC` 为 2 Ribbon + 3 GPU Sprite，`_Accents_MC` 为 3 GPU Sprite + 1 个 CPU Mesh。三个系统重载 `valid=1`。主体 40 步 × 1/120 s，主发射器 38 粒子、宽度 98 cm；顶/侧 SceneCapture 只拍了主体。复用 Cloud_Blur、FractalNoise 与 Helix 网格；Oodle 导出的 LFMH LOD0 为 1584 顶点、528 三角形。`NE_Astral_*` 是历史发射器名，按 JSON 的 source、renderer、material 和 fragment_shader 查归属，不能按文件名猜。
+3. **轨迹与材质。** 14/8 点闭合 Custom 截面沿 EF 主副手刀根刀尖扫掠。UE UV0 控包络，UV1 距离平铺（168/117 cm → 1.68/1.17）；EF `UV0.y` 表示截面位置，`UV2.x` 用 512 倍有符号短整数传累计弧长。两路周期涡流使用不同频率与相位，避免同一列噪声贯穿刀腹。回声有独立偏移和短尾；三道彗光用四边形截面的短轨道及插值亮点，不能用贴图星点代替。断轨要清掉主、副、彗光连接和弧长，降采样也要查跳过的原始边。静止不出面，按粒子身份判断原生实例存活，不能因注册表存在就压暗 EF。
+4. **Java 分层。** 客户端 `GercVesperMaterial` 的 BASE、ECHO、SPARK、DUST、STREAK、HELIX，按通道调用 `get/set/reset`；`Settings(普通增益, 光影增益, 不透明度, 速度, EF发光权重)`。EF `GlowPass` 只对发光重绘使用权重。Niagara `MaterialInstance.runtime_parameters` 走 `Instance.setRendererVector("User.Vesper…", gain, opacity, speed, enabled)`，第四分量是主体同名 Sprite 的去重门，不是泛光。伴随实例缺失时恢复主体 Sprite；关闭增益同时置零透明度。分片后处理 `GercNiagaraPostApi.bindRenderer(source, fragment, chain)` 只对能取到 owner 与 GPU material 的批次有效；preview 优先，未命中沿用 effect/source。CPU Ribbon/Mesh 不宣称经 GPU 分路；通过材质与 EF 发光单独控制。`style / bloom` 仍受项目开关、帧预算、透射与手动配置约束。
+
+```java
+// 客户端调试示例，不改整库，不影响其他 palette。恢复用 GercVesperMaterial.reset(layer)。
+var layer = GercVesperMaterial.Layer.ECHO;
+GercVesperMaterial.set(layer, new GercVesperMaterial.Settings(.79f, .84f, .89f, .31f, .8f));
+var source = GercNiagaraRegistry.VESPER_ORBIT.source();
+var dust = new net.minecraft.resources.ResourceLocation("genshinerc", "lumenfx/effects/ns_gerc_vesperbloom_accents_mc/material_1");
+GercNiagaraPostApi.bindRenderer(source, dust, GercNiagaraPostApi.chain().exposure(-.28f).bloom(.25f,.46f,2.05f).build());
+```
+
+5. **光影保护。** 沿用 AFTER_PARTICLES 同帧矩阵快照、AFTER_LEVEL 回放、阴影跳过、LEQUAL、无深度写入及状态恢复。Vesper 自动光晕使用 `GercSweptGlow` 的 extract → 2 轮双向 blur → composite，普通/光影增益 .40/.18、半径 1.88、阈值 .53。与 Astral 同屏时分开默认配置，手动配置仍单次合批。外部 FBO、深度、MSAA 或视口不匹配必须跳过，不强绑主 FBO，不依赖 Bloom 才显示。`/gerctrail status` 的 `vesperNiaReady` 是资源条件，`vesperNiaTracks` 是活跃主实例数；Glow 的 frames、skipped 看挥刀前后增量，临时自动配置恢复后 enabled=false 不代表未执行。
+6. **实际测过。** JDK 17 `gradlew.bat --offline --no-daemon build` 成功，Gradle `test NO-SOURCE`；另测成品 JAR 六层独立 set/reset、5 个非法参数被拒。RTX 4070 / OpenGL 4.6 合成轨迹离屏探针覆盖短/长/标准/竖向、静止与跳变。1120×560 同一正视帧用项目原始网格 Glow shader，初次亮部调校 RGB 均 ≥249 的像素 1164，降低锋线发光贡献后 164；开关 Bloom 任一通道差 >4 的像素为 58092，不能外推到光影包或游戏。9 个经 Publisher HDR 保护的片元程序用测试顶点输入绘制、时间与不透明度生效，Helix 用真实导出 LOD0；这不是加载游戏运行时。独立烘焙 6/6，逐 USH、program、index 及 OpenGL/Vulkan 共 12 个 SPIR-V 比对。正式 Publisher 已加 `unreal/mesh_<16hex>` → 描述符 + 同 ID 的 LFMH v1 LOD 校验，原向量场分支不变，8 个损坏样本被拒。对本次隔离包运行正式脚本 `-RequireVulkan -PlanOnly`：78 新增、0 改写、9 保护。隔离包不是整库审核结果。
+7. **发布前必须处理的真实差异。** 两个新 Source 运行 `Approve-GercNiagara.ps1 -Mode Review` 提示 `Missing ABI candidates`。本机 `gerc-profiles` 无 `abi-approved.json`，而 Java 已有两组 Astral；此时直接 Generate 或 Approve 可能丢失已有注册。先找回原始审批记录或另行核验旧系统，不反推、伪造或清空批准表。`mcue_preview` 当前只有 Electric；其正式 manifest 的旧 JSON 和 material_0/1/2 共四项与本地哈希不同，整库发布前必须逐项复核，不能拿预设覆盖。先取得发布许可，保护旧登记与 Electric，校验正式整库 Bake、Audit、Publish/WriteCandidates，再逐 Source Review，并凭本次候选 SHA 另行请用户批准 ABI；不把隔离成功标记移入共享库。
+8. **验收。** 这次 JAR `38DD1D72355F6D73A66F8BE48F1CB654F2EEDD3604A6517629BAA7FD8E2861A4` 有 Vesper EF 回放与 API，无新原生 GPU 包；PCL 未替换 `BDD640AD569714AFE5F03F35C07BD106C8D55F650386F1E4632E9833AA48BAEF`。`arc_corona.fsh` / `material_0.fsh` 构建前后 SHA 前缀仍为 `CFEB8A8F` / `7CA7577D`，保留原工作区改动。证据见任务工作区 `outputs/VesperBloom/verification.json` 和 `work/vesper/revision/polish`。测试环境加载对应构建后用 `/gerctrail preview vesper` 看 EF，`/gerctrail vesper` 实挥，`/gerctrail status` 查状态，`/gerctrail restore` 恢复。批准并打包后再同机测试无光影/Complementary、短长刀、双持、遮挡、停发、连击、F3+T、F11 与 Electric；需单独授权备份替换生产包。
+
+
+## VesperBloom R1 · 正式整库发布与审核（2026-12-21）
+
+- 上节的隔离包已不是最新状态。使用版本化 `E:\CZone\ABN\AN\AN.2\UE5\asset\GERC-VFX-Source\SlashTrail\Releases\VesperBloom-r1\libraries.json`，通过正式 `Invoke-GercNiagaraLibrary.ps1 -ConfigPath <该路径> -Library vbr1` 依次运行 Plan / Bake / Audit / Publish -WriteCandidates，JDK 24；原 `effects` 仍指向较早的 mcue_preview，切勿用它覆盖整库。不要重跑 Publish 来完成批准，否则可能更换候选。审核以正式工具目录和本次实际 SHA 为准。
+- 用当前 PCL 生产 JAR 逐一核对 96 份旧资源。整库原料是 60 个旧非 compute 文件 + 54 个新非 compute 文件；重烘 15 个 USH，30 个 OpenGL/Vulkan 二进制。初次 Audit 因重复处理 Astral 材质而拒绝。使用正式版本化预设保留 10 份原有 material_*，保留 arc_corona；配置备份 `profiles.before.json`。实际新增 78 份资源，旧 96 份零改写，另更新 library.json 修正历史偏差，复审 174 份相同。后续修改旧材质要同步核对 presets，禁止直接覆盖。
+- 技术 Review 已逐 Source 通过，本次候选 `0e39a3a9b3ca9d66f19242ffd301095438578757148b5c936841657ede96f339`。批准之前，勿将未登记资源构建部署到游戏。旧 abi-approved.json 缺失，不能直接 Generate；复核候选哈希、全部资源、Java 存量与审批状态，在获明确许可后一次登记两个保留的 Astral 和两个新增 VesperBloom，Electric 只保留内置。若现场发生任何变化，重新评估。此记录不是批准或部署凭证。
+- 发布核验单：`outputs/VesperBloom/Release-r1/Review.md`；脚本、发布前资源备份与核对数据：任务工作区 `work/vesper/release-r1`。
+
+## VesperBloom R1 · ABI 批准及 PCL 部署（2026-12-21）
+
+- 本节更新上一节的待批准状态。用户已明确批准候选 `0e39a3a9b3ca9d66f19242ffd301095438578757148b5c936841657ede96f339`。再次 Review 和整库 Audit 后，使用正式 Approve 脚本一次登记 Astral 和 VesperBloom 的主系统、Accents 共 4 组 12 条；保留内置 Electric 3 条，未修改 GercNiagaraAbiRegistry。审批记录 `abi-approved.json` SHA-256 `0582cb3dab94bc354936a1692026bae5a057af67c38272059162e140ec254212`，连同 `GercNiagaraApprovedBundles.java` 一起保留；后续不得按旧的“审批文件缺失”流程重新生成。
+- JDK 17.0.16，`gradlew.bat --offline --no-daemon build` 成功，Gradle 自带 test 为 NO-SOURCE。安装普通 `genshinerc-0.1.0-beta.jar`，不是 `-all` 也不是 EF-only。游戏退出后已备份并同目录临时文件原子替换。安装包 SHA-256 `e7f3babdebed473e35cdbfb3de5cc3307c83924a258c80516043583af8deda36`，原件 `bdd640ad569714afe5f03f35c07bd106c8d55f650386f1e4632e9833aa48baef`。PCL 实例 `1.20.1-Forge_47.4.0-3`，备份 `gerc-backups/bdd640ad569714af.jar.bak` 在 mods 外。
+- 直接回读已安装 JAR：174/174 资源通过，旧资源 96/96 逐字节相同，15 个 USH 和双后端共 30 个 SPIR-V 匹配。独立运行六层材质设置/重置和非法值拒绝测试。未启动 Minecraft，未做 Comp / 无光影实机验收。进游戏用 `/gerctrail vesper` 挥刀，`/gerctrail status` 区分资源就绪与活跃实例，`/gerctrail restore` 恢复切换前设置。证据见任务工作区 `outputs/VesperBloom/Release-r1/installed.json`。此部署记录不构成后续授权。

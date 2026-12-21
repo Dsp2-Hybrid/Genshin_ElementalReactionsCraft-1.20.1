@@ -60,24 +60,7 @@ public record GercNiagaraDrawProfile(
                 GercNiagaraPostApi.resolve(effect, source);
 
         if (chain != null) {
-            var chainBloom = chain.bloomProfile();
-
-            boolean useBloom = bloomEnabled
-                    && chainBloom != null;
-
-            var selectedBloom =
-                    !useBloom
-                            ? GercEffectPostProfiles.builtin()
-                            : manual != null
-                            ? manual
-                            : chainBloom;
-
-            return new GercNiagaraDrawProfile(
-                    useBloom,
-                    selectedBloom,
-                    chain.firstStyle(),
-                    chain
-            );
+            return fromChain(chain, bloomEnabled, manual);
         }
 
         GercEffectPostProfiles.Profile bloom =
@@ -96,6 +79,20 @@ public record GercNiagaraDrawProfile(
                 style,
                 null
         );
+    }
+
+    private static GercNiagaraDrawProfile fromChain(GercNiagaraPostChain chain, boolean enabled,
+                                                     GercEffectPostProfiles.Profile manual) {
+        var requested = chain.bloomProfile();
+        boolean useBloom = enabled && requested != null;
+        var profile = !useBloom ? GercEffectPostProfiles.builtin() : manual != null ? manual : requested;
+        return new GercNiagaraDrawProfile(useBloom, profile, chain.firstStyle(), chain);
+    }
+
+    public GercNiagaraDrawProfile forRenderer(ResourceLocation source, ResourceLocation fragment) {
+        var override = GercNiagaraPostApi.renderer(source, fragment);
+        if (override == null || override == chain) return this;
+        return fromChain(override, GercNiagaraBloom.enabled(), GercEffectPostProfiles.manualDrawProfile());
     }
 
     public boolean styleEnabled() {

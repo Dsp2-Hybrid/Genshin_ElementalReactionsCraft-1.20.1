@@ -232,6 +232,14 @@ public final class GercNiagaraRuntime {
             }
         }
 
+        /** Named Niagara runtime_parameters bound to the renderer's MaterialInstance uniform block. */
+        public void setRendererVector(String variable, float x, float y, float z, float w) {
+            if (variable == null || !variable.startsWith("User.") || variable.length() == 5
+                    || !Float.isFinite(x) || !Float.isFinite(y) || !Float.isFinite(z) || !Float.isFinite(w))
+                throw new IllegalArgumentException("Invalid Niagara renderer vector");
+            if (!closed) handle.setParameter(variable, EffectHandle.ParameterValue.ofFloats(x, y, z, w));
+        }
+
         /** Replaces all four material lanes for this instance, never a global preset. */
         public void setTrailLook(GercTrailLook look) {
             if (definition() != GercNiagaraRegistry.ELECTRIC_TRAIL)

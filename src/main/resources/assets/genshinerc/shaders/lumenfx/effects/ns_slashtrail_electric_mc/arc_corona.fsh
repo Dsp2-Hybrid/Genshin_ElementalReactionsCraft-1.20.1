@@ -73,9 +73,12 @@ in float effectSubImageLerp;
 flat in vec4 effectSpriteVelocity; flat in vec2 effectSpriteSize; flat in float effectSpriteRotation;
 flat in vec3 effectParticleCenter;
 out vec4 fragColor;
-vec2 lfx_material_coordinate(int coordinate) { switch (coordinate) {
-case 0: return effectUV;
-default: return vec2(0.0); } }
+vec2 lfx_material_coordinate(int coordinate) {
+    if (coordinate == 0) {
+        return effectUV;
+    }
+    return vec2(0.0);
+}
 void main() {
     bool astral = MaterialParameters.w == -72.0;
     bool tuned = astral || MaterialParameters.w == -71.0;
@@ -84,18 +87,19 @@ void main() {
     float m = texture(Sampler0, uv + vec2(n * 0.1), EffectClock.y).r;
     float d = (int(effectDynamicValid) & 1) != 0 ? effectCustom.r : 1.0;
     // Sample the core's distorted mask, including thin branches late in the atlas.
-    vec2 center=uv+vec2(n*.1);
-    vec2 dx=dFdx(uv),dy=dFdy(uv);
-    float energy=0.;
-    for(int i=0;i<16;i++) {
-        float phi=float(i)*2.399963;
-        float radius=1.+float(i)*.45;
-        vec2 delta=(cos(phi)*dx+sin(phi)*dy)*radius;
-        float mask=textureGrad(Sampler0,center+clamp(delta,vec2(-.032),vec2(.032)),dx,dy).r;
-        energy+=smoothstep(.13,.40,mask*effectColor.a*(n+d))/(1.+.12*radius*radius);
+    vec2 center = uv + vec2(n * 0.1);
+    vec2 dx = dFdx(uv), dy = dFdy(uv);
+    float energy = 0.0;
+    for (int i = 0; i < 16; i++) {
+        float phi = float(i) * 2.399963;
+        float radius = 1.0 + float(i) * 0.45;
+        vec2 delta = (cos(phi) * dx + sin(phi) * dy) * radius;
+        float mask = textureGrad(Sampler0, center + clamp(delta, vec2(-0.032), vec2(0.032)), dx, dy).r;
+        energy += smoothstep(0.13, 0.40, mask * effectColor.a * (n + d)) / (1.0 + 0.12 * radius * radius);
     }
-    float core=smoothstep(.17,.40,m*effectColor.a*(n+d));
-    float halo=1.-exp(-.49*energy);
-    if(halo+core<.003) discard;
-    fragColor=lfx_apply_material_fog(vec4((MaterialParameters.w == -83. ? vec3(.52,.57,1.18) : vec3(1.63,.32,.036)),.32*halo+.18*core));
+    float core = smoothstep(0.17, 0.40, m * effectColor.a * (n + d));
+    float halo = 1.0 - exp(-0.49 * energy);
+    if (halo + core < 0.003) discard;
+    fragColor = lfx_apply_material_fog(vec4((MaterialParameters.w == -83. ? vec3(0.52, 0.57, 1.18) : vec3(1.63, 0.32, 0.036)), 0.32 * halo + 0.18 * core));
+    return;
 }
