@@ -15,6 +15,7 @@ import yesman.epicfight.world.capabilities.item.CapabilityItem.Styles;
 import yesman.epicfight.world.capabilities.item.WeaponCapability;
 import yesman.epicfight.world.capabilities.item.WeaponCapabilityPresets;
 
+@SuppressWarnings({"deprecation", "removal"})
 @Mod.EventBusSubscriber(modid = UnitBootstrap.NS, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class SwordOpener {
     private static AnimationAccessor<BasicAttackAnimation> lowStep;
