@@ -44,6 +44,7 @@
                    "mods.gui.libs.yacl.YACLScreenActionMixin",
                    "mods.gui.epicfight.fixguimodelbyef.MixinScreen",
                    "mods.gui.epicfight.fixguimodelbyef.MixinPatchedLivingEntityRenderer",
+                   "mods.core.combat.epicfight.MixinLowStepSwordInput",
                    "mods.gui.epicfight.bar.MixinHealthBar",
                    "mods.gui.libs.yacl.YACLListFormatErrorScreenEventCallbackMixin",
                    "mods.shaders.efn.AirTrailParticleMixin",

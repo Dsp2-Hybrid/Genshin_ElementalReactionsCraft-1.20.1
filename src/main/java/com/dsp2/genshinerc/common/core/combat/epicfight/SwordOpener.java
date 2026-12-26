@@ -22,7 +22,7 @@ public final class SwordOpener {
 
     public static void build(AnimationBuilder builder) {
         lowStep = builder.nextAccessor("biped/combat/sword_test/low_step", a ->
-                new BasicAttackAnimation(0.12F, 0.60F, 0.68F, 0.88F, 0.95F, null,
+                new BasicAttackAnimation(0.10F, 0.50F, 0.58F, 0.76F, 0.83F, null,
                         Armatures.BIPED.get().toolR, a, Armatures.BIPED)
                         .addProperty(AttackAnimationProperty.BASIS_ATTACK_SPEED, 1.6F)
                         .addProperty(AttackAnimationProperty.ATTACK_SPEED_FACTOR, 0.0F)
