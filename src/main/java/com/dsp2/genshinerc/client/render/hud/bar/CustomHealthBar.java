@@ -1,6 +1,8 @@
 package com.dsp2.genshinerc.client.render.hud.bar;
 
 import com.dsp2.genshinerc.client.render.hud.bar.config.BarConfig;
+import com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache;
+import com.dsp2.genshinerc.client.render.hud.bar.element.ElementHudRenderer;
 import com.dsp2.genshinerc.client.render.hud.bar.layout.BarAnchor;
 import com.dsp2.genshinerc.client.render.hud.bar.layout.BarTextureInfo;
 import com.dsp2.genshinerc.client.render.hud.bar.layout.BarTextures;
@@ -213,7 +215,9 @@ public class CustomHealthBar extends EntityUI {
             }
         }
 
-        if (entity instanceof Player && config.playerMode == BarConfig.PlayerMode.NONE) return false;
+        if (entity instanceof Player && config.playerMode == BarConfig.PlayerMode.NONE) {
+            return config.playerElementsWhenBarHidden && ClientAuraCache.get(entity.getId()) != null;
+        }
         if (!(entity instanceof Player) && config.mobMode == BarConfig.MobMode.NONE) return false;
 
         Tracker tracker = trackers.computeIfAbsent(entity, k -> new Tracker());
@@ -251,8 +255,6 @@ public class CustomHealthBar extends EntityUI {
 
     private void drawNow(LivingEntity entity, PoseStack poseStack, MultiBufferSource buffers, float partialTicks) {
         BarConfig config = BarConfig.get();
-        Tracker tracker = trackers.computeIfAbsent(entity, k -> new Tracker());
-
         boolean isPlayer = entity instanceof Player;
         float lengthBonus = isPlayer ? config.playerBarLengthBonus : config.entityBarLengthBonus;
         float widthBonus = isPlayer ? config.playerBarWidthBonus : config.entityBarWidthBonus;
@@ -266,6 +268,15 @@ public class CustomHealthBar extends EntityUI {
         float yOffset = entityHeight + config.yOffset + (entityHeight * config.yOffsetHeightFactor) + specificOffset + yOffsetBonus;
         Matrix4f matrix = super.getModelViewMatrixAlignedToCamera(poseStack, entity, 0.0F, yOffset, 0.0F, true, partialTicks);
 
+        if (isPlayer && config.playerMode == BarConfig.PlayerMode.NONE) {
+            if (config.playerElementsWhenBarHidden) {
+                ElementHudRenderer.render(entity, matrix, buffers, config,
+                        config.hudBuffOffsetX / 100f, config.hudBuffOffsetY / 100f, 1f);
+            }
+            return;
+        }
+
+        Tracker tracker = trackers.computeIfAbsent(entity, k -> new Tracker());
         float shakeX = tracker.getShakeOffset(System.currentTimeMillis(), config);
 
         float length = config.baseLength + (entityHeight * config.heightLengthFactor) + (entity.getBbWidth() * config.bboxLengthFactor) + lengthBonus;
@@ -786,7 +797,7 @@ public class CustomHealthBar extends EntityUI {
                 return;
             }
 
-            var auras = com.dsp2.genshinerc.client.render.hud.bar.element.ClientAuraCache.get(entity.getId());
+            var auras = ClientAuraCache.get(entity.getId());
             if (auras != null && !auras.isEmpty()) lastAuraMs = now;
             boolean isAuraActive = now - lastAuraMs < 500L;
 

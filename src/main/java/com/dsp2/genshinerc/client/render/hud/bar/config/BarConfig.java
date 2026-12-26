@@ -56,7 +56,8 @@ public class BarConfig {
     public enum ZhenMieBlendMode { NORMAL, MULTIPLY, SCREEN, ADD, OVERLAY }
 
     @SerialEntry public boolean enabled = true;
-    @SerialEntry public PlayerMode playerMode = PlayerMode.ON_CHANGE;
+    @SerialEntry public PlayerMode playerMode = PlayerMode.NONE;
+    @SerialEntry public boolean playerElementsWhenBarHidden = true;
     @SerialEntry public MobMode mobMode = MobMode.ALWAYS_WHEN_NOT_FULLHP;
     @SerialEntry public int maxDistance = 32;
     @SerialEntry public float yOffset = 0.25f;
@@ -72,7 +73,7 @@ public class BarConfig {
     @SerialEntry public float playerBarLengthBonus = 0f;
     @SerialEntry public float playerBarWidthBonus = 0f;
     @SerialEntry public float playerBarYOffsetBonus = 0f;
-    @SerialEntry public float playerBarOpacityMultiplier = 1f;
+    @SerialEntry public float playerBarOpacityMultiplier = 0.40f;
 
     @SerialEntry public float entityBarLengthBonus = 0f;
     @SerialEntry public float entityBarWidthBonus = 0f;
@@ -326,7 +327,8 @@ public class BarConfig {
                 .name(t("genshinerc.bar.group.title"))
                 .description(OptionDescription.of(td("genshinerc.bar.group")))
                 .option(boolOpt("enabled", true, () -> c.enabled, v -> c.enabled = v))
-                .option(enumOpt("player_mode", PlayerMode.class, PlayerMode.ON_CHANGE, () -> c.playerMode, v -> c.playerMode = v))
+                .option(enumOpt("player_mode", PlayerMode.class, PlayerMode.NONE, () -> c.playerMode, v -> c.playerMode = v))
+                .option(boolOpt("player_elements_when_bar_hidden", true, () -> c.playerElementsWhenBarHidden, v -> c.playerElementsWhenBarHidden = v))
                 .option(enumOpt("mob_mode", MobMode.class, MobMode.ALWAYS_WHEN_NOT_FULLHP, () -> c.mobMode, v -> c.mobMode = v))
                 .option(intOpt("max_distance", 32, () -> c.maxDistance, v -> c.maxDistance = v, 4, 128))
                 .option(floatOpt("y_offset", 0.25f, () -> c.yOffset, v -> c.yOffset = v, -1f, 3f))
@@ -340,7 +342,7 @@ public class BarConfig {
                 .option(floatOpt("player_bar_length_bonus", 0f, () -> c.playerBarLengthBonus, v -> c.playerBarLengthBonus = v, -1f, 1f))
                 .option(floatOpt("player_bar_width_bonus", 0f, () -> c.playerBarWidthBonus, v -> c.playerBarWidthBonus = v, -0.25f, 0.25f))
                 .option(floatOpt("player_bar_y_offset_bonus", 0f, () -> c.playerBarYOffsetBonus, v -> c.playerBarYOffsetBonus = v, -1.5f, 1.5f))
-                .option(floatOpt("player_bar_opacity_multiplier", 1f, () -> c.playerBarOpacityMultiplier, v -> c.playerBarOpacityMultiplier = v, 0f, 1f))
+                .option(floatOpt("player_bar_opacity_multiplier", 0.40f, () -> c.playerBarOpacityMultiplier, v -> c.playerBarOpacityMultiplier = v, 0f, 1f))
                 .option(floatOpt("entity_bar_length_bonus", 0f, () -> c.entityBarLengthBonus, v -> c.entityBarLengthBonus = v, -1f, 1f))
                 .option(floatOpt("entity_bar_width_bonus", 0f, () -> c.entityBarWidthBonus, v -> c.entityBarWidthBonus = v, -0.25f, 0.25f))
                 .option(floatOpt("entity_bar_y_offset_bonus", 0f, () -> c.entityBarYOffsetBonus, v -> c.entityBarYOffsetBonus = v, -1.5f, 1.5f))

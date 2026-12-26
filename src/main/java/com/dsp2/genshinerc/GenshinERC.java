@@ -7,6 +7,7 @@ import com.dsp2.genshinerc.common.network.GenshinercNetwork;
 import com.dsp2.genshinerc.common.registry.ModAttributes;
 import com.dsp2.genshinerc.common.registry.ModEffects;
 import com.dsp2.genshinerc.common.registry.ModEntities;
+import com.dsp2.genshinerc.common.registry.ModItems;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.eventbus.api.IEventBus;
 import net.minecraftforge.fml.common.Mod;
@@ -33,6 +34,8 @@ public class GenshinERC {
         GenshinercNetwork.register();
 
         //Registries
+        ModItems.REGISTRY.register(modEventBus);
+        ModItems.TABS.register(modEventBus);
         ModEffects.REGISTRY.register(modEventBus);
         ModAttributes.REGISTRY.register(modEventBus);
         ModEntities.REGISTRY.register(modEventBus);
