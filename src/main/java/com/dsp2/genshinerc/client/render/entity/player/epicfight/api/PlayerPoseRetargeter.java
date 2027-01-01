@@ -5,6 +5,7 @@ import net.minecraft.world.entity.LivingEntity;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.api.asset.JsonAssetLoader;
 import yesman.epicfight.api.model.Armature;
+import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.api.utils.math.Vec3f;
 import yesman.epicfight.main.EpicFightSharedConstants;
@@ -17,6 +18,9 @@ final class PlayerPoseRetargeter {
     private final Armature target;
     private final int[] parents;
     private final int[] order;
+    private int[] armOrder;
+    private final OpenMatrix4f[] parentInverses;
+    private final byte[] inverseState;
     private final int[] sourceIds;
     private final OpenMatrix4f[] corrections;
     private final Swing[] swings;
@@ -37,6 +41,8 @@ final class PlayerPoseRetargeter {
         parents = new int[count];
         Arrays.fill(parents, -1);
         order = new int[count];
+        parentInverses = OpenMatrix4f.allocateMatrixArray(count);
+        inverseState = new byte[count];
         sourceIds = new int[count];
         corrections = OpenMatrix4f.allocateMatrixArray(count);
         swings = new Swing[count];
@@ -97,6 +103,26 @@ final class PlayerPoseRetargeter {
         return order.length;
     }
 
+    // Include the actual sleeve weights, not just names: sleeves may blend into the chest.
+    void indexArms(SkinnedMesh mesh) {
+        if (!mesh.hasPart("leftArm") || !mesh.hasPart("rightArm")) return;
+        boolean[] needed = new boolean[order.length];
+        for (String part : List.of("leftArm", "rightArm")) {
+            for (var vertex : mesh.getPart(part).getVertices()) {
+                for (int id : mesh.affectingJointIndices()[vertex.position]) needed[id] = true;
+            }
+        }
+        for (String name : List.of("Tool_R", "Tool_L", "Arm_R", "Arm_L", "Hand_R", "Hand_L", "Elbow_R", "Elbow_L")) {
+            if (target.hasJoint(name)) needed[target.searchJointByName(name).getId()] = true;
+        }
+        for (int i = order.length - 1; i >= 0; i--) {
+            int id = order[i];
+            if (needed[id] && parents[id] >= 0) needed[parents[id]] = true;
+        }
+        armOrder = Arrays.stream(order).filter(id -> needed[id]).toArray();
+        for (int id : armOrder) assert parents[id] < 0 || needed[parents[id]];
+    }
+
     private void bind(Armature source) {
         boundSource = null;
         for (int id : order) {
@@ -117,12 +143,14 @@ final class PlayerPoseRetargeter {
         boundSource = source;
     }
 
-    Armature apply(Armature source, OpenMatrix4f[] pose, LivingEntity entity, float partial) {
+    Armature apply(Armature source, OpenMatrix4f[] pose, LivingEntity entity, float partial, boolean armsOnly) {
         float seconds = (entity.tickCount + partial) / 20f;
         float idle = layers.idleWeight(entity, partial);
         if (boundSource != source) bind(source);
         OpenMatrix4f[] out = target.getPoseMatrices();
-        for (int id : order) {
+        Arrays.fill(inverseState, (byte) 0);
+        int[] activeOrder = armsOnly && armOrder != null ? armOrder : order;
+        for (int id : activeOrder) {
             int parent = parents[id];
             int src = sourceIds[id];
             OpenMatrix4f local = out[id];
@@ -137,13 +165,17 @@ final class PlayerPoseRetargeter {
                 OpenMatrix4f.mul(corrections[id], pose[src], local);
             } else {
                 // Tlocal = Tbind * inverse(Sbind) * inverse(Sparent) * Sposed.
-                OpenMatrix4f sourceParent = pose[sourceIds[parent]];
-                if (Math.abs(sourceParent.determinant()) < 1e-7f) {
-                    local.load(target.searchJointById(id).getLocalTransform());
-                } else {
-                    OpenMatrix4f.invert(sourceParent, inverse);
-                    OpenMatrix4f.mul(inverse, pose[src], local).mulFront(corrections[id]);
+                if (inverseState[parent] == 0) {
+                    OpenMatrix4f sourceParent = pose[sourceIds[parent]];
+                    if (Math.abs(sourceParent.determinant()) < 1e-7f) {
+                        inverseState[parent] = -1;
+                    } else {
+                        OpenMatrix4f.invert(sourceParent, parentInverses[parent]);
+                        inverseState[parent] = 1;
+                    }
                 }
+                if (inverseState[parent] < 0) local.load(target.searchJointById(id).getLocalTransform());
+                else OpenMatrix4f.mul(parentInverses[parent], pose[src], local).mulFront(corrections[id]);
             }
             layers.apply(id, local, seconds, idle);
             if (translationOnly[id]) {

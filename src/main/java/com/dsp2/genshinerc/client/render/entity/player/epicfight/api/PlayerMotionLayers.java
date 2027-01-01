@@ -70,16 +70,24 @@ final class PlayerMotionLayers {
     }
 
     void apply(int id, OpenMatrix4f local, float seconds, float weight) {
-        for (Track track : tracks.get(id)) track.apply(local, seconds, track.idle ? weight : 1);
+        var jointTracks = tracks.get(id);
+        for (int i = 0; i < jointTracks.size(); i++) {
+            var track = jointTracks.get(i);
+            track.apply(local, seconds, track.idle ? weight : 1);
+        }
     }
 
     private record Track(Channel channel, boolean idle, float[][] frames) {
         void apply(OpenMatrix4f local, float seconds, float weight) {
             if (weight == 0) return;
             float time = seconds % frames[frames.length - 1][0];
-            int i = 1;
-            while (i < frames.length - 1 && frames[i][0] < time) i++;
-            float[] a = frames[i - 1], b = frames[i];
+            int lo = 0, hi = frames.length - 1;
+            while (hi - lo > 1) {
+                int mid = (lo + hi) >>> 1;
+                if (frames[mid][0] < time) lo = mid;
+                else hi = mid;
+            }
+            float[] a = frames[lo], b = frames[hi];
             float t = (time - a[0]) / (b[0] - a[0]);
             t = t * t * (3 - 2 * t);
             float x = Mth.lerp(t, a[1], b[1]), y = Mth.lerp(t, a[2], b[2]), z = Mth.lerp(t, a[3], b[3]);

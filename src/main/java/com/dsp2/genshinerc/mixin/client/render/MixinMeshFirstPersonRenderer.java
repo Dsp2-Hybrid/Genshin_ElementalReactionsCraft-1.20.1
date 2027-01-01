@@ -25,7 +25,7 @@ public abstract class MixinMeshFirstPersonRenderer {
             int light, float r, float g, float b, float alpha, int overlay, Armature source, OpenMatrix4f[] poses,
             Operation<Void> original, @Local(argsOnly = true) LocalPlayer player, @Local(argsOnly = true) float partial,
             @Local(argsOnly = true) LocalPlayerPatch patch) {
-        var body = EpicFightPlayerModelRegistry.resolve(player, source, poses, partial);
+        var body = EpicFightPlayerModelRegistry.resolveArms(player, source, poses, partial);
         if (body != null && body.armature() != source && patch.getPovSettings() == null
                 && !patch.getEntityState().inaction() && !player.isUsingItem() && !player.swinging) {
             PlayerMeshRenderer.liftRestingArms(body);

@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 
 import com.dsp2.genshinerc.GenshinERC;
+import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenMeshCapture;
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
 import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry.Body;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -15,6 +16,10 @@ import net.minecraft.world.entity.HumanoidArm;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.client.event.RenderArmEvent;
+import net.minecraftforge.client.event.RenderPlayerEvent;
+import net.minecraft.resources.ResourceLocation;
+import yesman.epicfight.api.animation.Joint;
+import yesman.epicfight.model.armature.HumanoidArmature;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.fml.common.Mod;
 import yesman.epicfight.api.animation.Pose;
@@ -28,46 +33,89 @@ import yesman.epicfight.gameasset.Armatures;
 public final class PlayerMeshRenderer {
     private PlayerMeshRenderer() {}
 
-    private static OpenMatrix4f rotation(ModelPart part) {
-        return new OpenMatrix4f().rotate(part.zRot, Vec3f.Z_AXIS).rotate(-part.yRot, Vec3f.Y_AXIS)
-                .rotate(-part.xRot, Vec3f.X_AXIS);
+    private static VanillaPose vanillaPose;
+    private static final OpenMatrix4f rightGrip = new OpenMatrix4f(), leftGrip = new OpenMatrix4f();
+    private static PlayerModel<?> gripModel;
+    private static PoseStack gripStack;
+    private static ResourceLocation gripSelection;
+    private static float gripPartial;
+
+    // Scope the two socket copies to one player render, not an entire tick or screen frame.
+    @SubscribeEvent
+    public static void renderBoundary(RenderPlayerEvent event) {
+        gripModel = null;
+        gripStack = null;
     }
 
-    // Vanilla parts have absolute angles. Rotate each chain once around its source pivot.
-    private static void chain(Armature source, OpenMatrix4f[] poses, ModelPart part, OpenMatrix4f torso, String... names) {
-        var pivot = poses[source.searchJointByName(names[0]).getId()];
-        var transform = new OpenMatrix4f().translate(pivot.m30, pivot.m31, pivot.m32);
-        if (torso != null) transform.mulFront(torso).mulBack(torso.removeTranslation().invert());
-        transform.mulBack(rotation(part)).translate(-pivot.m30, -pivot.m31, -pivot.m32);
-        for (String name : names) poses[source.searchJointByName(name).getId()].mulFront(transform);
+    private static final class VanillaPose {
+        final HumanoidArmature source;
+        Armature legacyRig;
+        ResourceLocation legacySelection;
+        final OpenMatrix4f[] rest, poses;
+        final OpenMatrix4f torso = new OpenMatrix4f(), inverseRotation = new OpenMatrix4f();
+        final OpenMatrix4f transform = new OpenMatrix4f(), rotation = new OpenMatrix4f();
+        final Joint[] head, rightArm, leftArm, rightLeg, leftLeg, trunk;
+
+        VanillaPose(HumanoidArmature source) {
+            this.source = source;
+            rest = source.getPoseAsTransformMatrix(new Pose(), false);
+            poses = OpenMatrix4f.allocateMatrixArray(rest.length);
+            head = new Joint[]{source.head};
+            rightArm = new Joint[]{source.armR, source.handR, source.elbowR, source.toolR};
+            leftArm = new Joint[]{source.armL, source.handL, source.elbowL, source.toolL};
+            rightLeg = new Joint[]{source.thighR, source.legR, source.kneeR};
+            leftLeg = new Joint[]{source.thighL, source.legL, source.kneeL};
+            trunk = new Joint[]{source.torso, source.chest, source.shoulderR, source.shoulderL};
+        }
+
+        private OpenMatrix4f rotation(ModelPart part) {
+            return rotation.setIdentity().rotate(part.zRot, Vec3f.Z_AXIS).rotate(-part.yRot, Vec3f.Y_AXIS)
+                    .rotate(-part.xRot, Vec3f.X_AXIS);
+        }
+
+        private void chain(ModelPart part, boolean upper, Joint[] chain) {
+            var pivot = rest[chain[0].getId()];
+            transform.setIdentity().translate(pivot.m30, pivot.m31, pivot.m32);
+            if (upper) transform.mulFront(torso).mulBack(inverseRotation);
+            transform.mulBack(rotation(part)).translate(-pivot.m30, -pivot.m31, -pivot.m32);
+            for (var joint : chain) poses[joint.getId()].mulFront(transform);
+        }
+
+        OpenMatrix4f[] sample(PlayerModel<?> model) {
+            if (model == null) return rest;
+            for (int i = 0; i < poses.length; i++) poses[i].load(rest[i]);
+            var hip = rest[source.torso.getId()];
+            torso.setIdentity().translate(hip.m30, hip.m31, hip.m32).mulBack(rotation(model.body))
+                    .translate(-hip.m30, -hip.m31, -hip.m32);
+            OpenMatrix4f.removeTranslation(torso, inverseRotation).invert();
+            chain(model.head, true, head);
+            chain(model.rightArm, true, rightArm);
+            chain(model.leftArm, true, leftArm);
+            chain(model.rightLeg, false, rightLeg);
+            chain(model.leftLeg, false, leftLeg);
+            for (var joint : trunk) poses[joint.getId()].mulFront(torso);
+            if (model.crouching) {
+                transform.setIdentity().translate(0, (12 - model.rightLeg.y) / 16, model.rightLeg.z / 16);
+                for (var matrix : poses) matrix.mulFront(transform);
+            }
+            return poses;
+        }
     }
 
     private static Body vanilla(LivingEntity entity, PlayerModel<?> model, float partial) {
         if (!EpicFightPlayerModelRegistry.active(entity)) return null;
         var source = Armatures.BIPED.get();
-        var poses = source.getPoseAsTransformMatrix(new Pose(), false);
-        if (model != null) {
-            var hip = poses[source.searchJointByName("Torso").getId()];
-            var torso = new OpenMatrix4f().translate(hip.m30, hip.m31, hip.m32).mulBack(rotation(model.body))
-                    .translate(-hip.m30, -hip.m31, -hip.m32);
-            chain(source, poses, model.head, torso, "Head");
-            chain(source, poses, model.rightArm, torso, "Arm_R", "Hand_R", "Elbow_R", "Tool_R");
-            chain(source, poses, model.leftArm, torso, "Arm_L", "Hand_L", "Elbow_L", "Tool_L");
-            chain(source, poses, model.rightLeg, null, "Thigh_R", "Leg_R", "Knee_R");
-            chain(source, poses, model.leftLeg, null, "Thigh_L", "Leg_L", "Knee_L");
-            for (String name : new String[]{"Torso", "Chest", "Shoulder_R", "Shoulder_L"}) {
-                poses[source.searchJointByName(name).getId()].mulFront(torso);
-            }
-            if (model.crouching) {
-                var offset = new OpenMatrix4f().translate(0, (12 - model.rightLeg.y) / 16, model.rightLeg.z / 16);
-                for (var matrix : poses) matrix.mulFront(offset);
-            }
-        }
-        var body = EpicFightPlayerModelRegistry.resolve(entity, source, poses, partial);
+        if (vanillaPose == null || vanillaPose.source != source) vanillaPose = new VanillaPose(source);
+        var poses = vanillaPose.sample(model);
+        var body = model == null ? EpicFightPlayerModelRegistry.resolveArms(entity, source, poses, partial)
+                : EpicFightPlayerModelRegistry.resolve(entity, source, poses, partial);
         if (body != null && body.armature() == source) {
-            // Legacy meshes have no private rig. Never copy vanilla poses into the shared EF asset.
-            var copy = source.deepCopy();
-            System.arraycopy(poses, 0, copy.getPoseMatrices(), 0, poses.length);
+            if (vanillaPose.legacyRig == null || vanillaPose.legacySelection != EpicFightPlayerModelRegistry.selected()) {
+                vanillaPose.legacyRig = source.deepCopy();
+                vanillaPose.legacySelection = EpicFightPlayerModelRegistry.selected();
+            }
+            var copy = vanillaPose.legacyRig;
+            for (int i = 0; i < poses.length; i++) copy.getPoseMatrices()[i].load(poses[i]);
             return new Body(body.mesh(), body.texture(), copy);
         }
         return body;
@@ -82,6 +130,15 @@ public final class PlayerMeshRenderer {
                                    MultiBufferSource buffers, int light, int overlay, float alpha) {
         var body = vanilla(entity, model, partial);
         if (body == null) return false;
+        gripModel = null;
+        if (!FrozenMeshCapture.isActive(entity) && body.mesh().hasPart("leftArm") && body.mesh().hasPart("rightArm")) {
+            rightGrip.load(socket(body, HumanoidArm.RIGHT));
+            leftGrip.load(socket(body, HumanoidArm.LEFT));
+            gripModel = model;
+            gripStack = pose;
+            gripSelection = EpicFightPlayerModelRegistry.selected();
+            gripPartial = partial;
+        }
         pose.pushPose();
         try {
             modelSpace(pose);
@@ -101,30 +158,44 @@ public final class PlayerMeshRenderer {
     }
 
     public static boolean translateToHand(LivingEntity entity, PlayerModel<?> model, HumanoidArm arm, PoseStack pose) {
-        var body = vanilla(entity, model, Minecraft.getInstance().getFrameTime());
-        if (body == null || !body.mesh().hasPart("leftArm") || !body.mesh().hasPart("rightArm")) return false;
+        if (!EpicFightPlayerModelRegistry.active(entity)) return false;
+        float partial = Minecraft.getInstance().getFrameTime();
+        OpenMatrix4f grip;
+        if (model == gripModel && pose == gripStack && partial == gripPartial && !FrozenMeshCapture.isActive(entity)
+                && gripSelection == EpicFightPlayerModelRegistry.selected()) {
+            grip = arm == HumanoidArm.RIGHT ? rightGrip : leftGrip;
+        } else {
+            var body = vanilla(entity, model, partial);
+            if (body == null || !body.mesh().hasPart("leftArm") || !body.mesh().hasPart("rightArm")) return false;
+            grip = socket(body, arm);
+        }
         modelSpace(pose);
-        MathUtils.mulStack(pose, socket(body, arm));
+        MathUtils.mulStack(pose, grip);
         pose.scale(-1, -1, 1);
         // Undo ItemInHandLayer's fixed wrist offset; Tool is already at the grip.
         pose.translate(arm == HumanoidArm.RIGHT ? .0625 : -.0625, -.625, .125);
         return true;
     }
 
+    private static final String[][] ARM_CHAINS = {
+            {"Arm_R", "Hand_R", "Elbow_R", "Tool_R"}, {"Arm_L", "Hand_L", "Elbow_L", "Tool_L"}
+    };
+    private static final OpenMatrix4f armLift = new OpenMatrix4f();
+
     // EF's third-person idle leaves the hands below the camera when no POV clip is supplied.
     public static void liftRestingArms(Body body) {
         var rig = body.armature();
-        for (String side : new String[]{"_R", "_L"}) {
-            var shoulder = rig.getPoseMatrices()[rig.searchJointByName("Arm" + side).getId()];
-            var grip = rig.getPoseMatrices()[rig.searchJointByName("Tool" + side).getId()];
+        for (String[] chain : ARM_CHAINS) {
+            var shoulder = rig.getPoseMatrices()[rig.searchJointByName(chain[0]).getId()];
+            var grip = rig.getPoseMatrices()[rig.searchJointByName(chain[3]).getId()];
             float drop = shoulder.m31 - grip.m31, depth = grip.m32 - shoulder.m32;
             if (drop <= .15f || depth <= -.35f) continue;
             float weight = Math.min(1, Math.min((drop - .15f) / .22f, (depth + .35f) / .25f));
             float angle = (float) (Math.atan2(depth, drop) + Math.toRadians(88)) * weight;
-            var lift = new OpenMatrix4f().translate(0, shoulder.m31, shoulder.m32 - .10f * weight)
+            var lift = armLift.setIdentity().translate(0, shoulder.m31, shoulder.m32 - .10f * weight)
                     .rotate(angle, Vec3f.X_AXIS).translate(0, -shoulder.m31, -shoulder.m32);
-            for (String joint : new String[]{"Arm", "Hand", "Elbow", "Tool"}) {
-                rig.getPoseMatrices()[rig.searchJointByName(joint + side).getId()].mulFront(lift);
+            for (String joint : chain) {
+                rig.getPoseMatrices()[rig.searchJointByName(joint).getId()].mulFront(lift);
             }
         }
     }

@@ -2,6 +2,14 @@ package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.mojang.logging.LogUtils;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Vector4f;
+import yesman.epicfight.api.client.model.Mesh;
+import yesman.epicfight.api.client.model.MeshPartDefinition;
+import yesman.epicfight.api.client.model.VertexBuilder;
+import yesman.epicfight.api.client.model.transformer.VanillaModelTransformer.VanillaMeshPartDefinition;
+import yesman.epicfight.client.renderer.shader.compute.ComputeShaderSetup;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
@@ -27,11 +35,64 @@ public final class EpicFightPlayerModelRegistry {
 
     private EpicFightPlayerModelRegistry() {}
 
+    // Only cache pre-camera positions in one CPU draw. Corners retain their own UVs and normals.
+    private static final class PlayerMesh extends SkinnedMesh {
+        private final boolean sharedSpace;
+        private boolean caching;
+        private boolean[] seen;
+        private float[] skinned;
+
+        PlayerMesh(Map<String, Number[]> arrays, Map<MeshPartDefinition, List<VertexBuilder>> parts,
+                   SkinnedMesh parent, Mesh.RenderProperties properties) {
+            super(arrays, parts, parent, properties);
+            sharedSpace = parent == null && parts != null && parts.keySet().stream()
+                    .allMatch(key -> key instanceof VanillaMeshPartDefinition part && part.root() == null);
+        }
+
+        @Override
+        public void drawPosed(PoseStack stack, VertexConsumer buffer, Mesh.DrawingFunction draw, int light,
+                               float r, float g, float b, float alpha, int overlay, Armature rig, OpenMatrix4f[] poses) {
+            // A nested draw invalidates the outer cache as well.
+            if (caching) caching = false;
+            else if (sharedSpace && !canStartSoftBodySimulation()) {
+                if (seen == null) {
+                    seen = new boolean[positions.length / 3];
+                    skinned = new float[positions.length];
+                } else java.util.Arrays.fill(seen, false);
+                caching = true;
+            }
+            try {
+                super.drawPosed(stack, buffer, draw, light, r, g, b, alpha, overlay, rig, poses);
+            } finally {
+                caching = false;
+            }
+        }
+
+        @Override
+        public void getVertexPosition(int index, Vector4f dest, OpenMatrix4f[] poses) {
+            if (!caching || poses != ComputeShaderSetup.TOTAL_POSES) {
+                super.getVertexPosition(index, dest, poses);
+                return;
+            }
+            int offset = index * 3;
+            if (seen[index]) {
+                dest.set(skinned[offset], skinned[offset + 1], skinned[offset + 2], 1f);
+            } else {
+                super.getVertexPosition(index, dest, poses);
+                skinned[offset] = dest.x;
+                skinned[offset + 1] = dest.y;
+                skinned[offset + 2] = dest.z;
+                seen[index] = true;
+            }
+        }
+    }
+
     private static final class Model {
         final List<String> joints;
         final Meshes.MeshAccessor<SkinnedMesh> mesh;
         final ResourceLocation texture;
         PlayerPoseRetargeter rig;
+        Armature validatedSource;
 
         Model(ResourceLocation meshId, List<String> joints) {
             this.joints = joints;
@@ -41,8 +102,9 @@ public final class EpicFightPlayerModelRegistry {
                 if (rig == null && (loader.getRootJson().has("gerc_secondary") || loader.getRootJson().has("gerc_layers") || loader.getRootJson().has("gerc_translation_only"))) {
                     throw new IllegalArgumentException("Secondary motion requires a target armature: " + meshId);
                 }
-                return checkedMesh(loader.loadSkinnedMesh(SkinnedMesh::new),
-                        rig == null ? joints.size() : rig.jointCount(), texture);
+                validatedSource = null;
+                return checkedMesh(loader.<SkinnedMesh>loadSkinnedMesh(PlayerMesh::new),
+                        rig == null ? joints.size() : rig.jointCount(), texture, rig);
             });
         }
     }
@@ -85,7 +147,7 @@ public final class EpicFightPlayerModelRegistry {
     }
 
     // Run once per EF load, not on every draw. A rejected mesh never enters EF's cache.
-    private static SkinnedMesh checkedMesh(SkinnedMesh mesh, int jointCount, ResourceLocation texture) {
+    private static SkinnedMesh checkedMesh(SkinnedMesh mesh, int jointCount, ResourceLocation texture, PlayerPoseRetargeter rig) {
         try {
             if (Minecraft.getInstance().getResourceManager().getResource(texture).isEmpty()) {
                 throw new IllegalStateException("Missing texture: " + texture);
@@ -107,6 +169,7 @@ public final class EpicFightPlayerModelRegistry {
                 }
                 if (Math.abs(sum - 1) > 0.001f) throw new IllegalArgumentException("Invalid weight sum at vertex " + i);
             }
+            if (rig != null) rig.indexArms(mesh);
             return mesh;
         } catch (RuntimeException ex) {
             mesh.destroy();
@@ -145,20 +208,33 @@ public final class EpicFightPlayerModelRegistry {
     /** Null keeps both the original mesh and its render material. */
     @Nullable
     public static Body resolve(LivingEntity entity, Armature armature, OpenMatrix4f[] poses, float partial) {
+        return resolve(entity, armature, poses, partial, false);
+    }
+
+    @Nullable
+    public static Body resolveArms(LivingEntity entity, Armature armature, OpenMatrix4f[] poses, float partial) {
+        return resolve(entity, armature, poses, partial, true);
+    }
+
+    @Nullable
+    private static Body resolve(LivingEntity entity, Armature armature, OpenMatrix4f[] poses, float partial, boolean armsOnly) {
         if (!active(entity)) return null;
         Model model = MODELS.get(selected);
         try {
-            for (int i = 0; i < model.joints.size(); i++) {
-                var joint = armature.searchJointById(i);
-                if (joint == null || !model.joints.get(i).equals(joint.getName())) {
-                    throw new IllegalStateException("Expected joint " + i + ": " + model.joints.get(i));
-                }
-            }
             // EF destroys mesh buffers on reload; only the accessor survives.
             SkinnedMesh mesh = model.mesh.get();
+            if (model.validatedSource != armature) {
+                for (int i = 0; i < model.joints.size(); i++) {
+                    var joint = armature.searchJointById(i);
+                    if (joint == null || !model.joints.get(i).equals(joint.getName())) {
+                        throw new IllegalStateException("Expected joint " + i + ": " + model.joints.get(i));
+                    }
+                }
+                model.validatedSource = armature;
+            }
             mesh.initialize();
             Armature target = model.rig == null ? armature
-                    : model.rig.apply(armature, poses, entity, partial);
+                    : model.rig.apply(armature, poses, entity, partial, armsOnly);
             return new Body(mesh, model.texture, target);
         } catch (RuntimeException ex) {
             LogUtils.getLogger().error("Cannot use EF player model {}; restoring original body", selected, ex);

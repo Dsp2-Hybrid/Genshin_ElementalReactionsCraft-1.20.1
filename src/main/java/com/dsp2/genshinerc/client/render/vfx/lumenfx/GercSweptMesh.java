@@ -318,11 +318,18 @@ public final class GercSweptMesh {
     public static void render(
             RenderLevelStageEvent event
     ) {
+        var stage = event.getStage();
+        if (stage != RenderLevelStageEvent.Stage.AFTER_PARTICLES && stage != RenderLevelStageEvent.Stage.AFTER_LEVEL) return;
+        if (stage == RenderLevelStageEvent.Stage.AFTER_LEVEL && worldFrame == null) return;
         if (GercShaderpackDetection.shadowPass()) return;
         // Vanilla clouds run after particles too; replay before the hand depth clear.
         boolean late = mode == Mode.SHEET || preview != null;
-        if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
+        if (stage == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             worldFrame = null;
+            if (preview == null && (mode == Mode.OFF || TRACKS.isEmpty())) {
+                lastQuads = lastTracks = 0;
+                return;
+            }
             if (late) {
                 var snapshot = new PoseStack();
                 snapshot.last().pose().set(event.getPoseStack().last().pose());
@@ -333,7 +340,10 @@ public final class GercSweptMesh {
                         GercShaderpackDetection.inspect().shaderpack());
                 return;
             }
-        } else if (!late || event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL || worldFrame==null) return;
+        } else if (!late) {
+            worldFrame = null;
+            return;
+        }
         try { drawFrame(event); } finally { worldFrame=null; }
     }
 
