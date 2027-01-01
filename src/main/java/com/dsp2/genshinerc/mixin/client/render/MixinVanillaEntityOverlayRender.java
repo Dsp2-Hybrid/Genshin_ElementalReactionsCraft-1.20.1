@@ -1,6 +1,8 @@
 package com.dsp2.genshinerc.mixin.client.render;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenSurface;
+import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.PlayerMeshRenderer;
+import net.minecraft.client.model.PlayerModel;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.model.EntityModel;
@@ -20,6 +22,8 @@ public abstract class MixinVanillaEntityOverlayRender {
                                           int light, int overlay, float red, float green, float blue, float alpha,
                                           LivingEntity entity, float yaw, float partial, PoseStack renderPose,
                                           MultiBufferSource buffers, int packedLight) {
+        if (model instanceof PlayerModel<?> player && PlayerMeshRenderer.drawBody(entity, player, partial,
+                pose, buffers, light, overlay, alpha)) return;
         model.renderToBuffer(pose, vertices, light, overlay, red, green, blue, alpha);
         float coating = FrozenSurface.alpha(entity, partial);
         if (coating > 0f) {

@@ -750,6 +750,8 @@
   "genshinerc.bar.config.player_element_offset_y.desc": "仅对玩家生效的元素图标及条 Y轴偏移。",
   "genshinerc.bar.config.player_element_gauge_y_offset": "玩家元素量条 Y轴偏移",
   "genshinerc.bar.config.player_element_gauge_y_offset.desc": "仅对玩家生效的元素量条 Y轴偏移。",
+  "genshinerc.bar.config.mesh_armor_enabled": "网格模型渲染盔甲",
+  "genshinerc.bar.config.mesh_armor_enabled.desc": "为本机自定义玩家网格显示原版和史诗战斗盔甲。仅影响外观，盔甲可能与模型穿插。",
   "genshinerc.bar.config.aaa_light_enabled": "开启AAA粒子动态光源",
   "genshinerc.bar.config.aaa_light_enabled.desc": "开启后，所有AAA粒子特效将在【光影(Iris/Oculus)开启时】提供实时光照，照亮周围环境,此选项开启后无光影下也会渲染光照。",
   "genshinerc.bar.config.aaa_light_intensity": "AAA粒子光源强度",

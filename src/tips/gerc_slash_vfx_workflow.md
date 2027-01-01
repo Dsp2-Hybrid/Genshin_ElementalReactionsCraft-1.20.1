@@ -86,7 +86,7 @@
 - 连续面内置 auric、ice、fire、jade、moon、void、blood、spectral；preview 加样式只模拟约 3 秒，不改战斗路由。使用已有调色、边缘与流速，不改变全局材质、原始透明度或后处理。bind 自动进入 registered，未绑定武器在该独占模式不出刀光；重启客户端后绑定不持久。electric 是旧电弧系统，不是连续面。ef、aaa 仅切换现有渲染层，需要武器本身支持。
 - full=EF 面 + 已批准的流金离面系统；niagara=完整原生系统及 setBladeSegment。两者和 electric 都要实际加载并由 ABI 记录与审核放行，条件失败保留旧样式，不制造假批准。仅有本次隔离包时先用 auric。若想自由叠加，先 restore，再用 gerclayer 和旧接口。
 - 查看 GercSlashTrails、GercNiagaraRegistry、GercSweptMesh、GercNiagaraTrails、mesh/GercSlashSheet 和 mixin/mods/client/lumenfx。EF 以粒子身份分轨，主副手由 TrailInfo.hand 解析，顶点顺序 S0/E0/E1/S1；不要用相机朝向替代。换样式清理该轨迹，不 stopAll；同屏不同调色按材质分批，绘制后恢复资源包中的默认值。切换/换物品、暂停/重载、死亡、跨维度、多人同时挥扫都要检查残留。
-- 光影：复用 GercShaderpackDetection.shadowPass() 跳过阴影 pass，保持 AFTER_PARTICLES、LEQUAL、无深度写入、双面透明。不要强制切回主 FBO；GercSweptGlow 在外部目标或深度不匹配时可跳过。独立网格 Glow 与按 Effect ID 的 Niagara exposure → contrast → bloom 不等同。保留 SceneDelta、透射、窗口缩放和 HDR 路径。`/gercshaderpack on` 后看 `/gercshaderpack` 和 `/gerctrail status`。对照无光影与 Complementary，同地点分别测明暗、遮挡、F11、窗口缩放、重载和多次连击，记录日志与截图；不得凭烘焙成功宣称已完成光影实机验收。
+- 光影：复用 GercShaderpackDetection.shadowPass() 跳过阴影 pass，保持 AFTER_PARTICLES 快照、AFTER_LEVEL 回放、LEQUAL、无深度写入、双面透明。不要强制切回主 FBO；GercSweptGlow 在外部目标或深度不匹配时可跳过。独立网格 Glow 与按 Effect ID 的 Niagara exposure → contrast → bloom 不等同。保留 SceneDelta、透射、窗口缩放和 HDR 路径。`/gercshaderpack on` 后看 `/gercshaderpack` 和 `/gerctrail status`。对照无光影与 Complementary，同地点分别测明暗、遮挡、F11、窗口缩放、重载和多次连击，记录日志与截图；不得凭烘焙成功宣称已完成光影实机验收。
 
 ## 本次证据及发布边界
 
@@ -186,3 +186,9 @@ R3 离线轨迹回放入口：在本次任务目录运行 `work/vesper/r3/replay
 - `GercBladePath.roundSweep` 在每条已断段、裁时、等距的视觉路径上，用刀身 89% 作为亮肩近似。平滑段位移和速度，重新积分、摊平端点误差，同尺度平滑刀身朝向；仅移动外沿会把折角留在内沿。按可见行程分散转向，多圈和极长轨迹缩小窗口；整段共用修正强度，偏移很小或轴向不可靠时退回 R5。0.40 刀长限制的是重采样前新增的肩线修正，不是相对原始 EF 的总偏差；长挥合成例中最终视觉刀尖至原折线最远约 0.44 刀长。不要把可视化路径用于命中。保持头尾、瞬移、翻刃和反向断段，没修改即时 Niagara 挂点。
 - 新增排查：运行 R6 后 `/gerctrail vesper` → `/gerctrail trace`，10 秒内复现一次，最多 12 个样本，间隔至少半 tick。仅手动记录在本机 `[VesperTrace]`，含相对根尖、分段数、窗口尺寸、相对原点的列主序 clip 矩阵，不写绝对相机位置。工作区 `work/vesper/r6/replay.py <latest.log>` 在已有 R6 Probe 的基础上回放到 `probe/trace-*.png`；白为外轨，红为内轨，蓝紫为肩线。只看轮廓，不能还原遮挡、光影包最终图像或不同 tick 间的全部运动。先判断是否同一条 stroke，再区分三维转折与投影压缩。旧日志无矩阵只能回放几何。
 - `outputs/Vesper-R6` 为合成对照，不是用户截图轨迹实测。48 组几何，长挥 roof 合成例外轨固定窗口转角 14.53° → 5.93°，内轨 52.17° → 9.94°，169 → 161 排；25 个模拟视角下 roof 双轨改善，tilt 内轨 22/25 改善，极端侧视仍可能重叠。参见 `work/vesper/r6` 里的 Bend.java、stats.py、projected.py。隔离 javac、闭合网格、UV、GLSL 离屏及合成日志回放通过。未运行 Gradle、未替换生产包、未启动游戏。
+
+### 无光影原版云遮挡刀光：SHEET 与 preview 的同帧回放
+
+- Forge 47.4.0：`LevelRenderer.AFTER_PARTICLES` 之后才画云；`GameRenderer.AFTER_LEVEL` 在世界合成后、第一人称清深度前。透明刀光不写深度，过早画会被远处云颜色覆盖。`GercSweptMesh.render` 统一在前者保存当帧 pose/normal、相机、投影、modelView，在后者回放一次并在 finally 清引用。其他调试模式不主动延迟。
+- 有快照不代表启用光影。`WorldFrame.shaderpack` 固定当帧检测值；`shaderpackReplay()` 控制 Astral、Vesper、Volt 的材质、光晕和辅助几何。保留阴影跳过、矩阵恢复、LEQUAL 和无深度写入，不关闭深度、不强绑主 FBO。这里修的是远云覆盖近刀光，真正处于刀光前方的云或地形仍可以遮挡。
+- 复验：关光影，分别用快速/高品质云和极佳画质，在天空、云层下及墙角对照 `/gerctrail preview vesper` 和 `/gerctrail vesper` 实挥；近刀光应盖住远云、墙后刀光不穿墙，检查连击不重影、切换视角和 F11 后矩阵不漂移。再开光影复查三套材质、阴影及 Glow，最后 `/gerctrail restore`。记录实测画质和截图，不以静态顺序代替验收。

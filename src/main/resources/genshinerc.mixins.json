@@ -37,6 +37,10 @@
     "client":  [
                    "client.render.MixinZhenMieCameraZoom",
                    "client.render.MixinVanillaEntityOverlayRender",
+                   "client.render.MixinMeshItemInHandRenderer",
+                   "client.render.MixinMeshFirstPersonRenderer",
+                   "client.render.MixinMeshArmorLayer",
+                   "client.render.MixinMeshWearableItemLayer",
                    "client.render.MixinCrystallizeItemEntityRenderer",
                    "client.render.FrozenCameraAccessor",
                    "client.render.vfx.MixinAaaEmitterPosition",

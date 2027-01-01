@@ -749,6 +749,8 @@
   "genshinerc.bar.config.player_element_offset_y.desc": "プレイヤーのみ有効な元素アイコンおよびバーのY軸オフセット。",
   "genshinerc.bar.config.player_element_gauge_y_offset": "プレイヤー元素量バー Y軸オフセット",
   "genshinerc.bar.config.player_element_gauge_y_offset.desc": "プレイヤーのみ有効な元素量バーY軸オフセット。",
+  "genshinerc.bar.config.mesh_armor_enabled": "メッシュモデルに防具を表示",
+  "genshinerc.bar.config.mesh_armor_enabled.desc": "自分のカスタムメッシュにバニラとEpic Fightの防具を表示します。見た目のみ変更し、モデルと重なる場合があります。",
   "genshinerc.bar.config.aaa_light_enabled": "AAAパーティクル動的光源を有効化",
   "genshinerc.bar.config.aaa_light_enabled.desc": "有効にすると、すべてのAAAパーティクルエフェクトが【シェーダー(Iris/Oculus)有効時】にリアルタイム照明を提供し、周囲を照らします。このオプションを有効にするとシェーダーなしでも照明を描画します。",
   "genshinerc.bar.config.aaa_light_intensity": "AAAパーティクル光源強度",

@@ -30,6 +30,7 @@ public class VFXConfig {
     @SerialEntry public boolean statusTextEnabled = true;
     @SerialEntry public double statusTextScale = 0.9;
     @SerialEntry public boolean elementShellEnabled = true;
+    @SerialEntry public boolean meshArmorEnabled = false;
     @SerialEntry public boolean aaaLightEnabled = true;
     @SerialEntry public float aaaLightIntensity = 15.0f;
     @SerialEntry public int aaaLightMaxCount = 30;
@@ -60,6 +61,7 @@ public class VFXConfig {
         return OptionGroup.createBuilder()
                 .name(t("genshinerc.bar.group.visuals"))
                 .description(OptionDescription.of(td("genshinerc.bar.group.visuals")))
+                .option(boolOpt("mesh_armor_enabled", false, () -> c.meshArmorEnabled, v -> c.meshArmorEnabled = v))
                 .option(boolOpt("aaa_light_enabled", true, () -> c.aaaLightEnabled, v -> c.aaaLightEnabled = v))
                 .option(floatOpt("aaa_light_intensity", 15.0f, () -> c.aaaLightIntensity, v -> c.aaaLightIntensity = v, 0.0f, 120.0f))
                 .option(intOpt("aaa_light_max_count", 30, () -> c.aaaLightMaxCount, v -> c.aaaLightMaxCount = v, 8, 128))

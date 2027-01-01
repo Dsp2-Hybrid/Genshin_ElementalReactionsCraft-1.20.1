@@ -1,6 +1,7 @@
 package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 
 import com.google.gson.JsonObject;
+import net.minecraft.world.entity.LivingEntity;
 import yesman.epicfight.api.animation.Joint;
 import yesman.epicfight.api.asset.JsonAssetLoader;
 import yesman.epicfight.api.model.Armature;
@@ -19,7 +20,10 @@ final class PlayerPoseRetargeter {
     private final int[] sourceIds;
     private final OpenMatrix4f[] corrections;
     private final Swing[] swings;
+    private final PlayerMotionLayers layers;
+    private final boolean[] translationOnly;
     private final OpenMatrix4f inverse = new OpenMatrix4f();
+    private final OpenMatrix4f attachmentParent = new OpenMatrix4f();
     private Armature boundSource;
 
     private record Swing(Vec3f axis, float degrees, float speed, float phase) {}
@@ -52,6 +56,16 @@ final class PlayerPoseRetargeter {
         for (String name : names) {
             if (!target.hasJoint(name)) throw new IllegalArgumentException("Missing target joint: " + name);
         }
+        translationOnly = new boolean[count];
+        var attachments = loader.getRootJson().getAsJsonArray("gerc_translation_only");
+        if (attachments != null) for (var entry : attachments) {
+            var joint = target.searchJointByName(entry.getAsString());
+            if (joint == null || sourceIds[joint.getId()] >= 0 || parents[joint.getId()] != target.rootJoint.getId()) {
+                throw new IllegalArgumentException("Expected a direct attachment to Root: " + entry);
+            }
+            translationOnly[joint.getId()] = true;
+        }
+        layers = new PlayerMotionLayers(target, loader.getRootJson().getAsJsonArray("gerc_layers"));
         JsonObject secondary = loader.getRootJson().getAsJsonObject("gerc_secondary");
         if (secondary == null) return;
         for (var entry : secondary.entrySet()) {
@@ -103,7 +117,9 @@ final class PlayerPoseRetargeter {
         boundSource = source;
     }
 
-    Armature apply(Armature source, OpenMatrix4f[] pose, float seconds) {
+    Armature apply(Armature source, OpenMatrix4f[] pose, LivingEntity entity, float partial) {
+        float seconds = (entity.tickCount + partial) / 20f;
+        float idle = layers.idleWeight(entity, partial);
         if (boundSource != source) bind(source);
         OpenMatrix4f[] out = target.getPoseMatrices();
         for (int id : order) {
@@ -129,7 +145,15 @@ final class PlayerPoseRetargeter {
                     OpenMatrix4f.mul(inverse, pose[src], local).mulFront(corrections[id]);
                 }
             }
-            if (parent >= 0) local.mulFront(out[parent]);
+            layers.apply(id, local, seconds, idle);
+            if (translationOnly[id]) {
+                // Keep the root bind axes and inherit only its displacement, never a roll or squash.
+                attachmentParent.load(target.rootJoint.getLocalTransform());
+                attachmentParent.m30 = out[parent].m30;
+                attachmentParent.m31 = out[parent].m31;
+                attachmentParent.m32 = out[parent].m32;
+                local.mulFront(attachmentParent);
+            } else if (parent >= 0) local.mulFront(out[parent]);
         }
         return target;
     }

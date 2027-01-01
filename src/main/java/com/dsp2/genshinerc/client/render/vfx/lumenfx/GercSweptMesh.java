@@ -148,7 +148,7 @@ public final class GercSweptMesh {
         LOGGER.info("[VesperTrace] frame={} t={} start={} end={} fade={} range={},{} origin={} pack={} "
                         + "rev=R6 strokes={} viewport={},{} clip={} edges4096={}",
                 12-traceFrames,time,start,end,fade,track.sheet.base(),track.sheet.tip(),
-                track.anchor.offset(track.edges.get(0)),worldFrame!=null,track.geometry.size(),
+                track.anchor.offset(track.edges.get(0)),shaderpackReplay(),track.geometry.size(),
                 window.getWidth(),window.getHeight(),matrix,data);
         nextTraceSample=time+.5;
         traceFrames--;
@@ -319,7 +319,8 @@ public final class GercSweptMesh {
             RenderLevelStageEvent event
     ) {
         if (GercShaderpackDetection.shadowPass()) return;
-        boolean late = (mode == Mode.SHEET || preview != null) && GercShaderpackDetection.inspect().shaderpack();
+        // Vanilla clouds run after particles too; replay before the hand depth clear.
+        boolean late = mode == Mode.SHEET || preview != null;
         if (event.getStage() == RenderLevelStageEvent.Stage.AFTER_PARTICLES) {
             worldFrame = null;
             if (late) {
@@ -328,14 +329,16 @@ public final class GercSweptMesh {
                 snapshot.last().normal().set(event.getPoseStack().last().normal());
                 worldFrame = new WorldFrame(snapshot.last(),event.getCamera().getPosition(),
                         new org.joml.Matrix4f(event.getProjectionMatrix()),
-                        new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()));
+                        new org.joml.Matrix4f(com.mojang.blaze3d.systems.RenderSystem.getModelViewMatrix()),
+                        GercShaderpackDetection.inspect().shaderpack());
                 return;
             }
         } else if (!late || event.getStage()!=RenderLevelStageEvent.Stage.AFTER_LEVEL || worldFrame==null) return;
         try { drawFrame(event); } finally { worldFrame=null; }
     }
 
-    private record WorldFrame(PoseStack.Pose pose,Vec3 camera,org.joml.Matrix4f projection,org.joml.Matrix4f modelView) {}
+    private record WorldFrame(PoseStack.Pose pose,Vec3 camera,org.joml.Matrix4f projection,org.joml.Matrix4f modelView, boolean shaderpack) {}
+    private static boolean shaderpackReplay() { return worldFrame != null && worldFrame.shaderpack(); }
     private static WorldFrame worldFrame;
     private static void drawFrame(RenderLevelStageEvent event) {
         lastQuads = 0;
@@ -570,7 +573,7 @@ public final class GercSweptMesh {
         }
         boolean hasVolume = groups.containsKey(GercSlashTrails.Palette.VESPER)
                 || groups.containsKey(GercSlashTrails.Palette.VOLT);
-        RenderType vesperType = hasVolume ? GercSlashSheet.vesper(partial, worldFrame != null) : null;
+        RenderType vesperType = hasVolume ? GercSlashSheet.vesper(partial, shaderpackReplay()) : null;
         if (type == null && vesperType == null) return;
         var mv = com.mojang.blaze3d.systems.RenderSystem.getModelViewStack();
         var sort = com.mojang.blaze3d.systems.RenderSystem.getVertexSorting();
@@ -582,7 +585,7 @@ public final class GercSweptMesh {
             com.mojang.blaze3d.systems.RenderSystem.setProjectionMatrix(worldFrame.projection(),sort);
         }
         boolean autoHalo = !GercSweptGlow.enabled()
-                && (vesperType != null || (worldFrame == null && groups.containsKey(GercSlashTrails.Palette.ASTRAL)));
+                && (vesperType != null || (!shaderpackReplay() && groups.containsKey(GercSlashTrails.Palette.ASTRAL)));
         var savedHalo = GercSweptGlow.current();
         try {
             for (var entry : groups.entrySet()) {
@@ -595,12 +598,12 @@ public final class GercSweptMesh {
                     // Keep an explicitly selected profile and draw it once for the entire frame.
                     sheetGlow(groups, pose, camera, partial, type, vesperType, null);
                 } else if (autoHalo) {
-                    if (worldFrame == null && groups.containsKey(GercSlashTrails.Palette.ASTRAL)) {
+                    if (!shaderpackReplay() && groups.containsKey(GercSlashTrails.Palette.ASTRAL)) {
                         GercSweptGlow.use(GercSweptGlow.builder().intensity(.56f).radius(1.45f).threshold(.46f));
                         sheetGlow(groups, pose, camera, partial, type, null, GercSlashTrails.Palette.ASTRAL);
                     }
                     if (vesperType != null && groups.containsKey(GercSlashTrails.Palette.VOLT)) {
-                        GercSweptGlow.use(GercSweptGlow.builder().intensity(worldFrame == null ? .42f : .25f)
+                        GercSweptGlow.use(GercSweptGlow.builder().intensity(!shaderpackReplay() ? .42f : .25f)
                                 .radius(1.45f).threshold(.42f).tint(1f,.82f,.62f)
                                 .with(GercSweptGlow.Param.HALO,.51f).with(GercSweptGlow.Param.PROTECTION,1.14f));
                         sheetGlow(groups,pose,camera,partial,type,vesperType,GercSlashTrails.Palette.VOLT);
@@ -609,7 +612,7 @@ public final class GercSweptMesh {
                             && GercSlashTrails.vesperView().bloom()) {
                         // The existing glow API rejects external FBOs and mismatched depth targets.
                         // Never redirect a shaderpack's pass. Replay already has its own visible material.
-                        GercSweptGlow.use(GercVesperMaterial.bloom(worldFrame!=null));
+                        GercSweptGlow.use(GercVesperMaterial.bloom(shaderpackReplay()));
                         sheetGlow(groups, pose, camera, partial, type, vesperType, GercSlashTrails.Palette.VESPER);
                     }
                 }
@@ -763,7 +766,7 @@ public final class GercSweptMesh {
                 double w=Math.min(.194,length*.112);
                 Vec3 r=side.scale(w),q=oldSide==null?r:oldSide.scale(w);
                 float alpha=fade*(float)Math.sin(Math.PI*u);
-                if(worldFrame!=null) {
+                if(shaderpackReplay()) {
                     float a0=fade*(float)Math.sin(Math.PI*(i-1)/steps);
                     float along=6f+(float)(i-1)/steps;
                     vertex(out,pose,eye,previous.subtract(q),along,0,1,1,1,a0);

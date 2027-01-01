@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 
+import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.mojang.logging.LogUtils;
 import net.minecraft.client.Minecraft;
 import net.minecraft.network.chat.Component;
@@ -37,7 +38,7 @@ public final class EpicFightPlayerModelRegistry {
             texture = ResourceLocation.fromNamespaceAndPath(meshId.getNamespace(), "textures/" + meshId.getPath() + ".png");
             mesh = Meshes.MeshAccessor.create(meshId.getNamespace(), meshId.getPath(), loader -> {
                 rig = loader.getRootJson().has("armature") ? new PlayerPoseRetargeter(loader, joints) : null;
-                if (rig == null && loader.getRootJson().has("gerc_secondary")) {
+                if (rig == null && (loader.getRootJson().has("gerc_secondary") || loader.getRootJson().has("gerc_layers") || loader.getRootJson().has("gerc_translation_only"))) {
                     throw new IllegalArgumentException("Secondary motion requires a target armature: " + meshId);
                 }
                 return checkedMesh(loader.loadSkinnedMesh(SkinnedMesh::new),
@@ -133,10 +134,18 @@ public final class EpicFightPlayerModelRegistry {
         return resolve(entity, armature, armature.getPoseMatrices(), Minecraft.getInstance().getFrameTime());
     }
 
+    public static boolean active(LivingEntity entity) {
+        return selected != null && entity == Minecraft.getInstance().player && !entity.isSpectator();
+    }
+
+    public static boolean hideArmor(LivingEntity entity) {
+        return active(entity) && !VFXConfig.get().meshArmorEnabled;
+    }
+
     /** Null keeps both the original mesh and its render material. */
     @Nullable
     public static Body resolve(LivingEntity entity, Armature armature, OpenMatrix4f[] poses, float partial) {
-        if (selected == null || entity != Minecraft.getInstance().player || entity.isSpectator()) return null;
+        if (!active(entity)) return null;
         Model model = MODELS.get(selected);
         try {
             for (int i = 0; i < model.joints.size(); i++) {
@@ -149,7 +158,7 @@ public final class EpicFightPlayerModelRegistry {
             SkinnedMesh mesh = model.mesh.get();
             mesh.initialize();
             Armature target = model.rig == null ? armature
-                    : model.rig.apply(armature, poses, (entity.tickCount + partial) / 20.0f);
+                    : model.rig.apply(armature, poses, entity, partial);
             return new Body(mesh, model.texture, target);
         } catch (RuntimeException ex) {
             LogUtils.getLogger().error("Cannot use EF player model {}; restoring original body", selected, ex);
