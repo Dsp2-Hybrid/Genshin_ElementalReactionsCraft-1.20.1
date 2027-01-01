@@ -25,6 +25,7 @@ final class PlayerPoseRetargeter {
     private final int[] sourceIds;
     private final WeakHashMap<Armature, OpenMatrix4f[]> bindings = new WeakHashMap<>();
     private final WeakHashMap<LivingEntity, Instance> instances = new WeakHashMap<>();
+    private Armature viewRig;
     private final Swing[] swings;
     private final PlayerMotionLayers layers;
     private final boolean[] translationOnly;
@@ -155,7 +156,10 @@ final class PlayerPoseRetargeter {
             corrections = bind(source);
             bindings.put(source, corrections);
         }
-        OpenMatrix4f[] out = instance.rig().getPoseMatrices();
+        // A camera pass must not change the world/shadow or frozen body of the local player.
+        if (armsOnly && viewRig == null) viewRig = target.deepCopy();
+        Armature visual = armsOnly ? viewRig : instance.rig();
+        OpenMatrix4f[] out = visual.getPoseMatrices();
         assert out != pose && out != target.getPoseMatrices();
         Arrays.fill(inverseState, (byte) 0);
         int[] activeOrder = armsOnly && armOrder != null ? armOrder : order;
@@ -196,6 +200,6 @@ final class PlayerPoseRetargeter {
                 local.mulFront(attachmentParent);
             } else if (parent >= 0) local.mulFront(out[parent]);
         }
-        return instance.rig();
+        return visual;
     }
 }

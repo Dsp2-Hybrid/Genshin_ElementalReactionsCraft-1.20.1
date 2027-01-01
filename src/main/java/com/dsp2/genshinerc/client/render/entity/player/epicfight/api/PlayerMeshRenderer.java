@@ -203,42 +203,51 @@ public final class PlayerMeshRenderer {
         return Mth.clamp(.61f * distance / Math.max(1f, focal), .29f, .53f);
     }
 
-    // Only the unposed EF fallback: dedicated POV clips own their camera and weapon arcs.
-    public static void liftRestingArms(Body body, PoseStack pose) {
+    private static Armature viewSource;
+    private static OpenMatrix4f[] viewRest;
+
+    // The walking arm swings through the camera plane. Frame the bind chain, not its instantaneous pitch.
+    public static void liftRestingArms(Body body, PoseStack pose, LivingEntity player, float partial) {
         var rig = body.armature();
+        if (viewSource != rig) {
+            viewRest = rig.getPoseAsTransformMatrix(new Pose(), false);
+            viewSource = rig;
+        }
         var camera = pose.last().pose();
+        var out = rig.getPoseMatrices();
+        float stride = Mth.clamp(player.walkAnimation.speed(partial), 0f, 1f);
+        float phase = player.walkAnimation.position(partial) * .6662f;
+        float sway = .024f * stride * Mth.sin(phase);
+        float bob = .016f * stride * Mth.cos(phase * 2) + .005f * Mth.sin((player.tickCount + partial) * .095f);
         float shiftY = 0, shiftZ = 0;
         for (int side = 0; side < ARM_CHAINS.length; side++) {
             String[] chain = ARM_CHAINS[side];
-            var shoulder = rig.getPoseMatrices()[rig.searchJointByName(chain[0]).getId()];
-            var grip = rig.getPoseMatrices()[rig.searchJointByName(chain[3]).getId()];
-            float drop = shoulder.m31 - grip.m31, depth = grip.m32 - shoulder.m32;
-            float reach = Mth.sqrt(drop * drop + depth * depth);
-            if (reach < .01f || drop <= .35f * reach) continue;
-            float weight = Mth.clamp((drop / reach - .35f) / .45f, 0f, 1f);
-            weight = weight * weight * (3 - 2 * weight);
+            int gripId = rig.searchJointByName(chain[3]).getId();
+            var grip = viewRest[gripId];
+            var shoulder = viewRest[rig.searchJointByName(chain[0]).getId()];
             float sign = side == 0 ? 1 : -1;
             float distance = viewDepth(rig, chain);
-            float angle = (float) (Math.atan2(depth, drop) + Math.toRadians(94));
-            // Leave some of the original reach, sway and camera bob instead of pinning the wrist.
-            float x = Mth.lerp(.85f, grip.m30, sign * viewSpread(distance));
-            float y = Mth.lerp(.85f, shoulder.m31, -camera.m31() - viewDrop(distance));
-            float z = Mth.lerp(.85f, shoulder.m32 - reach, -camera.m32() - distance);
-            var lift = armLift.setIdentity().translate(Mth.lerp(weight, grip.m30, x), Mth.lerp(weight, grip.m31, y),
-                            Mth.lerp(weight, grip.m32, z))
-                    .rotateDeg(sign * 10 * weight, Vec3f.Y_AXIS).rotate(angle * weight, Vec3f.X_AXIS)
+            float x = sign * viewSpread(distance) + sway;
+            float y = -camera.m31() - viewDrop(distance) + bob;
+            float z = -camera.m32() - distance + sign * sway;
+            float pitch = (float)Math.atan2(grip.m32 - shoulder.m32, shoulder.m31 - grip.m31);
+            var lift = armLift.setIdentity().translate(x, y, z)
+                    .rotateDeg(sign * 12, Vec3f.Y_AXIS).rotate(pitch + 1.43f, Vec3f.X_AXIS)
                     .translate(-grip.m30, -grip.m31, -grip.m32);
-            float oldY = shoulder.m31, oldZ = shoulder.m32;
             for (String joint : chain) {
-                rig.getPoseMatrices()[rig.searchJointByName(joint).getId()].mulFront(lift);
+                int id = rig.searchJointByName(joint).getId();
+                OpenMatrix4f.mul(lift, viewRest[id], out[id]);
             }
-            shiftY += (shoulder.m31 - oldY) * .5f;
-            shiftZ += (shoulder.m32 - oldZ) * .5f;
+            assert Math.abs(out[gripId].m30 - x) + Math.abs(out[gripId].m31 - y) + Math.abs(out[gripId].m32 - z) < 1e-4f;
+            var moved = out[rig.searchJointByName(chain[0]).getId()];
+            shiftY += (moved.m31 - shoulder.m31) * .5f;
+            shiftZ += (moved.m32 - shoulder.m32) * .5f;
         }
-        // Sleeve caps also have chest influence. Keep them behind the same near plane as the arms.
-        var chest = rig.getPoseMatrices()[rig.searchJointByName("Chest").getId()];
-        chest.m31 += shiftY;
-        chest.m32 += shiftZ;
+        // The sleeve caps share Chest weights; never feed them a second, full-amplitude run cycle.
+        int chest = rig.searchJointByName("Chest").getId();
+        out[chest].load(viewRest[chest]);
+        out[chest].m31 += shiftY;
+        out[chest].m32 += shiftZ;
     }
 
     public static boolean drawArms(Body body, boolean left, boolean right, PoseStack pose, MultiBufferSource buffers, int light) {

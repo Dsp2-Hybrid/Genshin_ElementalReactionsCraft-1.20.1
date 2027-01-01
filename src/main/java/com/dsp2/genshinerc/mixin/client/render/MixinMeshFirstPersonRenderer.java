@@ -11,6 +11,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.player.LocalPlayer;
 import net.minecraft.client.renderer.RenderType;
+import yesman.epicfight.api.animation.LivingMotions;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.client.mesh.HumanoidMesh;
@@ -27,9 +28,11 @@ public abstract class MixinMeshFirstPersonRenderer {
             @Local(argsOnly = true) LocalPlayerPatch patch) {
         var body = EpicFightPlayerModelRegistry.resolveArms(player, source, poses, partial);
         if (body != null && body.armature() != source && patch.getPovSettings() == null
+                && (patch.currentCompositeMotion == patch.getCurrentLivingMotion()
+                    || patch.currentCompositeMotion == LivingMotions.NONE || patch.currentCompositeMotion == LivingMotions.IDLE)
                 && !player.isVisuallySwimming() && !player.isFallFlying()
                 && !patch.getEntityState().inaction() && !player.isUsingItem() && !player.swinging) {
-            PlayerMeshRenderer.liftRestingArms(body, pose);
+            PlayerMeshRenderer.liftRestingArms(body, pose, player, partial);
         }
         if (!PlayerMeshRenderer.drawArms(body, !mesh.leftArm.isHidden(), !mesh.rightArm.isHidden(), pose, buffers, light)) {
             original.call(mesh, pose, buffers, type, light, r, g, b, alpha, overlay, source, poses);

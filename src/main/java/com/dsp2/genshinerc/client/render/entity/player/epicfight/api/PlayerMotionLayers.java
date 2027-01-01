@@ -31,7 +31,7 @@ final class PlayerMotionLayers {
             var channel = Channel.valueOf(row.get("channel").getAsString());
             var keys = row.getAsJsonArray("keys");
             if (keys.size() < 2) throw new IllegalArgumentException("Missing loop endpoints: " + name);
-            float[][] frames = new float[keys.size()][4];
+            float[][] frames = new float[keys.size()][7];
             for (int i = 0; i < frames.length; i++) {
                 var key = keys.get(i).getAsJsonArray();
                 if (key.size() != 4) throw new IllegalArgumentException("Expected time and xyz: " + name);
@@ -81,6 +81,34 @@ final class PlayerMotionLayers {
     }
 
     private record Track(Channel channel, boolean idle, float[][] frames) {
+        // Cyclic monotone Hermite: keep velocity through passing keys, stop at holds and reversals.
+        Track {
+            for (int i = 0; i < frames.length; i++) {
+                for (int axis = 1; axis <= 3; axis++) frames[i][axis + 3] = tangent(frames, i, axis);
+            }
+        }
+
+        private static float tangent(float[][] frames, int i, int axis) {
+            int last = frames.length - 1;
+            var prev = frames[i == 0 ? last - 1 : i - 1];
+            var next = frames[i == last ? 1 : i + 1];
+            var key = frames[i];
+            double a = (key[axis] - prev[axis]) / (double)((i == 0 ? frames[last][0] : key[0]) - prev[0]);
+            double b = (next[axis] - key[axis]) / (double)(next[0] - (i == last ? 0 : key[0]));
+            float slope = a * b <= 0 ? 0 : (float)(2 * a * b / (a + b));
+            if (!Float.isFinite(slope)) throw new IllegalArgumentException("Invalid motion tangent");
+            return slope;
+        }
+
+        private float sample(int i, int axis, float t, float dt) {
+            float a = frames[i][axis], b = frames[i + 1][axis];
+            if (a == b) return a;
+            float value = Mth.lerp(t * t * (3 - 2 * t), a, b)
+                    + t * (1 - t) * dt * ((1 - t) * frames[i][axis + 3] - t * frames[i + 1][axis + 3]);
+            assert value >= Math.min(a, b) - 1e-4f && value <= Math.max(a, b) + 1e-4f;
+            return value;
+        }
+
         void apply(OpenMatrix4f local, double seconds, float weight) {
             if (weight == 0) return;
             float time = (float)(seconds % frames[frames.length - 1][0]);
@@ -91,9 +119,9 @@ final class PlayerMotionLayers {
                 else hi = mid;
             }
             float[] a = frames[lo], b = frames[hi];
-            float t = (time - a[0]) / (b[0] - a[0]);
-            t = t * t * (3 - 2 * t);
-            float x = Mth.lerp(t, a[1], b[1]), y = Mth.lerp(t, a[2], b[2]), z = Mth.lerp(t, a[3], b[3]);
+            float dt = b[0] - a[0];
+            float t = (time - a[0]) / dt;
+            float x = sample(lo, 1, t, dt), y = sample(lo, 2, t, dt), z = sample(lo, 3, t, dt);
             switch (channel) {
                 case position -> local.translate(x * weight, y * weight, z * weight);
                 case rotation -> local.rotateDeg(z * weight, Vec3f.Z_AXIS).rotateDeg(y * weight, Vec3f.Y_AXIS)

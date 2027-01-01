@@ -3,6 +3,10 @@ package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
 import com.dsp2.genshinerc.common.network.sync.packet.PlayerModelPacket;
+import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection;
+import net.minecraft.client.renderer.MultiBufferSource;
+import net.minecraft.client.renderer.RenderType;
+import yesman.epicfight.client.renderer.EpicFightRenderTypes;
 import com.mojang.logging.LogUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -43,16 +47,31 @@ public final class EpicFightPlayerModelRegistry {
 
     // Only cache pre-camera positions in one CPU draw. Corners retain their own UVs and normals.
     private static final class PlayerMesh extends SkinnedMesh {
+        private final ResourceLocation texture;
         private final boolean sharedSpace;
         private boolean caching;
         private boolean[] seen;
         private float[] skinned;
 
-        PlayerMesh(Map<String, Number[]> arrays, Map<MeshPartDefinition, List<VertexBuilder>> parts,
+        PlayerMesh(ResourceLocation texture, Map<String, Number[]> arrays, Map<MeshPartDefinition, List<VertexBuilder>> parts,
                    SkinnedMesh parent, Mesh.RenderProperties properties) {
             super(arrays, parts, parent, properties);
+            this.texture = texture;
             sharedSpace = parent == null && parts != null && parts.keySet().stream()
                     .allMatch(key -> key instanceof VanillaMeshPartDefinition part && part.root() == null);
+        }
+
+        @Override
+        public void draw(PoseStack stack, MultiBufferSource buffers, RenderType type, Mesh.DrawingFunction draw,
+                         int light, float r, float g, float b, float alpha, int overlay, Armature rig, OpenMatrix4f[] poses) {
+            if (alpha >= 1f && !type.isOutline() && GercShaderpackDetection.shadowPass()) {
+                // Let the pack consume skinned triangles in its own shadow program, not EF's compute pass.
+                var cutout = RenderType.entityCutoutNoCull(texture);
+                drawPosed(stack, buffers.getBuffer(EpicFightRenderTypes.getTriangulated(cutout)), draw,
+                        light, r, g, b, alpha, overlay, rig, poses);
+                return;
+            }
+            super.draw(stack, buffers, type, draw, light, r, g, b, alpha, overlay, rig, poses);
         }
 
         @Override
@@ -109,7 +128,8 @@ public final class EpicFightPlayerModelRegistry {
                     throw new IllegalArgumentException("Secondary motion requires a target armature: " + meshId);
                 }
                 validated.clear();
-                return checkedMesh(loader.<SkinnedMesh>loadSkinnedMesh(PlayerMesh::new),
+                return checkedMesh(loader.<SkinnedMesh>loadSkinnedMesh((arrays, parts, parent, properties) ->
+                                new PlayerMesh(texture, arrays, parts, parent, properties)),
                         rig == null ? joints.size() : rig.jointCount(), texture, rig);
             });
         }
