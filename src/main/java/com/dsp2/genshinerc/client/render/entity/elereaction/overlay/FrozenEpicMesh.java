@@ -1,5 +1,6 @@
 package com.dsp2.genshinerc.client.render.entity.elereaction.overlay;
 
+import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.renderer.MultiBufferSource;
@@ -65,11 +66,42 @@ public final class FrozenEpicMesh {
         void draw(OpenMatrix4f[] poses, MultiBufferSource buffers);
     }
 
+    private record Sockets(OpenMatrix4f[] live, OpenMatrix4f[] layer, int right, int left) {
+        void apply() {
+            live[right] = layer[right];
+            live[left] = layer[left];
+            assert right != left && live[right] != null && live[left] != null;
+        }
+    }
+
+    private static Sockets heldSockets;
+
+    private static void drawItem(LivingEntity entity, Armature rig, OpenMatrix4f[] layer,
+                                 MultiBufferSource buffers, HeldDraw draw) {
+        if (rig == null || layer == null || layer == rig.getPoseMatrices() || layer.length != rig.getJointNumber()
+                || !EpicFightPlayerModelRegistry.active(entity) || !rig.hasJoint("Tool_R") || !rig.hasJoint("Tool_L")) {
+            draw.draw(layer, buffers);
+            return;
+        }
+        var live = rig.getPoseMatrices();
+        var previous = heldSockets;
+        // setPose replaces every joint reference, not just the two sockets.
+        var saved = live.clone();
+        heldSockets = new Sockets(live, layer, rig.searchJointByName("Tool_R").getId(), rig.searchJointByName("Tool_L").getId());
+        try {
+            heldSockets.apply();
+            draw.draw(layer, buffers);
+        } finally {
+            heldSockets = previous;
+            System.arraycopy(saved, 0, live, 0, live.length);
+        }
+    }
+
     public static void drawHeld(LivingEntity entity, Armature armature, net.minecraft.world.InteractionHand hand,
                                 net.minecraft.world.item.ItemStack stack, OpenMatrix4f[] poses,
                                 PoseStack pose, MultiBufferSource buffers, HeldDraw draw) {
         if (!FrozenMeshCapture.isActive(entity)) {
-            draw.draw(poses, buffers);
+            drawItem(entity, armature, poses, buffers, draw);
             return;
         }
 
@@ -94,15 +126,17 @@ public final class FrozenEpicMesh {
         var slot = hand == net.minecraft.world.InteractionHand.MAIN_HAND
                 ? FrozenMeshCapture.HeldSlot.EPIC_MAIN : FrozenMeshCapture.HeldSlot.EPIC_OFF;
         try {
-            FrozenMeshCapture.drawHeld(entity, slot, stack, pose, buffers, output -> draw.draw(frozen, output));
+            FrozenMeshCapture.drawHeld(entity, slot, stack, pose, buffers, output -> drawItem(entity, armature, frozen, output, draw));
         } finally {
             if (restore != null) System.arraycopy(restore, 0, armaturePoses, 0, armaturePoses.length);
         }
     }
 
-    public static boolean drawHeldOnCpu(SkinnedMesh mesh, PoseStack pose, MultiBufferSource buffers, RenderType type,
+    public static boolean prepareHeldDraw(SkinnedMesh mesh, PoseStack pose, MultiBufferSource buffers, RenderType type,
                                         DrawingFunction draw, int light, float red, float green, float blue,
                                         float alpha, int overlay, Armature armature, OpenMatrix4f[] matrices) {
+        // Avalon/EFN rebuild the armature inside renderItemInHand. Reapply before each base/emissive draw.
+        if (heldSockets != null && matrices == heldSockets.live()) heldSockets.apply();
         if (!FrozenMeshCapture.isHeldBuffer(buffers) || type.isOutline()) return false;
         OpenMatrix4f[] bound = bind(mesh, armature, matrices);
         if (bound == null) return false;

@@ -1,7 +1,6 @@
 package com.dsp2.genshinerc.mixin.client.render;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
-import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.mojang.blaze3d.vertex.PoseStack;
@@ -26,28 +25,6 @@ public abstract class MixinFrozenEpicHeldItems {
                                            InteractionHand hand, OpenMatrix4f[] poses, MultiBufferSource buffers,
                                            PoseStack pose, int light, float partial, Operation<Void> original) {
         FrozenEpicMesh.drawHeld(patch.getOriginal(), patch.getArmature(), hand, stack, poses, pose, buffers,
-                (frozen, output) -> {
-                    var rig = patch.getArmature();
-                    var live = rig.getPoseMatrices();
-                    if (frozen == live || frozen == null || frozen.length != live.length
-                            || !EpicFightPlayerModelRegistry.active(patch.getOriginal())
-                            || !rig.hasJoint("Tool_R") || !rig.hasJoint("Tool_L")) {
-                        original.call(renderer, stack, patch, hand, frozen, output, pose, light, partial);
-                        return;
-                    }
-                    // EFN skins blade and sheath from the patch itself, ignoring the layer argument.
-                    int right = rig.searchJointByName("Tool_R").getId();
-                    int left = rig.searchJointByName("Tool_L").getId();
-                    var oldRight = live[right];
-                    var oldLeft = live[left];
-                    try {
-                        live[right] = frozen[right];
-                        live[left] = frozen[left];
-                        original.call(renderer, stack, patch, hand, frozen, output, pose, light, partial);
-                    } finally {
-                        live[right] = oldRight;
-                        live[left] = oldLeft;
-                    }
-                });
+                (frozen, output) -> original.call(renderer, stack, patch, hand, frozen, output, pose, light, partial));
     }
 }

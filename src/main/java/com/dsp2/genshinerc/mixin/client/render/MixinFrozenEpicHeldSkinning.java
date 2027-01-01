@@ -21,7 +21,7 @@ public abstract class MixinFrozenEpicHeldSkinning {
                                               DrawingFunction draw, int light, float red, float green, float blue,
                                               float alpha, int overlay, Armature armature, OpenMatrix4f[] poses,
                                               CallbackInfo callback) {
-        if (FrozenEpicMesh.drawHeldOnCpu((SkinnedMesh) (Object) this, pose, buffers, type, draw,
+        if (FrozenEpicMesh.prepareHeldDraw((SkinnedMesh) (Object) this, pose, buffers, type, draw,
                 light, red, green, blue, alpha, overlay, armature, poses)) callback.cancel();
     }
 }

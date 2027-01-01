@@ -217,36 +217,52 @@ public final class PlayerMeshRenderer {
         var out = rig.getPoseMatrices();
         float stride = Mth.clamp(player.walkAnimation.speed(partial), 0f, 1f);
         float phase = player.walkAnimation.position(partial) * .6662f;
-        float sway = .024f * stride * Mth.sin(phase);
-        float bob = .016f * stride * Mth.cos(phase * 2) + .005f * Mth.sin((player.tickCount + partial) * .095f);
+        float breath = .006f * Mth.sin((player.tickCount + partial) * .095f);
         float shiftY = 0, shiftZ = 0;
         for (int side = 0; side < ARM_CHAINS.length; side++) {
             String[] chain = ARM_CHAINS[side];
+            int armId = rig.searchJointByName(chain[0]).getId();
+            int forearmId = rig.searchJointByName(chain[1]).getId();
+            int elbowId = rig.searchJointByName(chain[2]).getId();
             int gripId = rig.searchJointByName(chain[3]).getId();
             var grip = viewRest[gripId];
-            var shoulder = viewRest[rig.searchJointByName(chain[0]).getId()];
+            var elbow = viewRest[forearmId];
+            var shoulder = viewRest[armId];
             float sign = side == 0 ? 1 : -1;
             float distance = viewDepth(rig, chain);
-            float x = sign * viewSpread(distance) + sway;
-            float y = -camera.m31() - viewDrop(distance) + bob;
-            float z = -camera.m32() - distance + sign * sway;
-            float pitch = (float)Math.atan2(grip.m32 - shoulder.m32, shoulder.m31 - grip.m31);
+            boolean loaded = !(side == 0 ? player.getMainHandItem() : player.getOffhandItem()).isEmpty();
+            float amplitude = stride * (loaded ? .68f : 1f);
+            float swing = sign * amplitude * Mth.sin(phase);
+            float follow = sign * amplitude * Mth.sin(phase - .55f);
+            float x = sign * (.94f * viewSpread(distance) - .042f * swing);
+            float y = -camera.m31() - .92f * viewDrop(distance) + breath + .063f * follow
+                    + .014f * stride * Mth.cos(2 * phase);
+            float z = -camera.m32() - distance - .095f * swing;
+            float pitch = (float)Math.atan2(grip.m32 - elbow.m32, Math.hypot(elbow.m31 - grip.m31, grip.m30 - elbow.m30));
+            float spread = (float)Math.atan2(grip.m30 - elbow.m30, elbow.m31 - grip.m31);
+            // Neutralize the bind splay before aiming the forearm inward; keep the item on the same pivot.
             var lift = armLift.setIdentity().translate(x, y, z)
-                    .rotateDeg(sign * 12, Vec3f.Y_AXIS).rotate(pitch + 1.43f, Vec3f.X_AXIS)
-                    .translate(-grip.m30, -grip.m31, -grip.m32);
-            for (String joint : chain) {
-                int id = rig.searchJointByName(joint).getId();
-                OpenMatrix4f.mul(lift, viewRest[id], out[id]);
-            }
+                    .rotateDeg(sign * (loaded ? 13 : 19) + 5 * follow, Vec3f.Y_AXIS)
+                    .rotate(pitch + 2.02f + .15f * follow, Vec3f.X_AXIS)
+                    .rotate(-spread, Vec3f.Z_AXIS).translate(-grip.m30, -grip.m31, -grip.m32);
+            OpenMatrix4f.mul(lift, grip, out[gripId]);
+            OpenMatrix4f.mul(lift, elbow, out[forearmId]);
+            OpenMatrix4f.mul(lift, viewRest[elbowId], out[elbowId]);
             assert Math.abs(out[gripId].m30 - x) + Math.abs(out[gripId].m31 - y) + Math.abs(out[gripId].m32 - z) < 1e-4f;
-            var moved = out[rig.searchJointByName(chain[0]).getId()];
-            shiftY += (moved.m31 - shoulder.m31) * .5f;
-            shiftZ += (moved.m32 - shoulder.m32) * .5f;
+
+            // Bend the upper sleeve around the shared elbow, with a smaller, leading swing.
+            var pivot = out[forearmId];
+            lift.setIdentity().translate(pivot.m30, pivot.m31, pivot.m32)
+                    .rotateDeg(sign * 24, Vec3f.Y_AXIS).rotate(1.70f + .21f * swing, Vec3f.X_AXIS)
+                    .rotate(-spread, Vec3f.Z_AXIS).translate(-elbow.m30, -elbow.m31, -elbow.m32);
+            OpenMatrix4f.mul(lift, shoulder, out[armId]);
+            shiftY += (out[armId].m31 - shoulder.m31) * .5f;
+            shiftZ += (out[armId].m32 - shoulder.m32) * .5f;
         }
-        // The sleeve caps share Chest weights; never feed them a second, full-amplitude run cycle.
+        // Chest-weighted sleeve caps must end below the frustum, not bridge the bottom of the view.
         int chest = rig.searchJointByName("Chest").getId();
         out[chest].load(viewRest[chest]);
-        out[chest].m31 += shiftY;
+        out[chest].m31 += shiftY - .22f;
         out[chest].m32 += shiftZ;
     }
 
