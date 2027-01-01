@@ -1,4 +1,4 @@
-package com.dsp2.genshinerc.util.framesequence.meta;
+package com.dsp2.genshinerc.util.render.tool.framesequence.meta;
 
 public class FrameMetadata {
 

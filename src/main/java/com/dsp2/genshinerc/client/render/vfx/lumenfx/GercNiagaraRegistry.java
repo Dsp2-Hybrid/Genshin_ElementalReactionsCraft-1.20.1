@@ -251,7 +251,7 @@ public final class GercNiagaraRegistry {
         ResourceLocation key = ForgeRegistries.ITEMS.getKey(item);
 
         if (key == null) {
-            throw new IllegalArgumentException("Unregistered item");
+            throw new IllegalArgumentException("Unregistered entity");
         }
 
         registerWeapon(key, profile);

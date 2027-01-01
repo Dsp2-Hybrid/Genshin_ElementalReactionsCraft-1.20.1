@@ -39,6 +39,61 @@ AI 在编写任何脚本前，应自由选择适合当前工作的 skills，自�
 
 **维护约定：** 今后新增通用经验直接合并到上面对应步骤，同步仓库 `src/tips/bb_blender_ef_workflow.md` 与 `epic-ysm-fight/references/workflow.md` 的本节及相关 `SKILL.md`，核对一致后再交付。项目专属参数和复盘另列，不替代通用步骤。
 
+### 另一条路径：Blockbench Mesh 直接接 EF（Nachoneko）
+
+**选择标准**：要切换 YSM 角色时走下文 EpicYSM；已有可编辑网格、只需要 EF 动作时，可直接给 EF `SkinnedMesh` 写权重。EF 读的是 `animmodels` JSON，不直接读 `.bbmodel`。以下数值只适用于本例，不能套到其他角色。
+
+1. **锁定目标。** Forge 1.20.1，项目依赖 `vu3NZ5Ma:KEBfkBat`（EF 20.14.17）。直接读该 JAR 中 `assets/epicfight/animmodels/entity/biped.json`，按 `armature.joints` 查 ID，沿 `hierarchy` 父乘子求静止骨点。不要按层级遍历次序编号，也不要覆盖全局 biped。更新 EF 时重核骨名、索引和静止矩阵。
+2. **选几何。** 输入 `gerc_agent/model/nachoneko/nachoneko.bbmodel`。沿 outliner 的 UUID 查组和元素，父子都要可见且可导出。282 个 Mesh 中启用 204 个，使用分指手，不能同时导出方块手。本版组和元素旋转全零，顶点加元素 origin 即为模型坐标；换源有旋转就先烘焙父链。保留逐面角 UV，按 256×256 归一化，使用内嵌 Snowbell.png。三角化后丢弃零面积面，重新计算法线。
+3. **对静止姿势，不改共享动作。** 写入 EF 文件轴为 `(BB X, -BB Z, BB Y)`，加载器负责转换到 MC。按脚底、膝、髋、肩、颈、耳尖分别映射高度：`-0.84/12.186/22.482/32.572/34.857/43.45 → 0/0.3864/0.7611/1.383（肩心）/1.514/1.91` 格。鞋底落零，耳尖是装饰，不改碰撞箱、视高或攻击距离。沿两臂中心线把 A 姿校直到肘、握点；源 `Left/RightHandLocator` 对 `Tool_L/R`（左右 X 为 ∓0.289，高 0.838，前后轴约 -0.03076）。`Hand` 在 EF 是前臂驱动，不能把整只手刷到武器骨上。
+4. **分区刷权重。** 头和头发→Head，领口→Chest/Head，腰腹→Root/Torso/Chest，袖子与手臂共享 Arm/Hand 过渡，膝周 Thigh/Leg，鞋跟 Leg。裙摆和外套下沿从 Root 向同侧大腿渐变，中线减弱；尾巴从 Root 分出八段，猫耳从 Head 分出两骨。每点 1–2 个影响，权重和为 1，`vindices` 按关节 ID、权重表索引成对记录。参考 [character-rig-craft](https://github.com/YILING0013/character-rig-craft/tree/d50a86a) 的基础蒙皮与验收流程：先关闭次级修形，检查双侧，再检查非标定姿势。
+5. **资源与接线。** `assets/genshinerc/animmodels/entity/nachoneko.json` 与 `textures/entity/nachoneko.png`（同一命名空间）。用 `Meshes.MeshAccessor.create` 和 `loadSkinnedMesh(SkinnedMesh::new)`，重载后重新通过 accessor 取 mesh。客户端 `/gercnacho` 为本地开关，默认关。先让 EF 对原 HumanoidMesh 做 prepareModel，再在世界身体 draw 和 GUI drawPosed 两处成对换 mesh、贴图，从原姿态重定向，保留冻结管线和持物层。不要把普通 SkinnedMesh 传给 PPlayerRenderer.prepareModel。资源文件本身不注册指令。
+6. **验收。** 本次导出 7,471 顶点、12,876 三角形，2,524 点有双骨影响。回读 JSON 核对索引、权重和、有限值及鞋底；用 `living/walk` 与 `combat/sword_auto1` 关键姿势离线检查。进游戏后需另验：F5 下开关两次、GUI、F3+T、粗细手臂、左右手持剑与副手、蹲跑翻滚、冻结、隐身、旁观、穿甲和其他玩家。先关掉接管玩家渲染的 YSM 再对照；若不经过 EF 身体 draw，此入口不生效。手柄漂移先校握点，膝肘断层先查权重，只有默认模型也错才回查动画。离线姿势不代表游戏混合、碰撞或物理已验收。
+
+#### GERC 客户端注册与复用
+
+入口包：`com.dsp2.genshinerc.client.render.entity.player.epicfight`。`GercPlayerModels` 在 MOD 总线的 `FMLClientSetupEvent.enqueueWork` 中先注册骨架，再注册角色；`PlayerModelCommands` 在 Forge 客户端指令事件中读取注册表。不要在每次连服注册指令时再次注册模型。`api.EpicFightPlayerModelRegistry` 只供客户端主线程使用，不从服务端或公共静态初始化引用。
+
+**同骨架换角色**：例如 `genshinerc:travel/blue`，先生成 `assets/genshinerc/animmodels/entity/travel/blue.json` 与 `assets/genshinerc/textures/entity/travel/blue.png`，再在 `GercPlayerModels.setup` 的 `enqueueWork` 内、BIPED 注册之后加一条：
+
+```java
+EpicFightPlayerModelRegistry.registerModel(
+        ResourceLocation.fromNamespaceAndPath(GenshinERC.MODID, "travel/blue"), BIPED);
+```
+
+无需改 Mixin、命令或覆盖 EF 的 `biped.json`。模型 ID 不带 `entity/`、扩展名或 `animmodels/`。Java 注册变化需重新加载模组；仅替换同路径资源时用 F3+T。模型 ID 重复、EF 同路径已被占用、引用未注册骨架，都会在注册阶段报错，不静默覆盖。
+
+**新骨架**：调用 `registerSkeleton(skeletonId, jointNamesById)`，再 `registerModel(modelId, skeletonId)`。`jointNamesById` 是非空、无重复的 `List<String>`，对应 EF 实际编号（忽略加载器排除的 `Coord`），不是 BB 分组、Blender 控制骨名或手写遍历序。运行时按 ID 逐个对照当前玩家 Armature，允许末尾附加骨。这里定义动作源。角色目标骨架随网格加载，换体型无需重复注册动作源。
+
+**使用**：默认关闭，`/gercnacho` 切换 Nachoneko；`/gercmodel genshinerc:nachoneko` 明确选中；`/gercmodel ` 后按 Tab 查已注册 ID；`/gercmodel off` 恢复。选择只存在当前客户端内存中，不同步其他玩家。未注册 ID 不改变当前选择。代码也可调用 `modelIds()`、`selected()`、`select(id)`、`select(null)`。选中只表示 ID 存在，首次经过 EF 身体渲染才加载并检查资源。
+
+#### 角色比例重定向：同一套 EF 动作，多套身材
+
+**源、目标分离。** `registerModel(id, BIPED)` 里的 BIPED 表示动作来源，不限制角色肩宽。没有 `armature` 的旧 mesh 仍按源骨架绘制。有 `armature` 时，`EpicFightPlayerModelRegistry` 随模型加载目标骨架；`PlayerPoseRetargeter` 读取 EF 已混合的姿态，写到独立的客户端 Armature。不要替换玩家 patch 上的骨架、改共享动作、整体缩放玩家或改伤害碰撞。F3+T 后跟随新 mesh 重建映射。
+
+**新角色交付约定**：同一个 `animmodels/entity/<路径>.json` 放 `vertices`、EF 格式的 `armature.joints` 和 `armature.hierarchy`。先复制动作源的骨名、父子关系和局部轴向，再在角色网格上标定骨点。按 `局部静止矩阵 = 父世界静止矩阵⁻¹ × 本骨世界静止矩阵` 回写 transform；根为文件空间矩阵，EF 仅对根和网格做坐标转换。`vindices` 指向**目标** joints 顺序。可重新排序目标 ID，但所有源骨须同名、同父；耳、尾等只从主链向外分支，不能插到主链两个关节之间。任意异名、反轴或不同拓扑应在导出阶段先统一，不能靠改编号修正。
+
+**每帧约定**：S 为 EF 源、T 为角色目标，B 为父空间静止矩阵，P 为模型空间动画矩阵。按父到子顺序计算 `T.P = T.parentP × T.B × inverse(S.B) × inverse(S.parentP) × S.P`，根的父矩阵取单位阵。源父级零缩放时保留目标局部静止矩阵。蒙皮逆绑定由 EF 对目标骨架执行一次，不能提前再乘一次。GUI 和世界身体使用同一算法；图层只按源 ID 替换 `Tool_R/L`，其他位置仍用 EF 数组中的原矩阵。EF 20.14.17 的 `render` 内第 2 次 `getPoseMatrices()` 给 `renderLayer` 传参，升级时务必重核调用点。第三方武器若绕过图层自行读 patch、原版盔甲、刀光和服务端判定不会自动改成角色骨长。
+
+**Nachoneko 标定实例**（单位格，左右取绝对值）：`Arm` 肩心 X=0.157、高 1.383，`Hand/Elbow` 肘心 X=0.234、高 1.099，`Tool` 握点 X=0.289、高 0.838，髋、膝 X=0.103。肩宽按两侧 Arm 枢轴量，不含衣袖。20 个动作骨加 `Head → Ear_L / Ear_R`、`Root → Tail00 → … → Tail07` 共 30 骨。耳根与 Head 混权，尾环沿相邻尾骨的中心线投影混权，第一环与 Root 混权。换模型重新测量，不照抄数字。
+
+**可选次级运动**：与 `vertices` 同级的 `"gerc_secondary": {"Tail00":[0,1,0,2.4,2.35,0]}` 表示 `[局部单位轴 X,Y,Z, 幅度(度), 角速度(rad/s), 相位(rad)]`。只给目标扩展骨；不配置则保持局部静止并继承父骨。此例尾骨逐段相位差 −0.46，看的是沿链传递的程序摆动，不是碰撞物理。检查静止绑定时先禁用次级摆动，验收 `P × inverse(世界静止矩阵) ≈ I`；再开摆动检查耳根、尾节和衣摆。
+
+**复核记录**：离线按角色静止矩阵回算、检查权重与索引；从 EF idle、walk、sword_auto1 的非负关键时间并集分别取 3、9、6 个时刻，各轨用最近关键帧。还需游戏内测：第三人称与 GUI、主副手与双手共握、收刀换挂点、冻结、F3+T、不同模型往返、盔甲和光影。不把离线姿势当作客户端混合帧或 IK 保证。
+
+#### 本次接入的问题与排查顺序
+
+| 现象或风险 | 原因与处理 |
+| --- | --- |
+| 重复手臂、鞋底陷地 | 源文件有互斥部件，不能只看 export；递归检查父组可见性。鞋底最低值实际为 -0.84，不是脚骨原点。此次剔除 10 个退化三角形。 |
+| 肩过宽、腋下露空、袖子像护甲 | 不要沿整臂套用 EF 的 ±0.375 握距。Nachoneko 修订版把肩、肘、握点的横向中心分开标定，肩顶混入 Chest，衣袖单独收窄；头、耳、尾保留原比例。用同视角 `living/idle` 对比，再检查 walk 与 sword_auto1。不要只改网格而保留宽肩旋转中心，检查目标骨与网格是否配套。 |
+| 持物漂移、膝盖折错 | 源是 A 姿，统一缩放只能对齐身高。逐链核对肩肘握点、髋膝脚底；对照左右手和同一招的默认 EF 玩家，别先改共享招式。 |
+| 选中后类型错误，或 GUI 仍是原皮肤 | `PPlayerRenderer.prepareModel` 依赖 HumanoidMesh 的 head、hat、sleeve 等字段。保留原 prepare；在 `MixinPatchedLivingEntityRenderer` 的 GUI `drawPosed` 和世界主身体 `draw` 前分别 `resolve`，同时换网格与纹理。世界侧继续走 `FrozenEpicMesh.draw`，轮廓单独保留。 |
+| 重载后空模型或旧缓冲 | EF `Meshes.reload` 会销毁旧实例。注册表通过 `MeshAccessor` 取当前实例，加载时同步重建目标骨架；加载时检查 PNG 存在、顶点数、关节范围、有限非负权重和归一化（误差 ≤ 0.001）。解析或匹配失败时本地渲染回退并记录日志；修复后 F3+T 再选中。 |
+| 指令有反馈但外观没变 | 先查是否本机玩家、非旁观、确实经过 EF 第三人称身体渲染。第一人称由独立 `FirstPersonRenderer` 控制，原版、YSM 接管路径不强行替换。盔甲、披风、持物及额外装饰仍走各自图层，不等于已经贴合新体型。 |
+
+**回归顺序**：无装备下切换 → GUI 与 F5 对照 → F3+T 后再切 → 错误 ID 不影响当前模型 → 旁观/其他玩家不替换 → 主副手、冻结和穿甲 → 最后启用 YSM、光影等对照。离线已检查的是静止姿势与两组 EF 动作采样，不是这条游戏内回归链。
+
 ## 【问题】
 
 安装 Epic YSM 的情况下，能不能在 Blockbench 里面建模，然后绑骨，再做一些武器的，然后采用 Epic Fight 官方框架下的 Blender 里面进行武器招式动作开发？理想情况下，在骨骼绑骨权重正常的情况下，Blender 导出的动作数据能够套用到 YSM 身上，实现流畅的 EF 附属开发。这样的工作流能不能实现？

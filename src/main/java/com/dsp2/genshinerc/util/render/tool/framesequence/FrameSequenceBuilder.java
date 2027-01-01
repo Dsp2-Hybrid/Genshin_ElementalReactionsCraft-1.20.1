@@ -1,7 +1,7 @@
-package com.dsp2.genshinerc.util.framesequence;
+package com.dsp2.genshinerc.util.render.tool.framesequence;
 
-import com.dsp2.genshinerc.util.framesequence.internal.FrameSequenceManager;
-import com.dsp2.genshinerc.util.framesequence.meta.FrameMetadata;
+import com.dsp2.genshinerc.util.render.tool.framesequence.internal.FrameSequenceManager;
+import com.dsp2.genshinerc.util.render.tool.framesequence.meta.FrameMetadata;
 import net.minecraft.resources.ResourceLocation;
 
 public class FrameSequenceBuilder {

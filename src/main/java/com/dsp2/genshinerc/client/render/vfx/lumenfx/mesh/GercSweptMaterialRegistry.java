@@ -97,7 +97,7 @@ public final class GercSweptMaterialRegistry {
 
         if (id == null) {
             throw new IllegalArgumentException(
-                    "Unregistered item"
+                    "Unregistered entity"
             );
         }
 

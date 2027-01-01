@@ -255,15 +255,15 @@ public final class GercSlashTrails {
     private static void registerStyles(RegisterClientCommandsEvent event) {
         var root = Commands.literal("gerctrail").executes(c -> status());
         var preview = Commands.literal("preview").executes(c -> preview(Palette.ASTRAL));
-        var item = Commands.argument("item", ResourceLocationArgument.id());
+        var item = Commands.argument("entity", ResourceLocationArgument.id());
         for (Palette palette : Palette.values()) {
             root.then(Commands.literal(palette.id()).executes(c -> select(palette.id(), palette)));
             preview.then(Commands.literal(palette.id()).executes(c -> preview(palette)));
             item.then(Commands.literal(palette.id())
-                    .executes(c -> bind(ResourceLocationArgument.getId(c, "item"), palette, 0f, 1f))
+                    .executes(c -> bind(ResourceLocationArgument.getId(c, "entity"), palette, 0f, 1f))
                     .then(Commands.argument("base", FloatArgumentType.floatArg(-1, 2))
                             .then(Commands.argument("tip", FloatArgumentType.floatArg(0, 3))
-                                    .executes(c -> bind(ResourceLocationArgument.getId(c, "item"), palette,
+                                    .executes(c -> bind(ResourceLocationArgument.getId(c, "entity"), palette,
                                             FloatArgumentType.getFloat(c, "base"), FloatArgumentType.getFloat(c, "tip"))))));
         }
         for (String id : new String[]{"ef", "aaa", "electric", "full", "niagara", "registered", "off"}) {
@@ -271,8 +271,8 @@ public final class GercSlashTrails {
         }
         root.then(preview);
         root.then(Commands.literal("bind").then(item));
-        root.then(Commands.literal("unbind").then(Commands.argument("item", ResourceLocationArgument.id()).executes(c -> {
-            var key = ResourceLocationArgument.getId(c, "item");
+        root.then(Commands.literal("unbind").then(Commands.argument("entity", ResourceLocationArgument.id()).executes(c -> {
+            var key = ResourceLocationArgument.getId(c, "entity");
             if (WEAPONS.remove(key) == null) return tell("没有该物品绑定：" + key, 0);
             if (!all && GercSweptMesh.mode() == GercSweptMesh.Mode.SHEET) GercSweptMesh.setMode(GercSweptMesh.Mode.SHEET);
             return tell("已解除绑定：" + key, 1);
@@ -368,10 +368,10 @@ public final class GercSlashTrails {
             GercSweptMesh.previewSheet(DEFAULT);
             return status();
         }));
-        root.then(Commands.literal("bind").then(Commands.argument("item", ResourceLocationArgument.id())
+        root.then(Commands.literal("bind").then(Commands.argument("entity", ResourceLocationArgument.id())
                 .then(Commands.argument("base", FloatArgumentType.floatArg(-1, 2))
                 .then(Commands.argument("tip", FloatArgumentType.floatArg(0, 3)).executes(c -> {
-                    var item = ResourceLocationArgument.getId(c, "item");
+                    var item = ResourceLocationArgument.getId(c, "entity");
                     float base = FloatArgumentType.getFloat(c, "base");
                     float tip = FloatArgumentType.getFloat(c, "tip");
                     if (!ForgeRegistries.ITEMS.containsKey(item) || tip <= base) return 0;

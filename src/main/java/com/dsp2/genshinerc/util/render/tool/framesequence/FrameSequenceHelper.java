@@ -1,6 +1,6 @@
-package com.dsp2.genshinerc.util.framesequence;
+package com.dsp2.genshinerc.util.render.tool.framesequence;
 
-import com.dsp2.genshinerc.util.framesequence.render.FrameRenderer;
+import com.dsp2.genshinerc.util.render.tool.framesequence.render.FrameRenderer;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.resources.ResourceLocation;
 

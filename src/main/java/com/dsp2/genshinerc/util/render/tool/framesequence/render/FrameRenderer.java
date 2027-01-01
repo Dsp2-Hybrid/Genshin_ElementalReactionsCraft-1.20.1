@@ -1,6 +1,6 @@
-package com.dsp2.genshinerc.util.framesequence.render;
+package com.dsp2.genshinerc.util.render.tool.framesequence.render;
 
-import com.dsp2.genshinerc.util.framesequence.FrameSequence;
+import com.dsp2.genshinerc.util.render.tool.framesequence.FrameSequence;
 import com.mojang.blaze3d.platform.GlStateManager;
 import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.gui.GuiGraphics;

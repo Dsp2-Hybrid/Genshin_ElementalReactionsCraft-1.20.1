@@ -143,7 +143,7 @@ public final class GercSweptRegistryCommands {
         ResourceLocation id = held();
 
         if (id == null) {
-            return message("Hold an item in your main hand");
+            return message("Hold an entity in your main hand");
         }
 
         try {
@@ -163,7 +163,7 @@ public final class GercSweptRegistryCommands {
         ResourceLocation id = held();
 
         if (id == null) {
-            return message("Hold an item in your main hand");
+            return message("Hold an entity in your main hand");
         }
 
         var profile = GercSweptMaterial.find(name);
@@ -191,7 +191,7 @@ public final class GercSweptRegistryCommands {
         ResourceLocation id = held();
 
         if (id == null) {
-            return message("Hold an item in your main hand");
+            return message("Hold an entity in your main hand");
         }
 
         try {
@@ -213,7 +213,7 @@ public final class GercSweptRegistryCommands {
         ResourceLocation id = held();
 
         if (id == null) {
-            return message("Hold an item in your main hand");
+            return message("Hold an entity in your main hand");
         }
 
         var profile =
@@ -243,14 +243,14 @@ public final class GercSweptRegistryCommands {
         ResourceLocation id = held();
 
         if (id == null) {
-            return message("Hold an item in your main hand");
+            return message("Hold an entity in your main hand");
         }
 
         var profile =
                 GercSweptMaterialRegistry.resolve(id);
 
         message(
-                "item=" + id
+                "entity=" + id
                         + " origin="
                         + GercSweptMaterialRegistry.origin(id)
                         + " mode="

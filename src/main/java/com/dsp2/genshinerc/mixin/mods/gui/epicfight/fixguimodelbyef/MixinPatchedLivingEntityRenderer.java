@@ -1,7 +1,14 @@
 package com.dsp2.genshinerc.mixin.mods.gui.epicfight.fixguimodelbyef;
 
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
+import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry;
 import com.dsp2.genshinerc.patch.core.gui.render.GuiRenderContext;
+import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
+import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
+import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.llamalad7.mixinextras.sugar.Local;
+import com.llamalad7.mixinextras.sugar.Share;
+import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.BufferUploader;
@@ -20,7 +27,6 @@ import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
-import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import yesman.epicfight.api.client.model.Mesh.DrawingFunction;
 import yesman.epicfight.api.client.model.SkinnedMesh;
@@ -57,7 +63,11 @@ public abstract class MixinPatchedLivingEntityRenderer {
             SkinnedMesh mesh = (SkinnedMesh)base.getMeshProvider(patch).get();
             prepareModel(mesh, entity, patch, renderer);
 
-            ResourceLocation texture = ((LivingEntityRenderer)renderer).getTextureLocation(entity);
+            var body = EpicFightPlayerModelRegistry.resolve(entity, armature, armature.getPoseMatrices(), partial);
+            Armature visual = body == null ? armature : body.armature();
+            ResourceLocation texture = body == null ? ((LivingEntityRenderer)renderer).getTextureLocation(entity)
+                    : body.texture();
+            if (body != null) mesh = body.mesh();
             RenderSystem.enableDepthTest();
             RenderSystem.setShader(GameRenderer::getPositionTexColorNormalShader);
             RenderSystem.setShaderTexture(0, texture);
@@ -65,11 +75,13 @@ public abstract class MixinPatchedLivingEntityRenderer {
             builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
             mesh.drawPosed(pose, builder, DrawingFunction.POSITION_TEX_COLOR_NORMAL,
                     -1, 0.9411f, 0.9411f, 0.9411f, 1f, OverlayTexture.NO_OVERLAY,
-                    armature, armature.getPoseMatrices());
+                    visual, visual.getPoseMatrices());
             BufferUploader.drawWithShader(builder.end());
 
             if (!entity.isSpectator()) {
-                renderLayer(renderer, patch, entity, armature.getPoseMatrices(), buffer, pose, light, partial);
+                OpenMatrix4f[] layers = armature.getPoseMatrices();
+                if (body != null) layers = body.layerPoses(armature, layers);
+                renderLayer(renderer, patch, entity, layers, buffer, pose, light, partial);
             }
         } finally {
             pose.popPose();
@@ -77,15 +89,35 @@ public abstract class MixinPatchedLivingEntityRenderer {
         ci.cancel();
     }
 
-    @Redirect(
+    @WrapOperation(
             method = "render(Lnet/minecraft/world/entity/LivingEntity;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
             at = @At(value = "INVOKE", ordinal = 0, target = "Lyesman/epicfight/api/client/model/SkinnedMesh;draw(Lcom/mojang/blaze3d/vertex/PoseStack;Lnet/minecraft/client/renderer/MultiBufferSource;Lnet/minecraft/client/renderer/RenderType;IFFFFILyesman/epicfight/api/model/Armature;[Lyesman/epicfight/api/utils/math/OpenMatrix4f;)V"),
             remap = false)
     private void genshinerc$drawFrozenBody(SkinnedMesh mesh, PoseStack pose, MultiBufferSource buffers,
                                           RenderType type, int light, float red, float green, float blue,
                                           float alpha, int overlay, Armature armature, OpenMatrix4f[] matrices,
-                                          LivingEntity entity) {
-        FrozenEpicMesh.draw(mesh, entity, pose, buffers, type, light, red, green, blue, alpha, overlay,
-                armature, matrices);
+                                          Operation<Void> original, @Local(argsOnly = true) LivingEntity entity,
+                                          @Local(argsOnly = true) float partial,
+                                          @Share("gercLayers") LocalRef<OpenMatrix4f[]> layers) {
+        var body = EpicFightPlayerModelRegistry.resolve(entity, armature, matrices, partial);
+        SkinnedMesh visual = body == null ? mesh : body.mesh();
+        Armature rig = body == null ? armature : body.armature();
+        OpenMatrix4f[] poses = rig == armature ? matrices : rig.getPoseMatrices();
+        RenderType material = body == null ? type : type.isOutline()
+                ? RenderType.outline(body.texture()) : RenderType.entityTranslucent(body.texture());
+        FrozenEpicMesh.drawThrough(visual, entity, pose, material, light, alpha, rig, poses,
+                () -> original.call(visual, pose, buffers, material, light, red, green, blue, alpha, overlay, rig, poses));
+        if (rig != armature) layers.set(body.layerPoses(armature, matrices));
+    }
+
+    // EF 20.14.17: the second pose lookup in render feeds renderLayer; overlays live in a separate lambda.
+    @ModifyExpressionValue(
+            method = "render(Lnet/minecraft/world/entity/LivingEntity;Lyesman/epicfight/world/capabilities/entitypatch/LivingEntityPatch;Lnet/minecraft/client/renderer/entity/LivingEntityRenderer;Lnet/minecraft/client/renderer/MultiBufferSource;Lcom/mojang/blaze3d/vertex/PoseStack;IF)V",
+            at = @At(value = "INVOKE", ordinal = 1, remap = false,
+                    target = "Lyesman/epicfight/api/model/Armature;getPoseMatrices()[Lyesman/epicfight/api/utils/math/OpenMatrix4f;"),
+            remap = false)
+    private OpenMatrix4f[] genshinerc$layerPoses(OpenMatrix4f[] poses,
+                                                @Share("gercLayers") LocalRef<OpenMatrix4f[]> layers) {
+        return layers.get() == null ? poses : layers.get();
     }
 }

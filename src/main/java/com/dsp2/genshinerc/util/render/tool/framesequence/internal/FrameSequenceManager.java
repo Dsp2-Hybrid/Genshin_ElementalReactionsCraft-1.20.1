@@ -1,6 +1,6 @@
-package com.dsp2.genshinerc.util.framesequence.internal;
+package com.dsp2.genshinerc.util.render.tool.framesequence.internal;
 
-import com.dsp2.genshinerc.util.framesequence.meta.FrameMetadata;
+import com.dsp2.genshinerc.util.render.tool.framesequence.meta.FrameMetadata;
 import com.google.gson.Gson;
 import net.minecraft.client.Minecraft;
 import net.minecraft.resources.ResourceLocation;
