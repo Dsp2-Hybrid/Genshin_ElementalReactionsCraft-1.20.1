@@ -45,10 +45,10 @@ AI 在编写任何脚本前，应自由选择适合当前工作的 skills，自�
 
 1. **锁定目标。** Forge 1.20.1，项目依赖 `vu3NZ5Ma:KEBfkBat`（EF 20.14.17）。直接读该 JAR 中 `assets/epicfight/animmodels/entity/biped.json`，按 `armature.joints` 查 ID，沿 `hierarchy` 父乘子求静止骨点。不要按层级遍历次序编号，也不要覆盖全局 biped。更新 EF 时重核骨名、索引和静止矩阵。
 2. **选几何。** 输入 `gerc_agent/model/nachoneko/nachoneko.bbmodel`。沿 outliner 的 UUID 查组和元素，父子都要可见且可导出。282 个 Mesh 中启用 204 个，使用分指手，不能同时导出方块手。本版组和元素旋转全零，顶点加元素 origin 即为模型坐标；换源有旋转就先烘焙父链。保留逐面角 UV，按 256×256 归一化，使用内嵌 Snowbell.png。三角化后丢弃零面积面，重新计算法线。
-3. **先保形，再重定向。** 所有顶点和骨点共用一个相似变换：`s=1.91/(43.45+0.84)`，文件坐标 `s·(x,-z,y+0.84)`，加载器转换为 MC 坐标。不分别拉伸头、腿或袖子，不把 A 姿顶点硬拉直。鞋底落零，含耳高 1.91 格；不改视高、碰撞和判定。还原静止姿态时逆变换顶点逐点对 BB，六位小数的单轴量化误差应 ≤0.00000051 格。相似变换保静止比例，不保证任意拓扑在关节弯曲时保体积或双手锁定，穿插先查权重、轴和握点。
+3. **先保形，再重定向。** 所有顶点和骨点共用一个相似变换：`s=1.91/(43.45+0.84)`，文件坐标 `s·(x,-z,y+0.84)`，加载器转换为 MC 坐标。不分别拉伸头、腿或袖子，不把 A 姿顶点硬拉直。鞋底落零，含耳高 1.91 格；不改视高、碰撞和判定。还原静止姿态时逆变换顶点逐点对 BB，普通点六位小数量化误差应 ≤0.00000051 格；有意对齐的同缝点另核对对齐前后位移（本例单轴 ≤0.000001 格）。相似变换保静止比例，不保证任意拓扑在关节弯曲时保体积或双手锁定，穿插先查权重、轴和握点。
 4. **分区刷权重。** 头主体→Head，双尾发及双眼单独分骨，领口→Chest/Head，腰腹→Root/Torso/Chest，袖子与手臂共享 Arm/Hand 过渡，膝周 Thigh/Leg，鞋跟 Leg。裙摆和外套下沿从 Root 向同侧大腿渐变，中线减弱；尾巴从 Root 分出八段，猫耳从 Head 分出两骨。每点 1–2 个影响，权重和为 1，`vindices` 按关节 ID、权重表索引成对记录。参考 [character-rig-craft](https://github.com/YILING0013/character-rig-craft/tree/d50a86a) 的基础蒙皮与验收流程：先关闭次级修形，检查双侧，再检查非标定姿势。
 5. **资源与接线。** `assets/genshinerc/animmodels/entity/nachoneko.json` 与 `textures/entity/nachoneko.png`（同一命名空间）。用 `Meshes.MeshAccessor.create` 和 `loadSkinnedMesh(SkinnedMesh::new)`，重载后重新通过 accessor 取 mesh。客户端 `/gercnacho` 为本地开关，默认关。先让 EF 对原 HumanoidMesh 做 prepareModel，再在世界身体 draw 和 GUI drawPosed 两处成对换 mesh、贴图，从原姿态重定向，保留冻结管线和持物层。不要把普通 SkinnedMesh 传给 PPlayerRenderer.prepareModel。资源文件本身不注册指令。
-6. **验收。** 本次导出 7,471 顶点、12,874 三角形，2,524 点有双骨影响。回读 JSON 核对索引、权重和、有限值及鞋底；用 `living/walk` 与 `combat/sword_auto1` 关键姿势离线检查。进游戏后需另验：F5 下开关两次、GUI、F3+T、粗细手臂、左右手持剑与副手、蹲跑翻滚、冻结、隐身、旁观、穿甲和其他玩家。先关掉接管玩家渲染的 YSM 再对照；若第三方同时绕开原版与 EF 身体入口，此功能不生效。手柄漂移先校握点，膝肘断层先查权重，只有默认模型也错才回查动画。离线姿势不代表游戏混合、碰撞或物理已验收。
+6. **验收。** 本次导出 7,471 顶点、12,874 三角形，2,584 点有双骨影响。回读 JSON 核对索引、权重和、有限值及鞋底；用 `living/walk` 与 `combat/sword_auto1` 关键姿势离线检查。进游戏后需另验：F5 下开关两次、GUI、F3+T、粗细手臂、左右手持剑与副手、蹲跑翻滚、冻结、隐身、旁观、穿甲和其他玩家。先关掉接管玩家渲染的 YSM 再对照；若第三方同时绕开原版与 EF 身体入口，此功能不生效。手柄漂移先校握点，膝肘断层先查权重，只有默认模型也错才回查动画。离线姿势不代表游戏混合、碰撞或物理已验收。
 
 #### GERC 客户端注册与复用
 
@@ -94,6 +94,10 @@ EpicFightPlayerModelRegistry.registerModel(
 
 #### EF 主动作、BB 表情和原版动作共用目标骨架
 
+**双轨制作，运行时只合一次。** BB 编辑的是角色细节；EF 管武器、位移、判定和镜头。两边不需要各做一份完整人物动画。`.bbmodel` 是创作源，不是游戏运行资源；仅保存 BB 不会热更新。改完要把目标组的局部增量转写到模型 JSON 的 `gerc_layers`，资源重载后重选角色。只修改表情不必重注册武器；只新增通用招式也不必重导每个角色。待机肩臂与呼吸使用 `idle:true`，表情和装饰骨用 `idle:false`；不要把 BB 全身 walk/run 或第二条同名武器动作当常驻增量。新表情骨还要同时更新层级、绑定点和权重。
+
+**项目内武器样例。** `common/world/entity/asset/AssetLoader.onAnimationRegistry → Motions.build → common/core/combat/epicfight/SwordOpener.build`，参照 `biped/combat/sword_test/low_step` 的 `BasicAttackAnimation`，按该招重定碰撞窗口和 Tool，不复制别招时间。`SwordOpener.register` 将动作挂到 `low_step_sword` 的 ONE_HAND 连段，`data/genshinerc/capabilities/weapons/low_step_sword.json` 选择预设。EF 混合后的主姿态已由现有入口送入 GERC，无需再从模型侧播放一遍。新增 Java 注册需重新构建启动；F3+T 不能注册新代码。验收时先用普通 EF 模型验证攻击、判定与武器，再开 `/gercnacho` 比握点、眨眼和装饰层。
+
 1. **确定动作归属。** Blender 制作战斗、移动、武器与镜头；角色 JSON 保存网格、目标静止骨架和装饰性局部轨道。EF 先混合主动作，`PlayerPoseRetargeter` 再重定向，`PlayerMotionLayers` 在乘目标父矩阵前叠加，最后由 EF 蒙皮。不要用角色待机覆盖全局 LivingMotion。原 BB 的 walk/run 等不会自动变成 EF 招式。本次直接转了 BB 数据，不是 Blender 重制或 MCP 导出。
 2. **下一条 EF 主动作。** 在与目标 EF 版本匹配的官方 Blender 人形工程中编辑独立 Action，保留源骨名称、父链、局部轴、单位及 Tool/Coord 约定；Nachoneko 作为对照，不能将 35 骨目标直接导成通用 biped。先做起势、极值、接触和回收，核对握点、支撑脚和根位移。将 IK、约束与控制骨的求值结果烘焙到导出骨；用 [EF Blender JSON 插件](https://github.com/Antikythera-Studios/blender-json-addon) 只导出所选动作，先关闭优化。对照当前 JAR 同类动画的 time、transform、首尾和 Coord，放入 `assets/<ns>/animmodels/animations/<path>.json`，沿本项目同类动作注册/挂载，再执行游戏混合验收。模型注册不会自动播放任意 EF 动作文件。
 3. **转 BB 增量。** 用组 UUID 找路径，按 channel 拆轨并按秒排序。位置乘统一尺度，角度从 BB 轴转入目标局部轴，缩放以 1 为中性；本例小角度用静止轴基变换，逐段 smoothstep 插值后按 Z→Y→X 后乘。大角度、跨 ±180° 或有父组预旋转时不要逐分量转换，先在 Blender 烘焙局部矩阵并检查旋转连续性。曲线近似不等于完整 BB 播放器。
@@ -105,6 +109,8 @@ EpicFightPlayerModelRegistry.registerModel(
 
 5. **本例 25 条轨道。** `idle` 3.6 s 的呼吸、上肢与补制偏头由步速和战斗/用物/离地等状态在约 4 tick 内淡入淡出。尾链、双尾发与 `parallel0` 4.8 s 的耳动、墨团和眨眼独立循环；从实体 tick + partial 采样，不按渲染次数推进。眼白、虹膜、瞳孔、睫毛一起缩 Y，眉和颊红留在 Head；1.44 s、4.14 s 最闭合。墨团组 114 所有点只刷 Companion=1，作为 Root 的直接子骨列入 `gerc_translation_only`，只继承根位移，自身两组漂浮轨道叠加，不继承攻击翻转、缩放。外层玩家世界朝向仍生效。
 6. **视角分流。** 客户端 `/gercnacho` 选中后，按实际渲染入口而非战斗模式标志分流。原版第三人称从已完成 setupAnim 的 PlayerModel 取绝对角度，绕源枢轴逐链转换，抵消 PlayerRenderer 的 0.9375 缩放，持物使用 Tool。原版空手/地图走 RenderArmEvent，持物跟随 ItemInHandRenderer 的最后物品矩阵。EF 第一人称沿用两条 POV 分支、可见性与临时持物矩阵；没有专用 POV 且手自然下垂时仅对视觉手臂与握点抬手。`vertices.parts.leftArm/rightArm` 须各自包含本侧袖、手指，其他面归 body、companion；每次只画指定臂，finally 恢复整网格。旧模型缺两臂分区则保留默认手。非战斗模式不等于卸载 EF。
+   - **构图默认值。** 无专用 POV、非攻击/用物/游泳/滑翔且手臂下垂时，按 Hand、Tool 的静止局部位移长度之和 L，取 `d=clamp(0.60+0.60L,0.84,1.10)`；投影矩阵 P 对应水平偏移 `0.55d/|P00|`、下移 `0.61d/|P11|`，限制极端画幅。目标约在屏宽 22.5%/77.5%、屏高 80.5%，只混入 85%，保留自然摆动。EF 的 Arm、Hand、Elbow、Tool 共用刚体变换，袖顶的 Chest 跟随平均纵深与高度；不写回玩家骨架。原版持物以默认握点为基准，只在单手 push/pop 范围内同时移动手和物品；地图保留原布局。复验 16:9 和 3:2、金苹果、打火石、左右手、用物、挥砍和专用 POV；勿用全局 FOV 或缩小角色解决近裁剪。
+   - **蒙皮接缝。** 查露缝先比较 BB 与导出后的边界环，不要直接补面或禁用背面剔除。Nachoneko 的 Pelvis 与左右 UpperLeg 各有 30 对同位边界点；原导出骨盆偏 Root，大腿偏 Thigh，抬腿即分离。按源组限定，取只出现一次的边，在 BB 单位 0.00003 内一对一匹配并核对相邻边。两侧共用同一导出位置及完全相同的有序权重：以游戏高度 y（格）算 `t=0.28+0.40·smoothstep(0,1,clamp((1.04-y)/0.15,0,1))`，Root=1−t、同侧 Thigh=t。保留各自 UV、法线和面索引，不全局焊接衣物。重导后回读验证 60 对权重和位置，离线采样 idle/walk/sword_auto1 并测接缝两侧蒙皮后距离，不能只看静止图。
 7. **配置及复验。** YACL 第三组 VFX → 网格模型渲染盔甲，`meshArmorEnabled=false`，只过滤本地所选模型的 HumanoidArmorLayer 和 WearableItemLayer，不卸装备、不改变属性。开启后仍是原盔甲骨架，不自动贴身。先 F3+T 重选，再对照原版/EF、空手/主副手/地图/吃喝/弓弩、专用 POV 与强制原版物品、GUI/第三人称、冻结与旁观。检查一次眨眼期间挥刀时眼睛仍在动、墨团不折叠、退出第一人称不丢身体、切 off 恢复皮肤和盔甲。第三方完全接管渲染、双手共握、极端姿势及特殊物品仍需实机校准；刀光见 [独立工作流](gerc_slash_vfx_workflow.md)。
 
 ## 【问题】

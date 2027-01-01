@@ -1,6 +1,8 @@
 package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
+import com.dsp2.genshinerc.common.network.GenshinercNetwork;
+import com.dsp2.genshinerc.common.network.sync.packet.PlayerModelPacket;
 import com.mojang.logging.LogUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -11,6 +13,7 @@ import yesman.epicfight.api.client.model.VertexBuilder;
 import yesman.epicfight.api.client.model.transformer.VanillaModelTransformer.VanillaMeshPartDefinition;
 import yesman.epicfight.client.renderer.shader.compute.ComputeShaderSetup;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.player.RemotePlayer;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
@@ -26,11 +29,14 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
+import java.util.WeakHashMap;
 
 /** Client-thread registry of meshes bound to existing EF armatures. Never replaces the player's armature. */
 public final class EpicFightPlayerModelRegistry {
     private static final Map<ResourceLocation, List<String>> SKELETONS = new HashMap<>();
     private static final Map<ResourceLocation, Model> MODELS = new HashMap<>();
+    private static final Map<UUID, ResourceLocation> REMOTE = new HashMap<>();
     private static ResourceLocation selected;
 
     private EpicFightPlayerModelRegistry() {}
@@ -92,7 +98,7 @@ public final class EpicFightPlayerModelRegistry {
         final Meshes.MeshAccessor<SkinnedMesh> mesh;
         final ResourceLocation texture;
         PlayerPoseRetargeter rig;
-        Armature validatedSource;
+        final Set<Armature> validated = Collections.newSetFromMap(new WeakHashMap<>());
 
         Model(ResourceLocation meshId, List<String> joints) {
             this.joints = joints;
@@ -102,7 +108,7 @@ public final class EpicFightPlayerModelRegistry {
                 if (rig == null && (loader.getRootJson().has("gerc_secondary") || loader.getRootJson().has("gerc_layers") || loader.getRootJson().has("gerc_translation_only"))) {
                     throw new IllegalArgumentException("Secondary motion requires a target armature: " + meshId);
                 }
-                validatedSource = null;
+                validated.clear();
                 return checkedMesh(loader.<SkinnedMesh>loadSkinnedMesh(PlayerMesh::new),
                         rig == null ? joints.size() : rig.jointCount(), texture, rig);
             });
@@ -188,8 +194,28 @@ public final class EpicFightPlayerModelRegistry {
 
     public static boolean select(@Nullable ResourceLocation id) {
         if (id != null && !MODELS.containsKey(id)) return false;
+        if (Objects.equals(selected, id)) return true;
         selected = id;
+        if (Minecraft.getInstance().getConnection() != null) {
+            GenshinercNetwork.CHANNEL.sendToServer(new PlayerModelPacket.Select(PlayerModelPacket.Model.of(id)));
+        }
         return true;
+    }
+
+    public static void receive(UUID player, @Nullable ResourceLocation id) {
+        if (id != null && MODELS.containsKey(id)) REMOTE.put(player, id);
+        else REMOTE.remove(player);
+    }
+
+    public static void disconnect() {
+        REMOTE.clear();
+        selected = null;
+    }
+
+    @Nullable
+    static ResourceLocation selected(LivingEntity entity) {
+        if (entity == Minecraft.getInstance().player) return selected;
+        return entity instanceof RemotePlayer ? REMOTE.get(entity.getUUID()) : null;
     }
 
     @Nullable
@@ -198,7 +224,7 @@ public final class EpicFightPlayerModelRegistry {
     }
 
     public static boolean active(LivingEntity entity) {
-        return selected != null && entity == Minecraft.getInstance().player && !entity.isSpectator();
+        return selected(entity) != null && !entity.isSpectator();
     }
 
     public static boolean hideArmor(LivingEntity entity) {
@@ -213,33 +239,36 @@ public final class EpicFightPlayerModelRegistry {
 
     @Nullable
     public static Body resolveArms(LivingEntity entity, Armature armature, OpenMatrix4f[] poses, float partial) {
-        return resolve(entity, armature, poses, partial, true);
+        return entity == Minecraft.getInstance().player ? resolve(entity, armature, poses, partial, true) : null;
     }
 
     @Nullable
     private static Body resolve(LivingEntity entity, Armature armature, OpenMatrix4f[] poses, float partial, boolean armsOnly) {
-        if (!active(entity)) return null;
-        Model model = MODELS.get(selected);
+        ResourceLocation id = selected(entity);
+        if (id == null || entity.isSpectator()) return null;
+        Model model = MODELS.get(id);
         try {
             // EF destroys mesh buffers on reload; only the accessor survives.
             SkinnedMesh mesh = model.mesh.get();
-            if (model.validatedSource != armature) {
+            if (!model.validated.contains(armature)) {
                 for (int i = 0; i < model.joints.size(); i++) {
                     var joint = armature.searchJointById(i);
                     if (joint == null || !model.joints.get(i).equals(joint.getName())) {
                         throw new IllegalStateException("Expected joint " + i + ": " + model.joints.get(i));
                     }
                 }
-                model.validatedSource = armature;
+                model.validated.add(armature);
             }
             mesh.initialize();
             Armature target = model.rig == null ? armature
                     : model.rig.apply(armature, poses, entity, partial, armsOnly);
             return new Body(mesh, model.texture, target);
         } catch (RuntimeException ex) {
-            LogUtils.getLogger().error("Cannot use EF player model {}; restoring original body", selected, ex);
-            selected = null;
-            entity.sendSystemMessage(Component.literal("模型或骨架不兼容，已恢复 EF 原模型，请检查客户端日志。"));
+            LogUtils.getLogger().error("Cannot use EF model {} for {}; restoring original body", id, entity.getUUID(), ex);
+            if (entity == Minecraft.getInstance().player) {
+                select(null);
+                entity.sendSystemMessage(Component.literal("模型或骨架不兼容，已恢复 EF 原模型，请检查客户端日志。"));
+            } else REMOTE.remove(entity.getUUID());
             return null;
         }
     }

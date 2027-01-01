@@ -12,6 +12,7 @@ import yesman.epicfight.main.EpicFightSharedConstants;
 
 import java.util.Arrays;
 import java.util.List;
+import java.util.WeakHashMap;
 
 /** Render-only target rig. Source matrices are EF's final blended model-space pose, never skin matrices. */
 final class PlayerPoseRetargeter {
@@ -22,13 +23,15 @@ final class PlayerPoseRetargeter {
     private final OpenMatrix4f[] parentInverses;
     private final byte[] inverseState;
     private final int[] sourceIds;
-    private final OpenMatrix4f[] corrections;
+    private final WeakHashMap<Armature, OpenMatrix4f[]> bindings = new WeakHashMap<>();
+    private final WeakHashMap<LivingEntity, Instance> instances = new WeakHashMap<>();
     private final Swing[] swings;
     private final PlayerMotionLayers layers;
     private final boolean[] translationOnly;
     private final OpenMatrix4f inverse = new OpenMatrix4f();
     private final OpenMatrix4f attachmentParent = new OpenMatrix4f();
-    private Armature boundSource;
+
+    private record Instance(Armature rig, PlayerMotionLayers.Blend blend) {}
 
     private record Swing(Vec3f axis, float degrees, float speed, float phase) {}
 
@@ -44,7 +47,6 @@ final class PlayerPoseRetargeter {
         parentInverses = OpenMatrix4f.allocateMatrixArray(count);
         inverseState = new byte[count];
         sourceIds = new int[count];
-        corrections = OpenMatrix4f.allocateMatrixArray(count);
         swings = new Swing[count];
         var joints = target.rootJoint.getAllJoints();
         if (joints.size() != count) throw new IllegalArgumentException("Duplicate target joint");
@@ -123,8 +125,8 @@ final class PlayerPoseRetargeter {
         for (int id : armOrder) assert parents[id] < 0 || needed[parents[id]];
     }
 
-    private void bind(Armature source) {
-        boundSource = null;
+    private OpenMatrix4f[] bind(Armature source) {
+        var corrections = OpenMatrix4f.allocateMatrixArray(target.getJointNumber());
         for (int id : order) {
             if (sourceIds[id] < 0) continue;
             Joint joint = source.searchJointById(sourceIds[id]);
@@ -140,14 +142,21 @@ final class PlayerPoseRetargeter {
             assert OpenMatrix4f.mul(corrections[id], joint.getLocalTransform(), null)
                     .toTranslationVector().distance(bind.toTranslationVector()) < 1e-4f : joint.getName();
         }
-        boundSource = source;
+        return corrections;
     }
 
     Armature apply(Armature source, OpenMatrix4f[] pose, LivingEntity entity, float partial, boolean armsOnly) {
-        float seconds = (entity.tickCount + partial) / 20f;
-        float idle = layers.idleWeight(entity, partial);
-        if (boundSource != source) bind(source);
-        OpenMatrix4f[] out = target.getPoseMatrices();
+        // Tracking restarts entity age, but not the server-synchronized game clock.
+        double seconds = (entity.level().getGameTime() + (double)partial + (entity.getUUID().hashCode() & 255)) / 20;
+        var instance = instances.computeIfAbsent(entity, key -> new Instance(target.deepCopy(), new PlayerMotionLayers.Blend()));
+        float idle = layers.idleWeight(entity, partial, instance.blend());
+        var corrections = bindings.get(source);
+        if (corrections == null) {
+            corrections = bind(source);
+            bindings.put(source, corrections);
+        }
+        OpenMatrix4f[] out = instance.rig().getPoseMatrices();
+        assert out != pose && out != target.getPoseMatrices();
         Arrays.fill(inverseState, (byte) 0);
         int[] activeOrder = armsOnly && armOrder != null ? armOrder : order;
         for (int id : activeOrder) {
@@ -187,6 +196,6 @@ final class PlayerPoseRetargeter {
                 local.mulFront(attachmentParent);
             } else if (parent >= 0) local.mulFront(out[parent]);
         }
-        return target;
+        return instance.rig();
     }
 }

@@ -6,17 +6,20 @@ import net.minecraft.world.entity.LivingEntity;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.api.utils.math.Vec3f;
-import yesman.epicfight.client.ClientEngine;
+import yesman.epicfight.world.capabilities.EpicFightCapabilities;
+import yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch;
 
 import java.util.ArrayList;
 import java.util.List;
 
+@SuppressWarnings({"deprecation", "removal"})
 /** Additive local-space tracks, evaluated after EF's own pose blending and before skinning. */
 final class PlayerMotionLayers {
     private enum Channel { position, rotation, scale }
     private final List<List<Track>> tracks = new ArrayList<>();
-    private java.util.UUID owner;
-    private float lastTick, weight;
+    static final class Blend {
+        float lastTick = -100, weight;
+    }
 
     PlayerMotionLayers(Armature target, JsonArray data) {
         for (int i = 0; i < target.getJointNumber(); i++) tracks.add(new ArrayList<>());
@@ -56,20 +59,20 @@ final class PlayerMotionLayers {
         }
     }
 
-    float idleWeight(LivingEntity entity, float partial) {
-        var patch = ClientEngine.getInstance().getPlayerPatch();
+    float idleWeight(LivingEntity entity, float partial, Blend blend) {
+        var patch = EpicFightCapabilities.getEntityPatch(entity, LivingEntityPatch.class);
         boolean busy = !entity.onGround() || entity.isPassenger() || entity.isUsingItem() || entity.swinging
                 || entity.isCrouching() || (patch != null && patch.getEntityState().inaction());
         float goal = busy ? 0 : Mth.clamp(1 - entity.walkAnimation.speed(partial) * 4, 0, 1);
         float tick = entity.tickCount + partial;
-        if (!entity.getUUID().equals(owner) || tick < lastTick - 1 || tick - lastTick > 10) weight = goal;
-        else weight = Mth.approach(weight, goal, Math.max(0, tick - lastTick) * .25f);
-        owner = entity.getUUID();
-        if (tick > lastTick || tick < lastTick - 1) lastTick = tick;
-        return weight;
+        float delta = tick - blend.lastTick;
+        if (delta < -1 || delta > 10) blend.weight = goal;
+        else blend.weight = Mth.approach(blend.weight, goal, Math.max(0, delta) * .25f);
+        if (delta > 0 || delta < -1) blend.lastTick = tick;
+        return blend.weight;
     }
 
-    void apply(int id, OpenMatrix4f local, float seconds, float weight) {
+    void apply(int id, OpenMatrix4f local, double seconds, float weight) {
         var jointTracks = tracks.get(id);
         for (int i = 0; i < jointTracks.size(); i++) {
             var track = jointTracks.get(i);
@@ -78,9 +81,9 @@ final class PlayerMotionLayers {
     }
 
     private record Track(Channel channel, boolean idle, float[][] frames) {
-        void apply(OpenMatrix4f local, float seconds, float weight) {
+        void apply(OpenMatrix4f local, double seconds, float weight) {
             if (weight == 0) return;
-            float time = seconds % frames[frames.length - 1][0];
+            float time = (float)(seconds % frames[frames.length - 1][0]);
             int lo = 0, hi = frames.length - 1;
             while (hi - lo > 1) {
                 int mid = (lo + hi) >>> 1;

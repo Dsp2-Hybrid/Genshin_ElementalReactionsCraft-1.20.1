@@ -8,6 +8,7 @@ import com.dsp2.genshinerc.common.network.packet.reaction.ReactionTextPacket;
 import com.dsp2.genshinerc.common.network.packet.reaction.ReactionVisualPacket;
 import com.dsp2.genshinerc.common.network.packet.reaction.SyncAuraPacket;
 import com.dsp2.genshinerc.common.network.packet.vfx.aaap.S2CHitEffectPacket;
+import com.dsp2.genshinerc.common.network.sync.packet.PlayerModelPacket;
 import com.dsp2.genshinerc.common.network.sync.packet.SyncPlayerHudPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.network.NetworkDirection;
@@ -16,7 +17,7 @@ import net.minecraftforge.network.simple.SimpleChannel;
 
 @SuppressWarnings({"deprecation", "removal"})
 public final class GenshinercNetwork {
-    private static final String VERSION = "12";
+    private static final String VERSION = "13";
 
     public static final SimpleChannel CHANNEL;
 
@@ -93,6 +94,18 @@ public final class GenshinercNetwork {
                 .encoder(FrozenEscapePacket.State::encode)
                 .decoder(FrozenEscapePacket.State::decode)
                 .consumerMainThread(FrozenEscapePacket.State::handle)
+                .add();
+
+        channel.messageBuilder(PlayerModelPacket.Select.class, 10, NetworkDirection.PLAY_TO_SERVER)
+                .encoder(PlayerModelPacket.Select::encode)
+                .decoder(PlayerModelPacket.Select::decode)
+                .consumerMainThread(PlayerModelPacket.Select::handle)
+                .add();
+
+        channel.messageBuilder(PlayerModelPacket.State.class, 11, NetworkDirection.PLAY_TO_CLIENT)
+                .encoder(PlayerModelPacket.State::encode)
+                .decoder(PlayerModelPacket.State::decode)
+                .consumerMainThread(PlayerModelPacket.State::handle)
                 .add();
 
         return channel;

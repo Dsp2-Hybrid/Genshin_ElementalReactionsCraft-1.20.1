@@ -2,6 +2,7 @@ package com.dsp2.genshinerc.client.render.entity.player.epicfight;
 
 import com.dsp2.genshinerc.GenshinERC;
 import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry;
+import com.dsp2.genshinerc.common.network.sync.packet.PlayerModelPacket;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -13,7 +14,7 @@ import java.util.List;
 @Mod.EventBusSubscriber(modid = GenshinERC.MODID, value = Dist.CLIENT, bus = Mod.EventBusSubscriber.Bus.MOD)
 public final class GercPlayerModels {
     public static final ResourceLocation BIPED = ResourceLocation.fromNamespaceAndPath("epicfight", "entity/biped");
-    public static final ResourceLocation NACHONEKO = ResourceLocation.fromNamespaceAndPath(GenshinERC.MODID, "nachoneko");
+    public static final ResourceLocation NACHONEKO = PlayerModelPacket.Model.NACHONEKO.id;
 
     private GercPlayerModels() {}
 

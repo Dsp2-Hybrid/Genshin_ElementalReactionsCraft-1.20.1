@@ -4,7 +4,10 @@ import com.dsp2.genshinerc.GenshinERC;
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenMeshCapture;
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
 import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry.Body;
+import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.util.Mth;
+import net.minecraft.world.item.Items;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
@@ -38,6 +41,7 @@ public final class PlayerMeshRenderer {
     private static PlayerModel<?> gripModel;
     private static PoseStack gripStack;
     private static ResourceLocation gripSelection;
+    private static int gripOwner;
     private static float gripPartial;
 
     // Scope the two socket copies to one player render, not an entire tick or screen frame.
@@ -49,8 +53,7 @@ public final class PlayerMeshRenderer {
 
     private static final class VanillaPose {
         final HumanoidArmature source;
-        Armature legacyRig;
-        ResourceLocation legacySelection;
+        final java.util.WeakHashMap<LivingEntity, Armature> legacyRigs = new java.util.WeakHashMap<>();
         final OpenMatrix4f[] rest, poses;
         final OpenMatrix4f torso = new OpenMatrix4f(), inverseRotation = new OpenMatrix4f();
         final OpenMatrix4f transform = new OpenMatrix4f(), rotation = new OpenMatrix4f();
@@ -110,11 +113,7 @@ public final class PlayerMeshRenderer {
         var body = model == null ? EpicFightPlayerModelRegistry.resolveArms(entity, source, poses, partial)
                 : EpicFightPlayerModelRegistry.resolve(entity, source, poses, partial);
         if (body != null && body.armature() == source) {
-            if (vanillaPose.legacyRig == null || vanillaPose.legacySelection != EpicFightPlayerModelRegistry.selected()) {
-                vanillaPose.legacyRig = source.deepCopy();
-                vanillaPose.legacySelection = EpicFightPlayerModelRegistry.selected();
-            }
-            var copy = vanillaPose.legacyRig;
+            var copy = vanillaPose.legacyRigs.computeIfAbsent(entity, key -> source.deepCopy());
             for (int i = 0; i < poses.length; i++) copy.getPoseMatrices()[i].load(poses[i]);
             return new Body(body.mesh(), body.texture(), copy);
         }
@@ -136,7 +135,8 @@ public final class PlayerMeshRenderer {
             leftGrip.load(socket(body, HumanoidArm.LEFT));
             gripModel = model;
             gripStack = pose;
-            gripSelection = EpicFightPlayerModelRegistry.selected();
+            gripOwner = entity.getId();
+            gripSelection = EpicFightPlayerModelRegistry.selected(entity);
             gripPartial = partial;
         }
         pose.pushPose();
@@ -162,7 +162,7 @@ public final class PlayerMeshRenderer {
         float partial = Minecraft.getInstance().getFrameTime();
         OpenMatrix4f grip;
         if (model == gripModel && pose == gripStack && partial == gripPartial && !FrozenMeshCapture.isActive(entity)
-                && gripSelection == EpicFightPlayerModelRegistry.selected()) {
+                && gripOwner == entity.getId() && gripSelection == EpicFightPlayerModelRegistry.selected(entity)) {
             grip = arm == HumanoidArm.RIGHT ? rightGrip : leftGrip;
         } else {
             var body = vanilla(entity, model, partial);
@@ -182,22 +182,63 @@ public final class PlayerMeshRenderer {
     };
     private static final OpenMatrix4f armLift = new OpenMatrix4f();
 
-    // EF's third-person idle leaves the hands below the camera when no POV clip is supplied.
-    public static void liftRestingArms(Body body) {
+    private static float length(OpenMatrix4f joint) {
+        return Mth.sqrt(joint.m30 * joint.m30 + joint.m31 * joint.m31 + joint.m32 * joint.m32);
+    }
+
+    // Use bind length, not the changing shoulder-to-hand distance of a bent elbow.
+    private static float viewDepth(Armature rig, String[] chain) {
+        float reach = length(rig.searchJointByName(chain[1]).getLocalTransform())
+                + length(rig.searchJointByName(chain[3]).getLocalTransform());
+        return Mth.clamp(.60f + .60f * reach, .84f, 1.10f);
+    }
+
+    private static float viewSpread(float distance) {
+        float focal = Math.abs(RenderSystem.getProjectionMatrix().m00());
+        return Mth.clamp(.55f * distance / Math.max(.5f, focal), .35f, .85f);
+    }
+
+    private static float viewDrop(float distance) {
+        float focal = Math.abs(RenderSystem.getProjectionMatrix().m11());
+        return Mth.clamp(.61f * distance / Math.max(1f, focal), .29f, .53f);
+    }
+
+    // Only the unposed EF fallback: dedicated POV clips own their camera and weapon arcs.
+    public static void liftRestingArms(Body body, PoseStack pose) {
         var rig = body.armature();
-        for (String[] chain : ARM_CHAINS) {
+        var camera = pose.last().pose();
+        float shiftY = 0, shiftZ = 0;
+        for (int side = 0; side < ARM_CHAINS.length; side++) {
+            String[] chain = ARM_CHAINS[side];
             var shoulder = rig.getPoseMatrices()[rig.searchJointByName(chain[0]).getId()];
             var grip = rig.getPoseMatrices()[rig.searchJointByName(chain[3]).getId()];
             float drop = shoulder.m31 - grip.m31, depth = grip.m32 - shoulder.m32;
-            if (drop <= .15f || depth <= -.35f) continue;
-            float weight = Math.min(1, Math.min((drop - .15f) / .22f, (depth + .35f) / .25f));
-            float angle = (float) (Math.atan2(depth, drop) + Math.toRadians(88)) * weight;
-            var lift = armLift.setIdentity().translate(0, shoulder.m31, shoulder.m32 - .10f * weight)
-                    .rotate(angle, Vec3f.X_AXIS).translate(0, -shoulder.m31, -shoulder.m32);
+            float reach = Mth.sqrt(drop * drop + depth * depth);
+            if (reach < .01f || drop <= .35f * reach) continue;
+            float weight = Mth.clamp((drop / reach - .35f) / .45f, 0f, 1f);
+            weight = weight * weight * (3 - 2 * weight);
+            float sign = side == 0 ? 1 : -1;
+            float distance = viewDepth(rig, chain);
+            float angle = (float) (Math.atan2(depth, drop) + Math.toRadians(94));
+            // Leave some of the original reach, sway and camera bob instead of pinning the wrist.
+            float x = Mth.lerp(.85f, grip.m30, sign * viewSpread(distance));
+            float y = Mth.lerp(.85f, shoulder.m31, -camera.m31() - viewDrop(distance));
+            float z = Mth.lerp(.85f, shoulder.m32 - reach, -camera.m32() - distance);
+            var lift = armLift.setIdentity().translate(Mth.lerp(weight, grip.m30, x), Mth.lerp(weight, grip.m31, y),
+                            Mth.lerp(weight, grip.m32, z))
+                    .rotateDeg(sign * 10 * weight, Vec3f.Y_AXIS).rotate(angle * weight, Vec3f.X_AXIS)
+                    .translate(-grip.m30, -grip.m31, -grip.m32);
+            float oldY = shoulder.m31, oldZ = shoulder.m32;
             for (String joint : chain) {
                 rig.getPoseMatrices()[rig.searchJointByName(joint).getId()].mulFront(lift);
             }
+            shiftY += (shoulder.m31 - oldY) * .5f;
+            shiftZ += (shoulder.m32 - oldZ) * .5f;
         }
+        // Sleeve caps also have chest influence. Keep them behind the same near plane as the arms.
+        var chest = rig.getPoseMatrices()[rig.searchJointByName("Chest").getId()];
+        chest.m31 += shiftY;
+        chest.m32 += shiftZ;
     }
 
     public static boolean drawArms(Body body, boolean left, boolean right, PoseStack pose, MultiBufferSource buffers, int light) {
@@ -228,9 +269,15 @@ public final class PlayerMeshRenderer {
                                    int light, float partial, boolean held) {
         if (entity.isInvisible()) return false;
         var body = vanilla(entity, null, partial);
-        if (body == null) return false;
+        if (body == null || !body.mesh().hasPart("leftArm") || !body.mesh().hasPart("rightArm")) return false;
         boolean right = arm == HumanoidArm.RIGHT;
         var grip = socket(body, arm);
+        float sign = right ? 1 : -1;
+        float distance = viewDepth(body.armature(), ARM_CHAINS[right ? 0 : 1]);
+        // The caller has pushed the item stack. Shift both item and sleeve before the arm-only push.
+        if (held && !entity.isUsingItem()) {
+            pose.last().pose().translateLocal(sign * (viewSpread(distance) - .48f), .36f - viewDrop(distance), .76f - distance);
+        }
         pose.pushPose();
         try {
             if (held) {
@@ -239,6 +286,10 @@ public final class PlayerMeshRenderer {
                 pose.mulPose(Axis.XP.rotationDegrees(115));
                 pose.mulPose(Axis.ZP.rotationDegrees(right ? -30 : 30));
             } else {
+                if (!entity.getMainHandItem().is(Items.FILLED_MAP) && !entity.getOffhandItem().is(Items.FILLED_MAP)) {
+                    float extra = distance - .76f;
+                    pose.last().pose().translateLocal(sign * (extra * .72f + .035f), -.06f, -extra);
+                }
                 pose.translate(right ? -.375 : .375, .75, 0);
                 pose.scale(-1, -1, 1);
                 pose.mulPose(Axis.ZP.rotationDegrees(right ? -25 : 25));
