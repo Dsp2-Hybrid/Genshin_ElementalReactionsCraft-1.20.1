@@ -17,6 +17,12 @@ import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.util.Mth;
 import net.minecraft.world.item.Items;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.ItemDisplayContext;
+import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.core.Direction;
+import net.minecraft.util.RandomSource;
+import net.minecraft.world.phys.Vec3;
 import com.mojang.math.Axis;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.model.PlayerModel;
@@ -311,11 +317,146 @@ public final class PlayerMeshRenderer {
     @SubscribeEvent
     public static void renderArm(RenderArmEvent event) {
         if (drawHand(event.getPlayer(), event.getArm(), event.getPoseStack(), event.getMultiBufferSource(),
-                event.getPackedLight(), Minecraft.getInstance().getFrameTime(), false)) event.setCanceled(true);
+                event.getPackedLight(), Minecraft.getInstance().getFrameTime(), ItemStack.EMPTY)) event.setCanceled(true);
+    }
+
+    private static SkinnedMesh palmMesh;
+    private static final Vec3[] palmOffsets = new Vec3[2];
+
+    // Estimate the palm once in Tool bind space, not from the camera-dependent screen silhouette.
+    private static Vec3 palmOffset(Body body, boolean right) {
+        var mesh = body.mesh();
+        if (mesh != palmMesh) {
+            palmMesh = mesh;
+            palmOffsets[0] = palmOffsets[1] = null;
+        }
+        int side = right ? 0 : 1;
+        if (palmOffsets[side] != null) return palmOffsets[side];
+        var rig = body.armature();
+        var hand = rig.searchJointByName(ARM_CHAINS[side][1]);
+        var tool = rig.searchJointByName(ARM_CHAINS[side][3]);
+        var elbow = new OpenMatrix4f(hand.getToOrigin()).invert();
+        Vec3 origin = OpenMatrix4f.transform(tool.getToOrigin(), new Vec3(elbow.m30, elbow.m31, elbow.m32));
+        double reach = origin.length();
+        if (reach < 1e-5) return palmOffsets[side] = Vec3.ZERO;
+        Vec3 axis = origin.scale(-1 / reach);
+        var points = new java.util.ArrayList<Vec3>();
+        var seen = new java.util.BitSet();
+        var positions = mesh.positions();
+        for (var corner : mesh.getPart(right ? "rightArm" : "leftArm").getVertices()) {
+            int i = corner.position;
+            if (seen.get(i)) continue;
+            seen.set(i);
+            int[] joints = mesh.affectingJointIndices()[i];
+            float influence = 0;
+            for (int k = 0; k < joints.length; k++) {
+                if (joints[k] == hand.getId() || joints[k] == tool.getId()) {
+                    influence += mesh.weights()[mesh.affectingWeightIndices()[i][k]];
+                }
+            }
+            if (influence < .5f) continue;
+            int j = i * 3;
+            var local = OpenMatrix4f.transform(tool.getToOrigin(),
+                    new Vec3(positions[j], positions[j + 1], positions[j + 2]));
+            double along = local.dot(axis);
+            if (along > -.45 * reach && along < .65 * reach
+                    && local.lengthSqr() - along * along < .16 * reach * reach) points.add(local);
+        }
+        if (points.size() < 4) return palmOffsets[side] = Vec3.ZERO;
+        // Work back from the fingertip envelope so a dense cuff cannot pull the grip up the arm.
+        points.sort(java.util.Comparator.comparingDouble(axis::dot));
+        double tip = points.get((points.size() - 1) * 98 / 100).dot(axis);
+        double center = tip - .20 * reach;
+        Vec3 sum = Vec3.ZERO;
+        double total = 0;
+        for (var point : points) {
+            double weight = 1 - Math.abs(point.dot(axis) - center) / (.20 * reach);
+            if (weight <= 0) continue;
+            sum = sum.add(point.scale(weight));
+            total += weight;
+        }
+        return palmOffsets[side] = total > 0 ? sum.scale(1 / total) : Vec3.ZERO;
+    }
+
+    private static final BakedModel[] heldModels = new BakedModel[2];
+    private static final Vec3[] handles = new Vec3[2];
+    private static final Vec3 DEFAULT_HANDLE = new Vec3(0, -.13, 0);
+
+    private static Vec3 handle(LivingEntity entity, ItemStack stack, boolean right) {
+        int side = right ? 0 : 1;
+        var model = Minecraft.getInstance().getItemRenderer().getModel(stack, entity.level(), entity,
+                entity.getId() + side);
+        if (heldModels[side] != model) {
+            handles[side] = findHandle(model, right);
+            heldModels[side] = model;
+        }
+        return handles[side];
+    }
+
+    // shortcut: infer a grip only for extruded sprites with a distinct guard; custom 3D models keep EF's socket.
+    private static Vec3 findHandle(BakedModel model, boolean right) {
+        if (model.isCustomRenderer() || model.isGui3d()) return DEFAULT_HANDLE;
+        var context = right ? ItemDisplayContext.THIRD_PERSON_RIGHT_HAND : ItemDisplayContext.THIRD_PERSON_LEFT_HAND;
+        var display = new PoseStack();
+        model.getTransforms().getTransform(context).apply(!right, display);
+        display.translate(-.5, -.5, -.5);
+        var matrix = display.last().pose();
+        // Generated front/back quads cover transparent texels. Only side walls trace the silhouette.
+        var edge = new java.util.ArrayList<Vec3>();
+        for (var quad : model.getQuads(null, null, RandomSource.create(42))) {
+            if (quad.getDirection().getAxis() == Direction.Axis.Z) continue;
+            int[] data = quad.getVertices();
+            int stride = data.length / 4;
+            if (stride < 3) return DEFAULT_HANDLE;
+            for (int i = 0; i < 4; i++) {
+                int j = i * stride;
+                var v = matrix.transformPosition(Float.intBitsToFloat(data[j]), Float.intBitsToFloat(data[j + 1]),
+                        Float.intBitsToFloat(data[j + 2]), new org.joml.Vector3f());
+                edge.add(new Vec3(v.x, v.y, v.z));
+            }
+        }
+        if (edge.size() < 16) return DEFAULT_HANDLE;
+        edge.sort(java.util.Comparator.comparingDouble(Vec3::y));
+        double bottom = edge.get(0).y, span = edge.get(edge.size() - 1).y - bottom;
+        if (span < 1e-5) return DEFAULT_HANDLE;
+        // Find the widest transverse pair in the lower half, then sample the shaft below it.
+        double guard = 0, width = 0;
+        for (int i = 0; i < edge.size(); i++) {
+            Vec3 a = edge.get(i);
+            if (a.y > bottom + span * .48) break;
+            if (a.y < bottom + span * .17) continue;
+            for (int j = i + 1; j < edge.size(); j++) {
+                Vec3 b = edge.get(j);
+                if (b.y - a.y > span * .10) break;
+                double across = Math.hypot(b.x - a.x, b.z - a.z);
+                if (across > width) {
+                    width = across;
+                    guard = (a.y + b.y) * .5;
+                }
+            }
+        }
+        if (width < span * .22) return DEFAULT_HANDLE;
+        double mid = (bottom + guard) * .5;
+        Vec3 sum = Vec3.ZERO;
+        int n = 0;
+        for (Vec3 v : edge) {
+            if (Math.abs(v.y - mid) > (guard - bottom) * .24) continue;
+            sum = sum.add(v);
+            n++;
+        }
+        if (n < 4) return DEFAULT_HANDLE;
+        Vec3 grip = sum.scale(1.0 / n);
+        for (Vec3 v : edge) {
+            if (Math.abs(v.y - mid) <= (guard - bottom) * .24
+                    && Math.hypot(v.x - grip.x, v.z - grip.z) > width * .35) return DEFAULT_HANDLE;
+        }
+        assert grip.y > bottom && grip.y < guard;
+        return grip;
     }
 
     public static boolean drawHand(LivingEntity entity, HumanoidArm arm, PoseStack pose, MultiBufferSource buffers,
-                                   int light, float partial, boolean held) {
+                                   int light, float partial, ItemStack stack) {
+        boolean held = !stack.isEmpty();
         if (entity.isInvisible()) return false;
         var body = vanilla(entity, null, partial);
         if (body == null || !body.mesh().hasPart("leftArm") || !body.mesh().hasPart("rightArm")) return false;
@@ -334,8 +475,11 @@ public final class PlayerMeshRenderer {
             boolean drawn = drawArms(body, !right, right, pose, buffers, light);
             assert drawn;
             MathUtils.mulStack(pose, grip);
-            pose.translate(0, 0, -.13f);
+            var palm = palmOffset(body, right);
+            pose.translate(palm.x, palm.y, palm.z);
             pose.mulPose(Axis.XN.rotationDegrees(90));
+            var anchor = handle(entity, stack, right);
+            pose.translate(-anchor.x, -anchor.y, -anchor.z);
             return drawn;
         }
         pose.pushPose();

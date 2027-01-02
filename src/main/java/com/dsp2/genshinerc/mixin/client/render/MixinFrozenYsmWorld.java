@@ -48,9 +48,17 @@ public abstract class MixinFrozenYsmWorld {
         var perspective = mc.options.getCameraType();
         boolean closeView = player != null && camera == mc.gameRenderer.getMainCamera()
                 && camera.getEntity() == player && perspective == CameraType.THIRD_PERSON_BACK
-                && !player.isSleeping() && EpicFightPlayerModelRegistry.active(player)
-                && (!detached || player.getBoundingBox().move(player.getPosition(partialTick).subtract(player.position()))
-                    .inflate(.1).contains(camera.getPosition()));
+                && !player.isSleeping() && EpicFightPlayerModelRegistry.active(player);
+        if (closeView && detached) {
+            // Round the head clearance and keep a wider exit band when orbiting a corner.
+            double width = player.getBbWidth();
+            double radius = width * (genshinerc$closeView ? 1.75 : 1.25);
+            var eye = player.getEyePosition(partialTick);
+            var pos = camera.getPosition();
+            closeView = pos.distanceToSqr(eye) <= radius * radius
+                    || player.getBoundingBox().move(player.getPosition(partialTick).subtract(player.position()))
+                    .inflate(genshinerc$closeView ? .25 : .1).contains(pos);
+        }
         genshinerc$closeView = closeView;
         // Shader packs gate their own hand pass inside renderLevel, before vanilla renderItemInHand.
         if (closeView) {

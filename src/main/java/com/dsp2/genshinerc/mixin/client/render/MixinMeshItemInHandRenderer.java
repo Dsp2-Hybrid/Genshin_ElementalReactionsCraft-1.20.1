@@ -22,7 +22,7 @@ public abstract class MixinMeshItemInHandRenderer {
             ItemDisplayContext context, boolean left, PoseStack pose, MultiBufferSource buffers, int light,
             Operation<Void> original, @Local(argsOnly = true, ordinal = 0) float partial) {
         var arm = left ? HumanoidArm.LEFT : HumanoidArm.RIGHT;
-        if (PlayerMeshRenderer.drawHand(player, arm, pose, buffers, light, partial, true)) {
+        if (PlayerMeshRenderer.drawHand(player, arm, pose, buffers, light, partial, stack)) {
             context = left ? ItemDisplayContext.THIRD_PERSON_LEFT_HAND : ItemDisplayContext.THIRD_PERSON_RIGHT_HAND;
         }
         original.call(renderer, player, stack, context, left, pose, buffers, light);

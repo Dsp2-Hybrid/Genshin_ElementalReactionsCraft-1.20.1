@@ -3,10 +3,7 @@ package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 import com.dsp2.genshinerc.client.render.vfx.config.VFXConfig;
 import com.dsp2.genshinerc.common.network.GenshinercNetwork;
 import com.dsp2.genshinerc.common.network.sync.packet.PlayerModelPacket;
-import com.dsp2.genshinerc.client.render.vfx.lumenfx.post.GercShaderpackDetection;
-import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
-import yesman.epicfight.client.renderer.EpicFightRenderTypes;
 import com.mojang.logging.LogUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
@@ -46,83 +43,75 @@ public final class EpicFightPlayerModelRegistry {
 
     private EpicFightPlayerModelRegistry() {}
 
-    // Per CPU draw: -2 means unseen, otherwise the last normal at this position.
+    // Per CPU draw: -2 unseen, -1 position only, otherwise the last normal at this position.
     private static final class PlayerMesh extends SkinnedMesh {
-        private final ResourceLocation texture;
         private final boolean sharedSpace;
-        private final Vector4f position = new Vector4f();
-        private final Vector3f normal = new Vector3f();
+        private boolean caching;
         private int[] normalKeys;
         private float[] skinnedNormals;
         private float[] skinned;
 
-        PlayerMesh(ResourceLocation texture, Map<String, Number[]> arrays, Map<MeshPartDefinition, List<VertexBuilder>> parts,
+        PlayerMesh(Map<String, Number[]> arrays, Map<MeshPartDefinition, List<VertexBuilder>> parts,
                    SkinnedMesh parent, Mesh.RenderProperties properties) {
             super(arrays, parts, parent, properties);
-            this.texture = texture;
             sharedSpace = parent == null && parts != null && parts.keySet().stream()
                     .allMatch(key -> key instanceof VanillaMeshPartDefinition part && part.root() == null);
         }
 
         @Override
-        public void draw(PoseStack stack, MultiBufferSource buffers, RenderType type, Mesh.DrawingFunction draw,
-                         int light, float r, float g, float b, float alpha, int overlay, Armature rig, OpenMatrix4f[] poses) {
-            if (alpha >= 1f && !type.isOutline() && GercShaderpackDetection.shadowPass()) {
-                // Let the pack consume skinned triangles in its own shadow program, not EF's compute pass.
-                var cutout = RenderType.entityCutoutNoCull(texture);
-                drawPosed(stack, buffers.getBuffer(EpicFightRenderTypes.getTriangulated(cutout)), draw,
-                        light, r, g, b, alpha, overlay, rig, poses);
-                return;
+        public void drawPosed(PoseStack stack, VertexConsumer buffer, Mesh.DrawingFunction draw, int light,
+                               float r, float g, float b, float alpha, int overlay, Armature rig, OpenMatrix4f[] poses) {
+            // Leave pass selection (including Iris shadows) to EF; cache only its CPU fallback.
+            if (caching) caching = false;
+            else if (sharedSpace && !canStartSoftBodySimulation()) {
+                if (normalKeys == null) {
+                    normalKeys = new int[positions.length / 3];
+                    skinned = new float[positions.length];
+                    skinnedNormals = new float[positions.length];
+                }
+                java.util.Arrays.fill(normalKeys, -2);
+                caching = true;
             }
-            super.draw(stack, buffers, type, draw, light, r, g, b, alpha, overlay, rig, poses);
+            try {
+                super.drawPosed(stack, buffer, draw, light, r, g, b, alpha, overlay, rig, poses);
+            } finally {
+                caching = false;
+            }
         }
 
         @Override
-        public void drawPosed(PoseStack stack, VertexConsumer buffer, Mesh.DrawingFunction draw, int light,
-                               float r, float g, float b, float alpha, int overlay, Armature rig, OpenMatrix4f[] poses) {
-            if (!sharedSpace || canStartSoftBodySimulation()) {
-                super.drawPosed(stack, buffer, draw, light, r, g, b, alpha, overlay, rig, poses);
+        public void getVertexPosition(int index, Vector4f dest, OpenMatrix4f[] poses) {
+            if (!caching || poses != ComputeShaderSetup.TOTAL_POSES) {
+                super.getVertexPosition(index, dest, poses);
                 return;
             }
-            if (normalKeys == null) {
-                normalKeys = new int[positions.length / 3];
-                skinned = new float[positions.length];
-                skinnedNormals = new float[positions.length];
+            int offset = index * 3;
+            if (normalKeys[index] != -2) {
+                dest.set(skinned[offset], skinned[offset + 1], skinned[offset + 2], 1f);
+            } else {
+                super.getVertexPosition(index, dest, poses);
+                skinned[offset] = dest.x;
+                skinned[offset + 1] = dest.y;
+                skinned[offset + 2] = dest.z;
+                normalKeys[index] = -1;
             }
-            java.util.Arrays.fill(normalKeys, -2);
-            // All parts share one bind space. Build the palette once, not once per visible part.
-            var joints = ComputeShaderSetup.TOTAL_POSES;
-            var directions = ComputeShaderSetup.TOTAL_NORMALS;
-            for (int i = 0; i < poses.length; i++) {
-                joints[i].load(poses[i]);
-                if (rig != null) joints[i].mulBack(rig.searchJointById(i).getToOrigin());
-                OpenMatrix4f.removeTranslation(joints[i], directions[i]);
+        }
+
+        @Override
+        public void getVertexNormal(int index, int normal, Vector3f dest, OpenMatrix4f[] poses) {
+            if (!caching || poses != ComputeShaderSetup.TOTAL_NORMALS || normalKeys[index] == -2) {
+                super.getVertexNormal(index, normal, dest, poses);
+                return;
             }
-            var view = stack.last();
-            for (var part : getAllParts()) {
-                if (part.isHidden()) continue;
-                assert part.getVanillaPartTransform() == null;
-                for (var v : part.getVertices()) {
-                    int index = v.position, offset = index * 3;
-                    if (normalKeys[index] == -2) {
-                        super.getVertexPosition(index, position, joints);
-                        position.mul(view.pose());
-                        skinned[offset] = position.x;
-                        skinned[offset + 1] = position.y;
-                        skinned[offset + 2] = position.z;
-                    }
-                    if (normalKeys[index] != v.normal) {
-                        super.getVertexNormal(index, v.normal, normal, directions);
-                        normal.mul(view.normal());
-                        skinnedNormals[offset] = normal.x;
-                        skinnedNormals[offset + 1] = normal.y;
-                        skinnedNormals[offset + 2] = normal.z;
-                        normalKeys[index] = v.normal;
-                    }
-                    draw.draw(buffer, skinned[offset], skinned[offset + 1], skinned[offset + 2],
-                            skinnedNormals[offset], skinnedNormals[offset + 1], skinnedNormals[offset + 2],
-                            light, r, g, b, alpha, uvs[v.uv * 2], uvs[v.uv * 2 + 1], overlay);
-                }
+            int offset = index * 3;
+            if (normalKeys[index] == normal) {
+                dest.set(skinnedNormals[offset], skinnedNormals[offset + 1], skinnedNormals[offset + 2]);
+            } else {
+                super.getVertexNormal(index, normal, dest, poses);
+                skinnedNormals[offset] = dest.x;
+                skinnedNormals[offset + 1] = dest.y;
+                skinnedNormals[offset + 2] = dest.z;
+                normalKeys[index] = normal;
             }
         }
     }
@@ -143,8 +132,7 @@ public final class EpicFightPlayerModelRegistry {
                     throw new IllegalArgumentException("Secondary motion requires a target armature: " + meshId);
                 }
                 validated.clear();
-                return checkedMesh(loader.<SkinnedMesh>loadSkinnedMesh((arrays, parts, parent, properties) ->
-                                new PlayerMesh(texture, arrays, parts, parent, properties)),
+                return checkedMesh(loader.<SkinnedMesh>loadSkinnedMesh(PlayerMesh::new),
                         rig == null ? joints.size() : rig.jointCount(), texture, rig);
             });
         }
