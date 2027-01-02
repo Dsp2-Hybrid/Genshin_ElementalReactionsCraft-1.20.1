@@ -10,6 +10,7 @@ import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.client.renderer.RenderType;
 import yesman.epicfight.api.animation.LivingMotions;
 import yesman.epicfight.api.model.Armature;
@@ -40,6 +41,8 @@ public abstract class MixinMeshFirstPersonRenderer {
         }
         // Both EF POV branches allocate this array locally before drawing their held-item layers.
         var layers = body.layerPoses(source, poses);
+        if (!mesh.rightArm.isHidden()) PlayerMeshRenderer.alignEpicGrip(body, patch, layers, InteractionHand.MAIN_HAND);
+        if (!mesh.leftArm.isHidden()) PlayerMeshRenderer.alignEpicGrip(body, patch, layers, InteractionHand.OFF_HAND);
         System.arraycopy(layers, 0, poses, 0, poses.length);
     }
 }

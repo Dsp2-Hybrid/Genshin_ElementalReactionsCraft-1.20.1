@@ -16,6 +16,7 @@ import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPl
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.Items;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.ItemDisplayContext;
@@ -45,6 +46,8 @@ import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.MathUtils;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
 import yesman.epicfight.api.utils.math.Vec3f;
+import yesman.epicfight.client.ClientEngine;
+import yesman.epicfight.client.world.capabilites.entitypatch.player.LocalPlayerPatch;
 import yesman.epicfight.gameasset.Armatures;
 
 @Mod.EventBusSubscriber(modid = GenshinERC.MODID, value = Dist.CLIENT)
@@ -452,6 +455,36 @@ public final class PlayerMeshRenderer {
         }
         assert grip.y > bottom && grip.y < guard;
         return grip;
+    }
+
+    public static void alignEpicGrip(Body body, LocalPlayerPatch patch, OpenMatrix4f[] layers, InteractionHand hand) {
+        var player = patch.getOriginal();
+        var stack = player.getItemInHand(hand);
+        boolean right = hand == InteractionHand.MAIN_HAND;
+        if (stack.isEmpty() || (!right && !patch.isOffhandItemValid())) return;
+        var tool = patch.getParentJointOfHand(hand);
+        String name = right ? "Tool_R" : "Tool_L";
+        // EF can reparent weapons to the back or chest during an animation.
+        if (!name.equals(tool.getName()) || !body.armature().hasJoint(name)) return;
+        var anchor = handle(player, stack, right);
+        var socket = layers[tool.getId()];
+        var palm = OpenMatrix4f.transform(socket, palmOffset(body, right));
+        Vec3 current;
+        if (anchor == DEFAULT_HANDLE) {
+            // Retain custom item corrections when there is no reliable handle silhouette.
+            current = new Vec3(socket.m30, socket.m31, socket.m32);
+        } else {
+            var renderer = ClientEngine.getInstance().renderEngine.getItemRenderer(stack);
+            current = OpenMatrix4f.transform(renderer.getCorrectionMatrix(patch, hand, layers), anchor);
+        }
+        var delta = palm.subtract(current);
+        var aligned = new OpenMatrix4f(socket);
+        aligned.m30 += (float) delta.x;
+        aligned.m31 += (float) delta.y;
+        aligned.m32 += (float) delta.z;
+        layers[tool.getId()] = aligned;
+        assert current.add(aligned.m30 - socket.m30, aligned.m31 - socket.m31, aligned.m32 - socket.m32)
+                .distanceToSqr(palm) < 1e-8;
     }
 
     public static boolean drawHand(LivingEntity entity, HumanoidArm arm, PoseStack pose, MultiBufferSource buffers,
