@@ -44,15 +44,29 @@ public abstract class MixinFrozenYsmWorld {
     ) {
         var mc = Minecraft.getInstance();
         var player = mc.player;
-        // Camera.setup resets detached each frame; never change the player's perspective option.
-        genshinerc$closeView = player != null && camera == mc.gameRenderer.getMainCamera()
-                && camera.getEntity() == player && mc.options.getCameraType() == CameraType.THIRD_PERSON_BACK
+        boolean detached = camera.isDetached();
+        var perspective = mc.options.getCameraType();
+        boolean closeView = player != null && camera == mc.gameRenderer.getMainCamera()
+                && camera.getEntity() == player && perspective == CameraType.THIRD_PERSON_BACK
                 && !player.isSleeping() && EpicFightPlayerModelRegistry.active(player)
-                && (!camera.isDetached() || camera.getPosition().distanceToSqr(player.getEyePosition(partialTick))
-                    <= player.getBbWidth() * player.getBbWidth() * .25);
-        if (genshinerc$closeView) ((FrozenCameraAccessor) camera).genshinerc$setDetached(false);
-        FrozenLocalYsmFacing.withWorldFacing(camera, partialTick, () -> levelRenderer.renderLevel(
-                pose, partialTick, finishTime, renderBlockOutline, camera, gameRenderer, lightTexture, projection
-        ));
+                && (!detached || player.getBoundingBox().move(player.getPosition(partialTick).subtract(player.position()))
+                    .inflate(.1).contains(camera.getPosition()));
+        genshinerc$closeView = closeView;
+        // Shader packs gate their own hand pass inside renderLevel, before vanilla renderItemInHand.
+        if (closeView) {
+            ((FrozenCameraAccessor) camera).genshinerc$setDetached(false);
+            mc.options.setCameraType(CameraType.FIRST_PERSON);
+        }
+        try {
+            FrozenLocalYsmFacing.withWorldFacing(camera, partialTick, () -> levelRenderer.renderLevel(
+                    pose, partialTick, finishTime, renderBlockOutline, camera, gameRenderer, lightTexture, projection
+            ));
+        } finally {
+            genshinerc$closeView = closeView;
+            if (closeView) {
+                mc.options.setCameraType(perspective);
+                ((FrozenCameraAccessor) camera).genshinerc$setDetached(detached);
+            }
+        }
     }
 }

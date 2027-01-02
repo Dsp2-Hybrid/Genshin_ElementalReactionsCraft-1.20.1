@@ -11,10 +11,11 @@ import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import com.mojang.blaze3d.vertex.PoseStack;
+import net.minecraft.client.Minecraft;
+import com.mojang.blaze3d.systems.RenderSystem;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
-import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.LivingEntity;
 import org.spongepowered.asm.mixin.Mixin;
@@ -82,16 +83,35 @@ public abstract class MixinPatchedLivingEntityRenderer {
                                           RenderType type, int light, float red, float green, float blue,
                                           float alpha, int overlay, Armature armature, OpenMatrix4f[] matrices,
                                           Operation<Void> original, @Local(argsOnly = true) LivingEntity entity,
+                                          @Local(argsOnly = true) LivingEntityPatch<?> patch,
                                           @Local(argsOnly = true) float partial,
                                           @Share("gercLayers") LocalRef<OpenMatrix4f[]> layers) {
         var body = EpicFightPlayerModelRegistry.resolve(entity, armature, matrices, partial);
         SkinnedMesh visual = body == null ? mesh : body.mesh();
         Armature rig = body == null ? armature : body.armature();
         OpenMatrix4f[] poses = rig == armature ? matrices : rig.getPoseMatrices();
-        RenderType material = body == null ? type : body.material(type.isOutline(), alpha);
-        FrozenEpicMesh.drawThrough(visual, entity, pose, material, light, alpha, rig, poses,
-                () -> original.call(visual, pose, buffers, material, light, red, green, blue, alpha, overlay, rig, poses));
+        var mc = Minecraft.getInstance();
+        boolean localBody = body != null && entity == mc.player && entity == mc.getCameraEntity()
+                && !entity.isInvisible() && !patch.getEntityState().inaction()
+                && !type.isOutline() && mc.gameRenderer.getMainCamera().isDetached();
+        float opacity = localBody && alpha > 0f ? 1f : alpha;
+        RenderType material = body == null ? type : body.material(type.isOutline(), opacity);
+        float shaderAlpha = RenderSystem.getShaderColor()[3];
+        boolean resetAlpha = localBody && shaderAlpha > 0f && shaderAlpha < 1f;
+        if (resetAlpha) genshinerc$shaderAlpha(1f);
+        try {
+            FrozenEpicMesh.drawThrough(visual, entity, pose, material, light, opacity, rig, poses,
+                    () -> original.call(visual, pose, buffers, material, light, red, green, blue, opacity, overlay, rig, poses));
+        } finally {
+            if (resetAlpha) genshinerc$shaderAlpha(shaderAlpha);
+        }
         if (rig != armature) layers.set(body.layerPoses(armature, matrices));
+    }
+
+    @org.spongepowered.asm.mixin.Unique
+    private static void genshinerc$shaderAlpha(float alpha) {
+        float[] color = RenderSystem.getShaderColor();
+        RenderSystem.setShaderColor(color[0], color[1], color[2], alpha);
     }
 
     // EF 20.14.17: the second pose lookup in render feeds renderLayer; overlays live in a separate lambda.

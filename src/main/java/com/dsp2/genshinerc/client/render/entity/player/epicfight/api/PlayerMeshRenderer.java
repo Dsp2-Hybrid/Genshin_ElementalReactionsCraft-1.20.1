@@ -323,29 +323,31 @@ public final class PlayerMeshRenderer {
         var grip = socket(body, arm);
         float sign = right ? 1 : -1;
         float distance = viewDepth(body.armature(), ARM_CHAINS[right ? 0 : 1]);
-        // The caller has pushed the item stack. Shift both item and sleeve before the arm-only push.
         if (held && !entity.isUsingItem()) {
             pose.last().pose().translateLocal(sign * (viewSpread(distance) - .48f), .36f - viewDrop(distance), .76f - distance);
         }
-        var item = pose.last().pose();
+        if (held) {
+            // Keep vanilla swing/equip, but attach the item to the same Tool frame used by EF.
+            pose.mulPose(Axis.XP.rotationDegrees(115));
+            pose.mulPose(Axis.ZP.rotationDegrees(right ? -30 : 30));
+            pose.translate(-grip.m30, -grip.m31, -grip.m32);
+            boolean drawn = drawArms(body, !right, right, pose, buffers, light);
+            assert drawn;
+            MathUtils.mulStack(pose, grip);
+            pose.translate(0, 0, -.13f);
+            pose.mulPose(Axis.XN.rotationDegrees(90));
+            return drawn;
+        }
         pose.pushPose();
         try {
-            if (held) {
-                // Rotate around the item origin; the inverse socket below puts Tool exactly there.
-                pose.mulPose(Axis.XP.rotationDegrees(115));
-                pose.mulPose(Axis.ZP.rotationDegrees(right ? -30 : 30));
-            } else {
-                if (!entity.getMainHandItem().is(Items.FILLED_MAP) && !entity.getOffhandItem().is(Items.FILLED_MAP)) {
-                    float extra = distance - .76f;
-                    pose.last().pose().translateLocal(sign * (extra * .72f + .035f), -.06f, -extra);
-                }
-                pose.translate(right ? -.375 : .375, .75, 0);
-                pose.scale(-1, -1, 1);
-                pose.mulPose(Axis.ZP.rotationDegrees(right ? -25 : 25));
+            if (!entity.getMainHandItem().is(Items.FILLED_MAP) && !entity.getOffhandItem().is(Items.FILLED_MAP)) {
+                float extra = distance - .76f;
+                pose.last().pose().translateLocal(sign * (extra * .72f + .035f), -.06f, -extra);
             }
+            pose.translate(right ? -.375 : .375, .75, 0);
+            pose.scale(-1, -1, 1);
+            pose.mulPose(Axis.ZP.rotationDegrees(right ? -25 : 25));
             pose.translate(-grip.m30, -grip.m31, -grip.m32);
-            assert !held || pose.last().pose().transformPosition(grip.m30, grip.m31, grip.m32, new org.joml.Vector3f())
-                    .distance(item.m30(), item.m31(), item.m32()) < 1e-4f;
             return drawArms(body, !right, right, pose, buffers, light);
         } finally {
             pose.popPose();

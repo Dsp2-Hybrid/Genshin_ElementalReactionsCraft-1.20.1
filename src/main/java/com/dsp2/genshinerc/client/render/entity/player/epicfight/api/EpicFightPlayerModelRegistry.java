@@ -46,11 +46,12 @@ public final class EpicFightPlayerModelRegistry {
 
     private EpicFightPlayerModelRegistry() {}
 
-    // Per CPU draw: -2 means no position, -1 means position only, otherwise the last normal at this position.
+    // Per CPU draw: -2 means unseen, otherwise the last normal at this position.
     private static final class PlayerMesh extends SkinnedMesh {
         private final ResourceLocation texture;
         private final boolean sharedSpace;
-        private boolean caching;
+        private final Vector4f position = new Vector4f();
+        private final Vector3f normal = new Vector3f();
         private int[] normalKeys;
         private float[] skinnedNormals;
         private float[] skinned;
@@ -79,57 +80,49 @@ public final class EpicFightPlayerModelRegistry {
         @Override
         public void drawPosed(PoseStack stack, VertexConsumer buffer, Mesh.DrawingFunction draw, int light,
                                float r, float g, float b, float alpha, int overlay, Armature rig, OpenMatrix4f[] poses) {
-            // A nested draw invalidates the outer cache as well.
-            if (caching) caching = false;
-            else if (sharedSpace && !canStartSoftBodySimulation()) {
-                if (normalKeys == null) {
-                    normalKeys = new int[positions.length / 3];
-                    skinned = new float[positions.length];
-                    skinnedNormals = new float[positions.length];
-                }
-                java.util.Arrays.fill(normalKeys, -2);
-                caching = true;
-            }
-            try {
+            if (!sharedSpace || canStartSoftBodySimulation()) {
                 super.drawPosed(stack, buffer, draw, light, r, g, b, alpha, overlay, rig, poses);
-            } finally {
-                caching = false;
-            }
-        }
-
-        @Override
-        public void getVertexPosition(int index, Vector4f dest, OpenMatrix4f[] poses) {
-            if (!caching || poses != ComputeShaderSetup.TOTAL_POSES) {
-                super.getVertexPosition(index, dest, poses);
                 return;
             }
-            int offset = index * 3;
-            if (normalKeys[index] != -2) {
-                dest.set(skinned[offset], skinned[offset + 1], skinned[offset + 2], 1f);
-            } else {
-                super.getVertexPosition(index, dest, poses);
-                skinned[offset] = dest.x;
-                skinned[offset + 1] = dest.y;
-                skinned[offset + 2] = dest.z;
-                normalKeys[index] = -1;
+            if (normalKeys == null) {
+                normalKeys = new int[positions.length / 3];
+                skinned = new float[positions.length];
+                skinnedNormals = new float[positions.length];
             }
-        }
-
-        @Override
-        public void getVertexNormal(int index, int normal, Vector3f dest, OpenMatrix4f[] poses) {
-            if (!caching || poses != ComputeShaderSetup.TOTAL_NORMALS || normalKeys[index] == -2) {
-                super.getVertexNormal(index, normal, dest, poses);
-                return;
+            java.util.Arrays.fill(normalKeys, -2);
+            // All parts share one bind space. Build the palette once, not once per visible part.
+            var joints = ComputeShaderSetup.TOTAL_POSES;
+            var directions = ComputeShaderSetup.TOTAL_NORMALS;
+            for (int i = 0; i < poses.length; i++) {
+                joints[i].load(poses[i]);
+                if (rig != null) joints[i].mulBack(rig.searchJointById(i).getToOrigin());
+                OpenMatrix4f.removeTranslation(joints[i], directions[i]);
             }
-            int offset = index * 3;
-            if (normalKeys[index] == normal) {
-                dest.set(skinnedNormals[offset], skinnedNormals[offset + 1], skinnedNormals[offset + 2]);
-            } else {
-                super.getVertexNormal(index, normal, dest, poses);
-                skinnedNormals[offset] = dest.x;
-                skinnedNormals[offset + 1] = dest.y;
-                skinnedNormals[offset + 2] = dest.z;
-                normalKeys[index] = normal;
+            var view = stack.last();
+            for (var part : getAllParts()) {
+                if (part.isHidden()) continue;
+                assert part.getVanillaPartTransform() == null;
+                for (var v : part.getVertices()) {
+                    int index = v.position, offset = index * 3;
+                    if (normalKeys[index] == -2) {
+                        super.getVertexPosition(index, position, joints);
+                        position.mul(view.pose());
+                        skinned[offset] = position.x;
+                        skinned[offset + 1] = position.y;
+                        skinned[offset + 2] = position.z;
+                    }
+                    if (normalKeys[index] != v.normal) {
+                        super.getVertexNormal(index, v.normal, normal, directions);
+                        normal.mul(view.normal());
+                        skinnedNormals[offset] = normal.x;
+                        skinnedNormals[offset + 1] = normal.y;
+                        skinnedNormals[offset + 2] = normal.z;
+                        normalKeys[index] = v.normal;
+                    }
+                    draw.draw(buffer, skinned[offset], skinned[offset + 1], skinned[offset + 2],
+                            skinnedNormals[offset], skinnedNormals[offset + 1], skinnedNormals[offset + 2],
+                            light, r, g, b, alpha, uvs[v.uv * 2], uvs[v.uv * 2 + 1], overlay);
+                }
             }
         }
     }
