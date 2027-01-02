@@ -3,20 +3,14 @@ package com.dsp2.genshinerc.mixin.mods.gui.epicfight.fixguimodelbyef;
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
 import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.EpicFightPlayerModelRegistry;
 import com.dsp2.genshinerc.patch.core.gui.render.GuiRenderContext;
+import com.dsp2.genshinerc.client.render.entity.player.epicfight.api.PlayerMeshRenderer;
 import com.llamalad7.mixinextras.injector.ModifyExpressionValue;
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
 import com.llamalad7.mixinextras.sugar.Local;
 import com.llamalad7.mixinextras.sugar.Share;
 import com.llamalad7.mixinextras.sugar.ref.LocalRef;
-import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -28,7 +22,6 @@ import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import yesman.epicfight.api.client.model.Mesh.DrawingFunction;
 import yesman.epicfight.api.client.model.SkinnedMesh;
 import yesman.epicfight.api.model.Armature;
 import yesman.epicfight.api.utils.math.OpenMatrix4f;
@@ -68,15 +61,7 @@ public abstract class MixinPatchedLivingEntityRenderer {
             ResourceLocation texture = body == null ? ((LivingEntityRenderer)renderer).getTextureLocation(entity)
                     : body.texture();
             if (body != null) mesh = body.mesh();
-            RenderSystem.enableDepthTest();
-            RenderSystem.setShader(GameRenderer::getPositionTexColorNormalShader);
-            RenderSystem.setShaderTexture(0, texture);
-            BufferBuilder builder = Tesselator.getInstance().getBuilder();
-            builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
-            mesh.drawPosed(pose, builder, DrawingFunction.POSITION_TEX_COLOR_NORMAL,
-                    -1, 0.9411f, 0.9411f, 0.9411f, 1f, OverlayTexture.NO_OVERLAY,
-                    visual, visual.getPoseMatrices());
-            BufferUploader.drawWithShader(builder.end());
+            PlayerMeshRenderer.drawGui(mesh, texture, visual, pose);
 
             if (!entity.isSpectator()) {
                 OpenMatrix4f[] layers = armature.getPoseMatrices();
@@ -103,8 +88,7 @@ public abstract class MixinPatchedLivingEntityRenderer {
         SkinnedMesh visual = body == null ? mesh : body.mesh();
         Armature rig = body == null ? armature : body.armature();
         OpenMatrix4f[] poses = rig == armature ? matrices : rig.getPoseMatrices();
-        RenderType material = body == null ? type : type.isOutline()
-                ? RenderType.outline(body.texture()) : RenderType.entityTranslucent(body.texture());
+        RenderType material = body == null ? type : body.material(type.isOutline(), alpha);
         FrozenEpicMesh.drawThrough(visual, entity, pose, material, light, alpha, rig, poses,
                 () -> original.call(visual, pose, buffers, material, light, red, green, blue, alpha, overlay, rig, poses));
         if (rig != armature) layers.set(body.layerPoses(armature, matrices));

@@ -10,6 +10,7 @@ import yesman.epicfight.client.renderer.EpicFightRenderTypes;
 import com.mojang.logging.LogUtils;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import org.joml.Vector3f;
 import org.joml.Vector4f;
 import yesman.epicfight.api.client.model.Mesh;
 import yesman.epicfight.api.client.model.MeshPartDefinition;
@@ -45,12 +46,13 @@ public final class EpicFightPlayerModelRegistry {
 
     private EpicFightPlayerModelRegistry() {}
 
-    // Only cache pre-camera positions in one CPU draw. Corners retain their own UVs and normals.
+    // Per CPU draw: -2 means no position, -1 means position only, otherwise the last normal at this position.
     private static final class PlayerMesh extends SkinnedMesh {
         private final ResourceLocation texture;
         private final boolean sharedSpace;
         private boolean caching;
-        private boolean[] seen;
+        private int[] normalKeys;
+        private float[] skinnedNormals;
         private float[] skinned;
 
         PlayerMesh(ResourceLocation texture, Map<String, Number[]> arrays, Map<MeshPartDefinition, List<VertexBuilder>> parts,
@@ -80,10 +82,12 @@ public final class EpicFightPlayerModelRegistry {
             // A nested draw invalidates the outer cache as well.
             if (caching) caching = false;
             else if (sharedSpace && !canStartSoftBodySimulation()) {
-                if (seen == null) {
-                    seen = new boolean[positions.length / 3];
+                if (normalKeys == null) {
+                    normalKeys = new int[positions.length / 3];
                     skinned = new float[positions.length];
-                } else java.util.Arrays.fill(seen, false);
+                    skinnedNormals = new float[positions.length];
+                }
+                java.util.Arrays.fill(normalKeys, -2);
                 caching = true;
             }
             try {
@@ -100,14 +104,32 @@ public final class EpicFightPlayerModelRegistry {
                 return;
             }
             int offset = index * 3;
-            if (seen[index]) {
+            if (normalKeys[index] != -2) {
                 dest.set(skinned[offset], skinned[offset + 1], skinned[offset + 2], 1f);
             } else {
                 super.getVertexPosition(index, dest, poses);
                 skinned[offset] = dest.x;
                 skinned[offset + 1] = dest.y;
                 skinned[offset + 2] = dest.z;
-                seen[index] = true;
+                normalKeys[index] = -1;
+            }
+        }
+
+        @Override
+        public void getVertexNormal(int index, int normal, Vector3f dest, OpenMatrix4f[] poses) {
+            if (!caching || poses != ComputeShaderSetup.TOTAL_NORMALS || normalKeys[index] == -2) {
+                super.getVertexNormal(index, normal, dest, poses);
+                return;
+            }
+            int offset = index * 3;
+            if (normalKeys[index] == normal) {
+                dest.set(skinnedNormals[offset], skinnedNormals[offset + 1], skinnedNormals[offset + 2]);
+            } else {
+                super.getVertexNormal(index, normal, dest, poses);
+                skinnedNormals[offset] = dest.x;
+                skinnedNormals[offset + 1] = dest.y;
+                skinnedNormals[offset + 2] = dest.z;
+                normalKeys[index] = normal;
             }
         }
     }
@@ -136,6 +158,11 @@ public final class EpicFightPlayerModelRegistry {
     }
 
     public record Body(SkinnedMesh mesh, ResourceLocation texture, Armature armature) {
+        public RenderType material(boolean outline, float alpha) {
+            if (outline) return RenderType.outline(texture);
+            return alpha < 1f ? RenderType.entityTranslucent(texture) : RenderType.entityCutoutNoCull(texture);
+        }
+
         // Armor uses the source bind pose. Only replace the two weapon sockets, in source ID space.
         public OpenMatrix4f[] layerPoses(Armature source, OpenMatrix4f[] original) {
             if (source == armature) return original;

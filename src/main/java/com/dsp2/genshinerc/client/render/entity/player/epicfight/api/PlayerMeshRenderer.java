@@ -1,5 +1,14 @@
 package com.dsp2.genshinerc.client.render.entity.player.epicfight.api;
 
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.renderer.GameRenderer;
+import yesman.epicfight.api.client.model.Mesh.DrawingFunction;
+import com.dsp2.genshinerc.patch.core.gui.render.GuiRenderContext;
+import yesman.epicfight.api.client.model.SkinnedMesh;
 import com.dsp2.genshinerc.GenshinERC;
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenMeshCapture;
 import com.dsp2.genshinerc.client.render.entity.elereaction.overlay.FrozenEpicMesh;
@@ -125,6 +134,18 @@ public final class PlayerMeshRenderer {
         pose.scale(-16f / 15, -16f / 15, 16f / 15);
     }
 
+    public static void drawGui(SkinnedMesh mesh, ResourceLocation texture, Armature visual, PoseStack pose) {
+        RenderSystem.enableDepthTest();
+        RenderSystem.setShader(GameRenderer::getPositionTexColorNormalShader);
+        RenderSystem.setShaderTexture(0, texture);
+        BufferBuilder builder = Tesselator.getInstance().getBuilder();
+        builder.begin(VertexFormat.Mode.TRIANGLES, DefaultVertexFormat.POSITION_TEX_COLOR_NORMAL);
+        mesh.drawPosed(pose, builder, DrawingFunction.POSITION_TEX_COLOR_NORMAL,
+                -1, 0.9411f, 0.9411f, 0.9411f, 1f, OverlayTexture.NO_OVERLAY,
+                visual, visual.getPoseMatrices());
+        BufferUploader.drawWithShader(builder.end());
+    }
+
     public static boolean drawBody(LivingEntity entity, PlayerModel<?> model, float partial, PoseStack pose,
                                    MultiBufferSource buffers, int light, int overlay, float alpha) {
         var body = vanilla(entity, model, partial);
@@ -142,8 +163,11 @@ public final class PlayerMeshRenderer {
         pose.pushPose();
         try {
             modelSpace(pose);
-            var type = entity.isInvisibleTo(Minecraft.getInstance().player) ? RenderType.outline(body.texture())
-                    : RenderType.entityTranslucent(body.texture());
+            var type = body.material(entity.isInvisibleTo(Minecraft.getInstance().player), alpha);
+            if (GuiRenderContext.isInGui() && alpha >= 1f && !type.isOutline()) {
+                drawGui(body.mesh(), body.texture(), body.armature(), pose);
+                return true;
+            }
             FrozenEpicMesh.draw(body.mesh(), entity, pose, buffers, type, light, 1, 1, 1, alpha, overlay,
                     body.armature(), body.armature().getPoseMatrices());
         } finally {
@@ -303,11 +327,11 @@ public final class PlayerMeshRenderer {
         if (held && !entity.isUsingItem()) {
             pose.last().pose().translateLocal(sign * (viewSpread(distance) - .48f), .36f - viewDrop(distance), .76f - distance);
         }
+        var item = pose.last().pose();
         pose.pushPose();
         try {
             if (held) {
-                // At 70 degrees the stock item origin (-.52, -.72) is below the viewport.
-                pose.translate(right ? -.08 : .08, .16, -.04);
+                // Rotate around the item origin; the inverse socket below puts Tool exactly there.
                 pose.mulPose(Axis.XP.rotationDegrees(115));
                 pose.mulPose(Axis.ZP.rotationDegrees(right ? -30 : 30));
             } else {
@@ -320,6 +344,8 @@ public final class PlayerMeshRenderer {
                 pose.mulPose(Axis.ZP.rotationDegrees(right ? -25 : 25));
             }
             pose.translate(-grip.m30, -grip.m31, -grip.m32);
+            assert !held || pose.last().pose().transformPosition(grip.m30, grip.m31, grip.m32, new org.joml.Vector3f())
+                    .distance(item.m30(), item.m31(), item.m32()) < 1e-4f;
             return drawArms(body, !right, right, pose, buffers, light);
         } finally {
             pose.popPose();
